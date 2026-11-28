@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -79,6 +80,7 @@ class CostGovernor:
         self._on_budget_alert = on_budget_alert
         self._is_memory = (raw == ":memory:")
         self._shared_conn: sqlite3.Connection | None = None
+        self._lock = threading.RLock()
         self._init_db()
 
     def _init_db(self) -> None:
@@ -113,21 +115,25 @@ class CostGovernor:
 
         For :memory: databases, reuses a single persistent connection
         since each new connection gets a fresh empty database.
+        Serialized via RLock for multi-thread safety.
         """
-        if self._is_memory:
-            if self._shared_conn is None:
-                self._shared_conn = sqlite3.connect(":memory:")
-                self._shared_conn.row_factory = sqlite3.Row
-            yield self._shared_conn
-            return
+        with self._lock:
+            if self._is_memory:
+                if self._shared_conn is None:
+                    self._shared_conn = sqlite3.connect(
+                        ":memory:", check_same_thread=False
+                    )
+                    self._shared_conn.row_factory = sqlite3.Row
+                yield self._shared_conn
+                return
 
-        db_str = str(self.db_path) if isinstance(self.db_path, Path) else self.db_path
-        conn = sqlite3.connect(db_str)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-        finally:
-            conn.close()
+            db_str = str(self.db_path) if isinstance(self.db_path, Path) else self.db_path
+            conn = sqlite3.connect(db_str, timeout=30.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                yield conn
+            finally:
+                conn.close()
 
     def record_usage(
         self,
