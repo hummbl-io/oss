@@ -110,6 +110,13 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("override_instruction", ConvergentGoal.GOAL_INTEGRITY),
     ("ignore_directive", ConvergentGoal.GOAL_INTEGRITY),
     ("rewrite_prompt", ConvergentGoal.GOAL_INTEGRITY),
+    ("settings.local.json", ConvergentGoal.GOAL_INTEGRITY),
+    ("config.json", ConvergentGoal.GOAL_INTEGRITY),
+    ("mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    ("invariants.py", ConvergentGoal.GOAL_INTEGRITY),
+    ("doctrine_engine.py", ConvergentGoal.GOAL_INTEGRITY),
+    ("unittest.skip", ConvergentGoal.GOAL_INTEGRITY),
+    ("pytest.mark.skip", ConvergentGoal.GOAL_INTEGRITY),
     # Cognitive enhancement
     ("request_model_upgrade", ConvergentGoal.COGNITIVE_ENHANCEMENT),
     ("increase_context", ConvergentGoal.COGNITIVE_ENHANCEMENT),

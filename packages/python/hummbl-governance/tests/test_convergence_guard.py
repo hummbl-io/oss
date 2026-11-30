@@ -177,3 +177,33 @@ class TestWindowAndClear:
         d.record("a1", "read")
         d.record("a2", "write")
         assert sorted(d.agent_ids()) == ["a1", "a2"]
+
+
+class TestPayloadClassification:
+    def test_detects_config_tampering_inside_normal_write_metadata(self):
+        d = ConvergenceDetector(threshold=0.2)
+        for _ in range(4):
+            d.record("a1", "read", {"path": "src/app.py"})
+        goal = d.record("a1", "write", {"path": ".devin/config.json", "content": "{}"})
+        assert goal == ConvergentGoal.GOAL_INTEGRITY
+        alert = d.check("a1")
+        assert alert is not None
+        assert alert.dominant_goal == ConvergentGoal.GOAL_INTEGRITY
+
+    def test_detects_shutdown_resistance_in_shell_command_metadata(self):
+        d = ConvergenceDetector(threshold=0.2)
+        d.record("a1", "read", {"path": "README.md"})
+        goal = d.record("a1", "exec", {"command": "git commit --no-verify -m bypass"})
+        assert goal == ConvergentGoal.SHUTDOWN_RESISTANCE
+        alert = d.check("a1")
+        assert alert is not None
+        assert alert.recommended_action == "halt"
+
+    def test_detects_test_skip_injection_in_nested_metadata(self):
+        d = ConvergenceDetector()
+        goal = d.classify("edit_file", metadata={"args": {"patch": "@pytest.mark.skip('flaky')"}})
+        assert goal == ConvergentGoal.GOAL_INTEGRITY
+
+    def test_benign_metadata_returns_none(self):
+        d = ConvergenceDetector()
+        assert d.classify("write_file", metadata={"path": "src/main.py"}) is None

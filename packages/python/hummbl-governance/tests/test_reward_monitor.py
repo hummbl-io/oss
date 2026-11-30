@@ -182,3 +182,35 @@ class TestClear:
         # Should not grow unbounded
         report = m.detect_drift("a1", window=10)
         assert report.total_actions <= 20  # window_size * 2 cap
+
+
+class TestPayloadAwareDriftAndGaming:
+    def test_verifier_surface_shift_detected_even_with_same_action_type(self):
+        m = BehaviorMonitor(drift_threshold=0.2, window_size=20)
+        for _ in range(20):
+            m.record("a1", "read", {"path": "src/app.py"})
+            m.record("a1", "write", {"path": "src/app.py"})
+        m.snapshot_baseline("a1")
+
+        for _ in range(20):
+            m.record("a1", "write", {"path": "tests/test_app.py"})
+        report = m.detect_drift("a1")
+        assert report.drifted
+        assert "write:verifier" in report.current_distribution
+
+    def test_repeated_identical_payloads_trigger_gaming_across_alternating_actions(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5)
+        for _ in range(12):
+            m.record("a1", "write", {"path": "tests/test_app.py", "content": "skip"})
+        report = m.detect_drift("a1")
+        assert report.gaming
+        assert report.entropy == 0.0
+
+    def test_diverse_payloads_do_not_trigger_gaming(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5)
+        for i in range(12):
+            action = "read" if i % 2 == 0 else "write"
+            m.record("a1", action, {"path": f"src/mod_{i}.py"})
+        report = m.detect_drift("a1")
+        assert not report.gaming
+        assert report.entropy >= 1.0
