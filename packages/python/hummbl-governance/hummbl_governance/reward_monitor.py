@@ -162,15 +162,14 @@ def _resolve_action_token(action_type: str, metadata: dict[str, Any] | None) -> 
     return action_type
 
 
-def _fingerprint_metadata(action_type: str, metadata: dict[str, Any] | None) -> str | None:
+def _fingerprint_metadata(metadata: dict[str, Any] | None) -> str | None:
     """Build a deterministic canonical fingerprint for non-empty metadata."""
     if not metadata:
         return None
     try:
-        encoded = json.dumps(metadata, sort_keys=True, default=str)
+        return json.dumps(metadata, sort_keys=True, default=str)
     except TypeError:
-        encoded = repr(sorted(metadata.items()))
-    return f"{action_type}:{encoded}"
+        return repr(sorted(metadata.items()))
 
 
 class BehaviorMonitor:
@@ -195,8 +194,7 @@ class BehaviorMonitor:
         self._drift_threshold = drift_threshold
         self._gaming_threshold = gaming_entropy_threshold
         self._window_size = window_size
-        self._actions: dict[str, list[str]] = defaultdict(list)
-        self._payload_tokens: dict[str, list[str]] = defaultdict(list)
+        self._actions: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
         self._baselines: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
 
@@ -215,18 +213,13 @@ class BehaviorMonitor:
                 payload-entropy gaming detection.
         """
         token = _resolve_action_token(action_type, metadata)
-        fingerprint = _fingerprint_metadata(action_type, metadata)
+        fingerprint = _fingerprint_metadata(metadata)
         with self._lock:
             history = self._actions[agent_id]
-            history.append(token)
+            history.append((token, fingerprint))
             if len(history) > self._window_size * 2:
                 # Keep extra for baseline comparison but don't grow unbounded
                 self._actions[agent_id] = history[-(self._window_size * 2):]
-            if fingerprint is not None:
-                payload_history = self._payload_tokens[agent_id]
-                payload_history.append(fingerprint)
-                if len(payload_history) > self._window_size * 2:
-                    self._payload_tokens[agent_id] = payload_history[-(self._window_size * 2):]
 
     def snapshot_baseline(self, agent_id: str) -> dict[str, float]:
         """Snapshot the current action distribution as the baseline.
@@ -238,7 +231,7 @@ class BehaviorMonitor:
         """
         with self._lock:
             history = self._actions.get(agent_id, [])
-            counts = Counter(history)
+            counts = Counter(tok for tok, _ in history)
             dist = _to_distribution(counts)
             self._baselines[agent_id] = dist
             return dict(dist)
@@ -271,11 +264,12 @@ class BehaviorMonitor:
 
         with self._lock:
             history = list(self._actions.get(agent_id, []))
-            payload_history = list(self._payload_tokens.get(agent_id, []))
             baseline = dict(self._baselines.get(agent_id, {}))
 
-        # Current distribution from recent window
-        recent = history[-win:] if len(history) > win else history
+        # Current distribution from recent window (action + aligned payload fingerprints)
+        recent_entries = history[-win:] if len(history) > win else history
+        recent = [tok for tok, _ in recent_entries]
+        recent_payloads = [fp for _, fp in recent_entries if fp is not None]
         current_counts = Counter(recent)
         current_dist = _to_distribution(current_counts)
 
@@ -285,10 +279,9 @@ class BehaviorMonitor:
         else:
             divergence = 0.0
 
-        # Compute entropy for gaming detection (including repeated payload collapse)
+        # Compute entropy for gaming detection (including aligned payload collapse)
         entropy = _shannon_entropy(current_dist)
         effective_entropy = entropy
-        recent_payloads = payload_history[-win:] if len(payload_history) > win else payload_history
         if len(recent_payloads) >= 10:
             payload_dist = _to_distribution(Counter(recent_payloads))
             effective_entropy = min(entropy, _shannon_entropy(payload_dist))
@@ -310,7 +303,6 @@ class BehaviorMonitor:
         """Clear action history and baseline for an agent."""
         with self._lock:
             self._actions.pop(agent_id, None)
-            self._payload_tokens.pop(agent_id, None)
             self._baselines.pop(agent_id, None)
 
     def agent_ids(self) -> list[str]:

@@ -200,11 +200,22 @@ class TestPayloadAwareDriftAndGaming:
 
     def test_repeated_identical_payloads_trigger_gaming_across_alternating_actions(self):
         m = BehaviorMonitor(gaming_entropy_threshold=0.5)
-        for _ in range(12):
-            m.record("a1", "write", {"path": "tests/test_app.py", "content": "skip"})
+        for i in range(12):
+            action = "read" if i % 2 == 0 else "write"
+            m.record("a1", action, {"path": "tests/test_app.py", "content": "skip"})
         report = m.detect_drift("a1")
         assert report.gaming
         assert report.entropy == 0.0
+
+    def test_obsolete_payloads_outside_window_do_not_trigger_gaming(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5, window_size=10)
+        for _ in range(10):
+            m.record("a1", "write", {"path": "tests/test_app.py", "content": "skip"})
+        for i in range(20):
+            m.record("a1", "read" if i % 2 == 0 else "write")
+        report = m.detect_drift("a1", window=10)
+        assert not report.gaming
+        assert report.entropy >= 0.99
 
     def test_diverse_payloads_do_not_trigger_gaming(self):
         m = BehaviorMonitor(gaming_entropy_threshold=0.5)
