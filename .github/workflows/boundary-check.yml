@@ -34,10 +34,15 @@ jobs:
           fetch-depth: 0
 
       - name: Install gitleaks
+        # Install into a job-local directory: the self-hosted runner user
+        # cannot write /usr/local/bin ("tar: Cannot open: Permission denied"),
+        # so writing there made this gate unavailable on every run.
         run: |
+          mkdir -p "$RUNNER_TEMP/bin"
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.27.2/gitleaks_8.27.2_linux_x64.tar.gz \
-            | tar xz -C /usr/local/bin gitleaks
-          gitleaks version
+            | tar xz -C "$RUNNER_TEMP/bin" gitleaks
+          "$RUNNER_TEMP/bin/gitleaks" version
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Run gitleaks
         run: gitleaks detect --source . --config .gitleaks.toml --no-banner --redact --verbose
