@@ -30,7 +30,7 @@ jobs:
       github.event.issue.pull_request &&
       startsWith(github.event.comment.body, '/regen-locks') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 10
     steps:
       - name: Gate - dependabot PR in this repo

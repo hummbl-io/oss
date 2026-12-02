@@ -21,7 +21,7 @@ permissions:
 jobs:
   dependency-review:
     name: dependency-review
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     # This job runs unconditionally. The 2026-09-16 note about GHAS gating
     # was never implemented as an `if:` condition and is stale: this repo is
     # public, where dependency review does not require a GHAS license, and
