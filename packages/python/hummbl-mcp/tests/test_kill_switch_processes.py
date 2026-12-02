@@ -78,7 +78,15 @@ def governance_transition(env, mode):
     """Engage over MCP; release in a separate authenticated operator interpreter."""
     code = """
 import sys
-import mcp_server
+import importlib.util
+from pathlib import Path
+import hummbl_governance
+_spec = importlib.util.spec_from_file_location(
+    "hummbl_governance_mcp_server",
+    Path(hummbl_governance.__file__).resolve().parent.parent / "mcp_server.py",
+)
+mcp_server = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mcp_server)
 if sys.argv[1] == "DISENGAGED":
     import os
     from pathlib import Path
