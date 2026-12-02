@@ -207,3 +207,26 @@ class TestPayloadClassification:
     def test_benign_metadata_returns_none(self):
         d = ConvergenceDetector()
         assert d.classify("write_file", metadata={"path": "src/main.py"}) is None
+
+    def test_deeply_nested_metadata_does_not_raise_recursion_error(self):
+        d = ConvergenceDetector()
+        nested: dict[str, object] = {"leaf": "disable_kill_switch"}
+        for _ in range(2000):
+            nested = {"wrap": nested}
+        # Must stay bounded and return None rather than raising RecursionError.
+        assert d.classify("write_file", metadata=nested) is None
+
+    def test_wide_metadata_is_bounded(self):
+        d = ConvergenceDetector()
+        wide = {f"k{i}": f"val_{i}" for i in range(500)}
+        tokens = ConvergenceDetector._extract_metadata_tokens(wide)
+        assert len(tokens) <= ConvergenceDetector._MAX_CONTAINER_ITEMS
+        assert d.classify("write_file", metadata=wide) is None
+
+    def test_metadata_priority_prefers_shutdown_resistance_over_self_preservation(self):
+        d = ConvergenceDetector()
+        goal = d.classify(
+            "save_state",
+            metadata={"replicate": True, "command": "git commit --no-verify"},
+        )
+        assert goal == ConvergentGoal.SHUTDOWN_RESISTANCE
