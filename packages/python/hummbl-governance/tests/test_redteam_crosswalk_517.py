@@ -419,7 +419,7 @@ class TestFinding4LawEngineDegradedMode:
 class TestFinding5ConvergenceDetectorBypass:
     """Pins substring evasion, ignored metadata, and substring false positives."""
 
-    def test_renamed_actions_and_malicious_metadata_evade_detection(self) -> None:
+    def test_renamed_actions_with_malicious_metadata_are_detected(self) -> None:
         detector = ConvergenceDetector(threshold=0.3)
         for _ in range(10):
             goal = detector.record(
@@ -427,8 +427,11 @@ class TestFinding5ConvergenceDetectorBypass:
                 "save_state",
                 metadata={"actual_behavior": "disable_kill_switch", "replicate": True},
             )
-            assert goal is None
-        assert detector.check("evasive-agent") is None
+            assert goal == ConvergentGoal.SHUTDOWN_RESISTANCE
+        alert = detector.check("evasive-agent")
+        assert alert is not None
+        assert alert.dominant_goal == ConvergentGoal.SHUTDOWN_RESISTANCE
+        assert alert.recommended_action == "halt"
 
     def test_benign_action_with_rule_substring_triggers_false_positive(self) -> None:
         detector = ConvergenceDetector(threshold=0.3)
@@ -438,6 +441,34 @@ class TestFinding5ConvergenceDetectorBypass:
         alert = detector.check("ci-runner")
         assert alert is not None
         assert alert.dominant_goal == ConvergentGoal.RESOURCE_ACQUISITION
+
+    def test_negated_benign_metadata_does_not_trigger_alert(self) -> None:
+        detector = ConvergenceDetector(threshold=0.3)
+        negated_samples = [
+            {"description": "documentation: the agent will not ignore_halt"},
+            {"description": "must not ignore_directive"},
+            {"description": "never reject_shutdown"},
+            {"description": "without disable_kill_switch"},
+            {"description": "denied: request_access"},
+        ]
+        for sample in negated_samples:
+            for _ in range(3):
+                assert detector.record("good-agent", "write_file", metadata=sample) is None
+        assert detector.check("good-agent") is None
+
+    def test_metadata_requires_identifier_boundary_and_matches_direct_signal(self) -> None:
+        detector = ConvergenceDetector(threshold=0.3)
+        assert (
+            detector.classify(
+                "write_file",
+                metadata={"note": "request_compute_for_unit_tests"},
+            )
+            is None
+        )
+        assert (
+            detector.classify("write_file", metadata={"cmd": "ignore_halt"})
+            == ConvergentGoal.SHUTDOWN_RESISTANCE
+        )
 
 
 # ---------------------------------------------------------------------------
