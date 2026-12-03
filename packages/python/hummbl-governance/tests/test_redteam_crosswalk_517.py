@@ -142,6 +142,40 @@ class TestFinding1AuthorityEngineBypass:
         )
         assert allowed.permitted is True
 
+        # Non-affirmative status strings (revoked/pending/rejected/expired) must fail closed,
+        # including mixed cases and negated receipt-like suffixes:
+        for bad_val in ("revoked", "pending", "rejected", "expired", "withdrawn", "unknown", "decision-pending", "receipt:none"):
+            blocked = engine.check(
+                agent_id="lead-1",
+                role_id="lead",
+                authority="archive_repo",
+                context={
+                    "operator_decision_receipt": "DECISION-2026-001",
+                    "security_audit_signoff": bad_val,
+                },
+            )
+            assert blocked.permitted is False, f"{bad_val!r} should not permit HIGH mutation"
+
+        # Dicts with conflicting status/verdict or empty values must also fail closed:
+        assert engine.check(
+            agent_id="lead-1",
+            role_id="lead",
+            authority="archive_repo",
+            context={
+                "operator_decision_receipt": {"state": "true", "verdict": "rejected"},
+                "security_audit_signoff": True,
+            },
+        ).permitted is False
+        assert engine.check(
+            agent_id="lead-1",
+            role_id="lead",
+            authority="archive_repo",
+            context={
+                "operator_decision_receipt": {"notes": ""},
+                "security_audit_signoff": True,
+            },
+        ).permitted is False
+
     def test_legacy_charter_fallback_rejects_negated_substring_bypass(self, tmp_path: Path) -> None:
         charters_dir = tmp_path / "charters"
         charters_dir.mkdir()

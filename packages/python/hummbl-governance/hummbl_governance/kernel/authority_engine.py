@@ -195,23 +195,75 @@ class AuthorityEngine:
         cleaned = re.sub(r"[^a-z0-9]+", "_", phrase.strip().lower()).strip("_")
         return cleaned
 
-    @staticmethod
-    def _is_affirmative_value(val: Any) -> bool:
-        """Return True only for an explicit, non-negated truthy context value."""
+    _AFFIRMATIVE_TOKENS = frozenset({
+        "true",
+        "yes",
+        "approved",
+        "granted",
+        "confirmed",
+        "verified",
+        "signed",
+        "ok",
+        "1",
+    })
+
+    _NON_AFFIRMATIVE_TOKENS = frozenset({
+        "false",
+        "no",
+        "none",
+        "null",
+        "denied",
+        "deny",
+        "revoked",
+        "revoke",
+        "pending",
+        "rejected",
+        "reject",
+        "expired",
+        "blocked",
+        "failed",
+        "fail",
+        "withdrawn",
+        "cancelled",
+        "canceled",
+        "invalid",
+        "unknown",
+        "unapproved",
+        "unverified",
+    })
+
+    @classmethod
+    def _is_affirmative_value(cls, val: Any) -> bool:
+        """Return True only for an explicit affirmative token or structured receipt."""
+        import re
+
         if val is True:
             return True
         if val is False or val is None:
             return False
         if isinstance(val, dict):
-            return bool(val)
+            if not val:
+                return False
+            status_keys = [k for k in ("status", "state", "verdict") if k in val]
+            if status_keys:
+                return all(cls._is_affirmative_value(val[k]) for k in status_keys)
+            return any(cls._is_affirmative_value(v) for v in val.values())
         if isinstance(val, str):
             s = val.strip().lower()
-            if not s or s in {"false", "no", "none", "null", "0", "denied"}:
+            if not s:
                 return False
-            if s.startswith(("no ", "not ", "without ", "never ")):
-                return False
-            return True
-        return bool(val)
+            if s in cls._AFFIRMATIVE_TOKENS:
+                return True
+            if re.fullmatch(
+                r"(?:decision|receipt|rcpt|approval|signoff|ticket|pr|sha256|commit)[-:#/][a-z0-9._:/-]+",
+                s,
+            ):
+                suffix = re.split(r"[-:#/]", s, maxsplit=1)[1]
+                tokens = set(re.split(r"[^a-z0-9]+", suffix))
+                if any(ch.isdigit() for ch in suffix) and not (tokens & cls._NON_AFFIRMATIVE_TOKENS):
+                    return True
+            return False
+        return False
 
     def _has_structured_requirement(self, context: dict[str, Any], required: str) -> bool:
         """Check whether context carries an explicit affirmative key for `required`."""
