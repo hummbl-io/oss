@@ -1115,16 +1115,18 @@ class OpenBrainRetriever:
         scored: list[tuple[float, str, Path, str]] = []
         for runtime, rel_root, pattern in MEMORY_MD_STORES:
             root = home / rel_root
-            if not root.is_dir():
-                continue
+            # One unreadable store (e.g. no traverse permission on ~/.grok)
+            # must not fail the search or drop matches from the others.
             try:
+                if not root.is_dir():
+                    continue
                 files = sorted(root.glob(pattern))
             except OSError:
                 continue
             for memory_file in files:
-                if not memory_file.is_file():
-                    continue
                 try:
+                    if not memory_file.is_file():
+                        continue
                     text = memory_file.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
