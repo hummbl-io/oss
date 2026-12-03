@@ -15,12 +15,18 @@ import json
 
 import pytest
 from hummbl_governance.primitives.merkle_anchor import (
+    DEFAULT_SIGNATURE_ALGORITHM,
+    RESERVED_PQC_ALGORITHMS,
     MerkleTree,
     SignedTreeHead,
+    WitnessCosignature,
     anchor_tuple_log,
     consistency_proof,
     cosign_tree_head,
+    register_signature_algorithm,
     sign_tree_head,
+    supported_signature_algorithms,
+    unregister_signature_algorithm,
     verify_consistency_proof,
     verify_inclusion_proof,
     verify_tree_head,
@@ -515,3 +521,122 @@ class TestAnchorTupleLog:
 
         sth_tampered = anchor_tuple_log(str(log), priv, "anchor-1")
         assert sth_tampered.root_hash != original_root
+
+
+# ---------------------------------------------------------------------------
+# Crypto-agility & algorithm dispatch (ADR-031 PQC prep)
+# ---------------------------------------------------------------------------
+
+
+class TestMerkleCryptoAgility:
+    """Tests for signature_algorithm tagging, dispatch, and fail-closed checks."""
+
+    def test_defaults_preserve_ed25519_backwards_compatibility(self):
+        """Legacy positional constructors default signature_algorithm to ed25519."""
+        sth = SignedTreeHead(1, 1700000000, "a" * 64, "c2ln", "k1")
+        assert sth.signature_algorithm == DEFAULT_SIGNATURE_ALGORITHM == "ed25519"
+
+        cosig = WitnessCosignature("w1", "c2ln")
+        assert cosig.signature_algorithm == "ed25519"
+        assert "ed25519" in supported_signature_algorithms()
+
+    @pytest.mark.parametrize("alg", sorted(RESERVED_PQC_ALGORITHMS) + ["unknown-alg"])
+    def test_unregistered_algorithms_fail_closed(self, alg):
+        """Reserved/unknown algorithms raise ValueError on sign and return False on verify."""
+        tree = MerkleTree.from_entries(_make_entry_hashes(2))
+        with pytest.raises(ValueError):
+            sign_tree_head(tree, b"k" * 32, "k1", signature_algorithm=alg)
+
+        fake_sth = SignedTreeHead(
+            tree_size=2,
+            timestamp=1700000000,
+            root_hash=tree.root_hash(),
+            signature="c2ln",
+            key_id="k1",
+            signature_algorithm=alg,
+        )
+        assert verify_tree_head(fake_sth, b"k" * 32) is False
+
+        with pytest.raises(ValueError):
+            cosign_tree_head(fake_sth, b"w" * 32, "w1", signature_algorithm=alg)
+
+        fake_cosig = WitnessCosignature("w1", "c2ln", signature_algorithm=alg)
+        assert verify_witness_cosignature(fake_sth, fake_cosig, b"w" * 32) is False
+
+    def test_register_signature_algorithm_rejects_invalid_or_builtin(self):
+        """Blank/whitespace names and overriding built-in ed25519 are rejected."""
+        noop_s = lambda k, c: b"sig"  # noqa: E731
+        noop_v = lambda k, s, c: True  # noqa: E731
+
+        for bad in ("", "   ", "ml dsa", "ed25519"):
+            with pytest.raises(ValueError):
+                register_signature_algorithm(bad, noop_s, noop_v)
+
+        with pytest.raises(ValueError):
+            unregister_signature_algorithm("ed25519")
+
+        register_signature_algorithm("test-dup-guard", noop_s, noop_v)
+        try:
+            with pytest.raises(ValueError, match="already registered"):
+                register_signature_algorithm("test-dup-guard", noop_s, noop_v)
+            register_signature_algorithm("test-dup-guard", noop_s, noop_v, overwrite=True)
+        finally:
+            assert unregister_signature_algorithm("test-dup-guard") is True
+            assert unregister_signature_algorithm("test-dup-guard") is False
+
+    def test_custom_registered_algorithm_roundtrip_and_downgrade_rejection(self, tmp_path):
+        """Pluggable PQC-style provider signs/verifies STH, witness, and tuple log."""
+        import hashlib
+        import hmac
+
+        alg = "test-hmac-pqc-mock"
+
+        def mock_sign(key: bytes, content: bytes) -> bytes:
+            return hmac.new(key, content, hashlib.sha256).digest()
+
+        def mock_verify(key: bytes, sig: bytes, content: bytes) -> bool:
+            expected = hmac.new(key, content, hashlib.sha256).digest()
+            return hmac.compare_digest(sig, expected)
+
+        register_signature_algorithm(alg, mock_sign, mock_verify)
+        try:
+            assert alg in supported_signature_algorithms()
+            tree = MerkleTree.from_entries(_make_entry_hashes(3))
+            key = b"test-secret-key-32-bytes-long!!!"
+
+            sth = sign_tree_head(tree, key, "pqc-key-1", signature_algorithm=alg)
+            assert sth.signature_algorithm == alg
+            assert verify_tree_head(sth, key) is True
+            assert verify_tree_head(sth, key, expected_algorithm=alg) is True
+            # Downgrade / algorithm-mismatch check fails closed
+            assert verify_tree_head(sth, key, expected_algorithm="ed25519") is False
+            assert verify_tree_head(sth, b"wrong-key") is False
+
+            # Algorithm-substitution tamper check
+            swapped = SignedTreeHead(
+                tree_size=sth.tree_size,
+                timestamp=sth.timestamp,
+                root_hash=sth.root_hash,
+                signature=sth.signature,
+                key_id=sth.key_id,
+                signature_algorithm="other-unregistered-alg",
+            )
+            assert verify_tree_head(swapped, key) is False
+
+            # Witness cosignature roundtrip + expected_algorithm gate
+            wkey = b"witness-secret-key-32-bytes!!!!!"
+            cosig = cosign_tree_head(sth, wkey, "witness-pqc", signature_algorithm=alg)
+            assert cosig.signature_algorithm == alg
+            assert verify_witness_cosignature(sth, cosig, wkey) is True
+            assert verify_witness_cosignature(sth, cosig, wkey, expected_algorithm=alg) is True
+            assert verify_witness_cosignature(sth, cosig, wkey, expected_algorithm="ed25519") is False
+
+            # anchor_tuple_log threads signature_algorithm cleanly
+            log = tmp_path / "tuples.jsonl"
+            tuples = [create_evidence_tuple(agent="a", tool="t", args={"i": i}) for i in range(2)]
+            log.write_text("\n".join(t.to_json() for t in tuples) + "\n")
+            anchored = anchor_tuple_log(str(log), key, "anchor-pqc", signature_algorithm=alg)
+            assert anchored.signature_algorithm == alg
+            assert verify_tree_head(anchored, key, expected_algorithm=alg) is True
+        finally:
+            unregister_signature_algorithm(alg)
