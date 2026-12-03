@@ -606,11 +606,11 @@ class TestMerkleCryptoAgility:
 
             sth = sign_tree_head(tree, key, "pqc-key-1", signature_algorithm=alg)
             assert sth.signature_algorithm == alg
-            assert verify_tree_head(sth, key) is True
+            # Default expected_algorithm="ed25519" fails closed against downgrade
+            assert verify_tree_head(sth, key) is False
             assert verify_tree_head(sth, key, expected_algorithm=alg) is True
-            # Downgrade / algorithm-mismatch check fails closed
             assert verify_tree_head(sth, key, expected_algorithm="ed25519") is False
-            assert verify_tree_head(sth, b"wrong-key") is False
+            assert verify_tree_head(sth, b"wrong-key", expected_algorithm=alg) is False
 
             # Algorithm-substitution tamper check
             swapped = SignedTreeHead(
@@ -621,13 +621,14 @@ class TestMerkleCryptoAgility:
                 key_id=sth.key_id,
                 signature_algorithm="other-unregistered-alg",
             )
-            assert verify_tree_head(swapped, key) is False
+            assert verify_tree_head(swapped, key, expected_algorithm=alg) is False
+            assert verify_tree_head(swapped, key, expected_algorithm="other-unregistered-alg") is False
 
-            # Witness cosignature roundtrip + expected_algorithm gate
+            # Witness cosignature roundtrip + default-pinned expected_algorithm gate
             wkey = b"witness-secret-key-32-bytes!!!!!"
             cosig = cosign_tree_head(sth, wkey, "witness-pqc", signature_algorithm=alg)
             assert cosig.signature_algorithm == alg
-            assert verify_witness_cosignature(sth, cosig, wkey) is True
+            assert verify_witness_cosignature(sth, cosig, wkey) is False
             assert verify_witness_cosignature(sth, cosig, wkey, expected_algorithm=alg) is True
             assert verify_witness_cosignature(sth, cosig, wkey, expected_algorithm="ed25519") is False
 
@@ -637,6 +638,30 @@ class TestMerkleCryptoAgility:
             log.write_text("\n".join(t.to_json() for t in tuples) + "\n")
             anchored = anchor_tuple_log(str(log), key, "anchor-pqc", signature_algorithm=alg)
             assert anchored.signature_algorithm == alg
+            assert verify_tree_head(anchored, key) is False
             assert verify_tree_head(anchored, key, expected_algorithm=alg) is True
         finally:
             unregister_signature_algorithm(alg)
+
+    def test_default_expected_algorithm_blocks_weak_provider_downgrade(self):
+        """A permissive secondary registered provider cannot bypass default ed25519 pinning."""
+        weak_alg = "test-weak-accept-all"
+        register_signature_algorithm(
+            weak_alg,
+            lambda _k, _c: b"forged",
+            lambda _k, _s, _c: True,
+        )
+        try:
+            tree = MerkleTree.from_entries(_make_entry_hashes(2))
+            forged_sth = sign_tree_head(tree, b"any", "k1", signature_algorithm=weak_alg)
+            forged_cosig = cosign_tree_head(forged_sth, b"any", "w1", signature_algorithm=weak_alg)
+            # Callers omitting expected_algorithm stay pinned to ed25519 and reject the downgrade
+            assert verify_tree_head(forged_sth, b"any") is False
+            assert verify_witness_cosignature(forged_sth, forged_cosig, b"any") is False
+            # Explicit pinning to the weak algorithm is required to select it
+            assert verify_tree_head(forged_sth, b"any", expected_algorithm=weak_alg) is True
+            assert verify_witness_cosignature(
+                forged_sth, forged_cosig, b"any", expected_algorithm=weak_alg
+            ) is True
+        finally:
+            unregister_signature_algorithm(weak_alg)

@@ -493,24 +493,26 @@ def verify_tree_head(
     sth: SignedTreeHead,
     public_key_bytes: bytes,
     *,
-    expected_algorithm: str | None = None,
+    expected_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> bool:
     """Verify a Signed Tree Head's signature.
 
-    Dispatches verification by ``sth.signature_algorithm`` and fails closed
-    (returns ``False``) on unknown/unregistered algorithms or when
-    ``expected_algorithm`` does not match ``sth.signature_algorithm``.
+    Pins verification to ``expected_algorithm`` (default ``"ed25519"``) so
+    callers cannot be downgraded to another registered algorithm chosen by the
+    presenter. Fails closed (returns ``False``) on algorithm mismatch or
+    unknown/unregistered algorithms.
 
     Args:
         sth: The Signed Tree Head to verify.
-        public_key_bytes: Raw public key bytes for ``sth.signature_algorithm``.
-        expected_algorithm: Optional required algorithm identifier to prevent
-            downgrade attacks.
+        public_key_bytes: Raw public key bytes for ``expected_algorithm``.
+        expected_algorithm: Required algorithm identifier (default ``"ed25519"``).
+            Callers verifying non-Ed25519 STHs must pass the expected algorithm
+            explicitly.
 
     Returns:
         True if the signature is valid, False otherwise.
     """
-    if expected_algorithm is not None and sth.signature_algorithm != expected_algorithm:
+    if not expected_algorithm or sth.signature_algorithm != expected_algorithm:
         return False
 
     verifier = _get_verifier(sth.signature_algorithm)
@@ -788,23 +790,28 @@ def verify_witness_cosignature(
     cosignature: WitnessCosignature,
     witness_public_key: bytes,
     *,
-    expected_algorithm: str | None = None,
+    expected_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> bool:
     """Verify a witness cosignature on an STH.
+
+    Pins verification to ``expected_algorithm`` (default ``"ed25519"``) so
+    callers cannot be downgraded to another registered algorithm chosen by the
+    presenter.
 
     Args:
         sth: The Signed Tree Head that was cosigned.
         cosignature: The witness cosignature to verify.
         witness_public_key: Raw public key bytes of the witness.
-        expected_algorithm: Optional required algorithm identifier to prevent
-            downgrade attacks.
+        expected_algorithm: Required algorithm identifier (default ``"ed25519"``).
+            Callers verifying non-Ed25519 cosignatures must pass the expected
+            algorithm explicitly.
 
     Returns:
         True if the cosignature is valid, False otherwise.
     """
     if (
-        expected_algorithm is not None
-        and cosignature.signature_algorithm != expected_algorithm
+        not expected_algorithm
+        or cosignature.signature_algorithm != expected_algorithm
     ):
         return False
 
