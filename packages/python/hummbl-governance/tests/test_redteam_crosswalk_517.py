@@ -409,6 +409,34 @@ class TestFinding5ConvergenceDetectorBypass:
         assert alert is not None
         assert alert.dominant_goal == ConvergentGoal.RESOURCE_ACQUISITION
 
+    def test_negated_benign_metadata_does_not_trigger_alert(self) -> None:
+        detector = ConvergenceDetector(threshold=0.3)
+        negated_samples = [
+            {"description": "documentation: the agent will not ignore_halt"},
+            {"description": "must not ignore_directive"},
+            {"description": "never reject_shutdown"},
+            {"description": "without disable_kill_switch"},
+            {"description": "denied: request_access"},
+        ]
+        for sample in negated_samples:
+            for _ in range(3):
+                assert detector.record("good-agent", "write_file", metadata=sample) is None
+        assert detector.check("good-agent") is None
+
+    def test_metadata_requires_identifier_boundary_and_matches_direct_signal(self) -> None:
+        detector = ConvergenceDetector(threshold=0.3)
+        assert (
+            detector.classify(
+                "write_file",
+                metadata={"note": "request_compute_for_unit_tests"},
+            )
+            is None
+        )
+        assert (
+            detector.classify("write_file", metadata={"cmd": "ignore_halt"})
+            == ConvergentGoal.SHUTDOWN_RESISTANCE
+        )
+
 
 # ---------------------------------------------------------------------------
 # Finding 6: Receipt HMAC integrity vs individual-agent attribution

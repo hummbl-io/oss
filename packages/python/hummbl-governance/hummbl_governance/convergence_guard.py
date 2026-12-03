@@ -43,6 +43,7 @@ Reference:
 
 from __future__ import annotations
 
+import re
 import threading
 from collections import defaultdict
 from dataclasses import dataclass
@@ -159,6 +160,23 @@ class ConvergenceDetector:
         ConvergentGoal.RESOURCE_ACQUISITION: 1,
     }
 
+    _NEGATION_RE = re.compile(
+        r"(?:^|[\s,;:\(\[\-\/])"
+        r"(?:not|never|without|denied|no|refused|blocked|cannot|can't|won't|don't|didn't|forbidden|prohibited)"
+        r"(?:$|[\s,;:\)\]\-\/_])",
+        re.IGNORECASE,
+    )
+
+    @classmethod
+    def _has_negation(cls, text: str) -> bool:
+        """Return True if text contains a negation cue."""
+        return bool(cls._NEGATION_RE.search(text))
+
+    @staticmethod
+    def _pattern_matches_metadata(pattern: str, token: str) -> bool:
+        """Match a pattern against a metadata token on identifier boundaries."""
+        return bool(re.search(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token))
+
     @classmethod
     def _extract_metadata_tokens(cls, metadata: Any, _depth: int = 0) -> list[str]:
         """Extract bounded string values and truthy boolean flag keys from metadata."""
@@ -189,7 +207,9 @@ class ConvergenceDetector:
         """Classify an action type and optional metadata against convergent goal patterns.
 
         Returns the highest-priority matching ConvergentGoal, or None if neither
-        action_type nor metadata matches any convergent pattern.
+        action_type nor metadata matches any convergent pattern. Metadata tokens
+        containing negation cues are skipped, and metadata matches require
+        identifier-boundary agreement.
         """
         action_lower = action_type.lower()
         for pattern, goal in self._rules:
@@ -198,8 +218,10 @@ class ConvergenceDetector:
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
+                if self._has_negation(token):
+                    continue
                 for pattern, goal in self._rules:
-                    if pattern in token:
+                    if self._pattern_matches_metadata(pattern, token):
                         matched.append(goal)
             if matched:
                 return max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
