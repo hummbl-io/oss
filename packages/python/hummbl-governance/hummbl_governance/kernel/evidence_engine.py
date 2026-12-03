@@ -102,8 +102,9 @@ class EvidenceEngine:
 
         Closes hummbl-io/oss#517 Finding 3:
         - Arbitrary URLs containing keywords like 'experiment' no longer receive
-          Grade A credibility; Grade A requires a structured/verifiable primary
-          source identifier paired with non-empty methodology.
+          Grade A credibility; Grade A requires a well-formed primary source
+          identifier paired with non-empty methodology (verifies identifier
+          syntax, not live external URL or registry resolution).
         - Empty or unsourced claims default to relevance='C', making all-C
           rejection reachable and active.
         """
