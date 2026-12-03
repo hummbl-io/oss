@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+
 from hummbl_compass.compass import (
     DOMAIN_KEYWORDS,
     LAYER_KEYWORDS,
