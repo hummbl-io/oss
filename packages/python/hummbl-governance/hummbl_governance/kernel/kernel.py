@@ -128,7 +128,11 @@ class Kernel:
         self.authority = AuthorityEngine(self.state_dir)
         self.schedule = ScheduleEngine(self.state_dir)
         self.doctrine = DoctrineEngine(self.state_dir)
-        self.mutation_gate = MutationGate(self)
+        self.mutation_gate = MutationGate(
+            self,
+            receipt_verifier=self.verify_decision_receipt,
+            distinct_approver_verifier=self.verify_distinct_approvers,
+        )
 
         self.booted = False
         self.boot_receipt_id: str = ""
@@ -471,6 +475,50 @@ class Kernel:
         return check
 
     # ── Pre-Mutation Gate (K6 enforcement) ──────────────────────
+
+    _DECISION_ACTION_TYPES: frozenset[str] = frozenset(
+        {"DECISION", "OPERATOR_DECISION", "APPROVAL"}
+    )
+
+    def verify_decision_receipt(self, receipt_id: str) -> bool:
+        """Verify an operator DECISION or approver receipt against ReceiptEngine.
+
+        Checks that the receipt exists in the kernel's receipt store, carries a
+        valid HMAC-SHA256 signature, and has a decision/approval action_type.
+        Fails closed (returns False) on missing, forged, tampered, or
+        non-decision receipts.
+        """
+        try:
+            return self.receipt.verify_receipt(
+                receipt_id,
+                allowed_action_types=self._DECISION_ACTION_TYPES,
+            )
+        except (KernelPanic, OSError, ValueError):
+            logger.warning(
+                "Decision receipt verification failed for %r; failing closed",
+                receipt_id,
+                exc_info=True,
+            )
+            return False
+
+    def verify_distinct_approvers(
+        self, first_receipt_id: str, second_receipt_id: str
+    ) -> bool:
+        """Verify two CRITICAL approval receipts belong to distinct approver identities."""
+        try:
+            return self.receipt.verify_distinct_approvers(
+                first_receipt_id,
+                second_receipt_id,
+                allowed_action_types=self._DECISION_ACTION_TYPES,
+            )
+        except (KernelPanic, OSError, ValueError):
+            logger.warning(
+                "Distinct-approver verification failed for %r / %r; failing closed",
+                first_receipt_id,
+                second_receipt_id,
+                exc_info=True,
+            )
+            return False
 
     def check_mutation(
         self,
