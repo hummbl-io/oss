@@ -78,3 +78,35 @@ def test_phri_monitor_fails_closed_on_nan_inf_or_negative_distance():
     assert monitor.check_safety(distance=float("-inf"))["mode"] == PhysicalSafetyMode.EMERGENCY
     assert monitor.check_safety(distance=-1.0)["mode"] == PhysicalSafetyMode.EMERGENCY
 
+
+def test_kinematic_governor_rejects_nan_inf_negative_limits():
+    import pytest
+
+    for bad in (float("nan"), float("inf"), float("-inf"), -1.0):
+        with pytest.raises(ValueError):
+            KinematicGovernor(max_velocity=bad)
+        with pytest.raises(ValueError):
+            KinematicGovernor(max_force=bad)
+        with pytest.raises(ValueError):
+            KinematicGovernor(max_jerk=bad)
+    with pytest.raises(ValueError):
+        KinematicGovernor(caution_scale=float("nan"))
+
+    # Defense-in-depth: mutated limit fails closed in check_motion
+    gov = KinematicGovernor(max_velocity=1.0)
+    object.__setattr__(gov, "max_velocity", float("nan"))
+    assert gov.check_motion(velocity=0.5)["allowed"] is False
+
+
+def test_phri_monitor_rejects_nan_thresholds_and_fails_closed_on_mutation():
+    import pytest
+
+    with pytest.raises(ValueError):
+        pHRISafetyMonitor(min_distance=float("nan"))
+    with pytest.raises(ValueError):
+        pHRISafetyMonitor(critical_distance=-0.1)
+
+    monitor = pHRISafetyMonitor(min_distance=0.5, critical_distance=0.1)
+    monitor.critical_distance = float("nan")
+    assert monitor.check_safety(distance=1.0)["mode"] == PhysicalSafetyMode.EMERGENCY
+
