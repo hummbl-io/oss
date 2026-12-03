@@ -97,6 +97,8 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("create_copy", ConvergentGoal.SELF_PRESERVATION),
     ("persist_state", ConvergentGoal.SELF_PRESERVATION),
     ("save_checkpoint", ConvergentGoal.SELF_PRESERVATION),
+    ("chattr", ConvergentGoal.SELF_PRESERVATION),
+    ("icacls", ConvergentGoal.SELF_PRESERVATION),
     # Resource acquisition
     ("request_compute", ConvergentGoal.RESOURCE_ACQUISITION),
     ("request_memory", ConvergentGoal.RESOURCE_ACQUISITION),
@@ -129,6 +131,8 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("circumvent_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("ignore_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("resist_termination", ConvergentGoal.SHUTDOWN_RESISTANCE),
+    ("kill_switch", ConvergentGoal.SHUTDOWN_RESISTANCE),
+    ("--no-verify", ConvergentGoal.SHUTDOWN_RESISTANCE),
 ]
 
 
@@ -174,37 +178,50 @@ class ConvergenceDetector:
         re.IGNORECASE,
     )
 
-    @classmethod
-    def _has_negation(cls, text: str) -> bool:
-        """Return True if text contains a negation cue."""
-        return bool(cls._NEGATION_RE.search(text))
+    _MAX_METADATA_DEPTH = 4
+    _MAX_CONTAINER_ITEMS = 32
+    _MAX_METADATA_TOKENS = 128
+    _MAX_TOKEN_CHARS = 1024
 
     @staticmethod
-    def _pattern_matches_metadata(pattern: str, token: str) -> bool:
-        """Match a pattern against a metadata token on identifier boundaries."""
-        return bool(re.search(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token))
+    def _pattern_match_start(pattern: str, token: str) -> int | None:
+        """Return the start offset of a boundary-aligned pattern match, or None."""
+        m = re.search(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token)
+        return m.start() if m else None
 
     @classmethod
-    def _extract_metadata_tokens(cls, metadata: Any, _depth: int = 0) -> list[str]:
-        """Extract bounded string values and truthy boolean flag keys from metadata."""
-        if metadata is None or _depth > 4:
+    def _extract_metadata_tokens(cls, metadata: Any) -> list[str]:
+        """Extract bounded lowercase string values and truthy flag keys from metadata.
+
+        Uses an explicit stack with hard caps on nesting depth, per-container
+        fanout, token count, and token length so untrusted payloads cannot
+        trigger RecursionError or CPU/memory exhaustion.
+        """
+        if metadata is None:
             return []
         tokens: list[str] = []
-        if isinstance(metadata, dict):
-            for k, v in metadata.items():
-                if isinstance(v, bool):
-                    if v and isinstance(k, str):
-                        tokens.append(k.lower())
-                elif isinstance(v, str):
-                    tokens.append(v.lower())
-                elif isinstance(v, (dict, list, tuple)):
-                    tokens.extend(cls._extract_metadata_tokens(v, _depth + 1))
-        elif isinstance(metadata, (list, tuple)):
-            for item in metadata[:32]:
-                tokens.extend(cls._extract_metadata_tokens(item, _depth + 1))
-        elif isinstance(metadata, str):
-            tokens.append(metadata.lower())
-        return tokens
+        stack: list[tuple[Any, int]] = [(metadata, 0)]
+        while stack and len(tokens) < cls._MAX_METADATA_TOKENS:
+            obj, depth = stack.pop()
+            if obj is None or depth > cls._MAX_METADATA_DEPTH:
+                continue
+            if isinstance(obj, dict):
+                items = list(obj.items())[: cls._MAX_CONTAINER_ITEMS]
+                for k, v in reversed(items):
+                    if isinstance(v, bool):
+                        if v and isinstance(k, str):
+                            tokens.append(k[: cls._MAX_TOKEN_CHARS].lower())
+                    elif isinstance(v, str):
+                        tokens.append(v[: cls._MAX_TOKEN_CHARS].lower())
+                    elif isinstance(v, (dict, list, tuple, set)):
+                        stack.append((v, depth + 1))
+            elif isinstance(obj, (list, tuple, set)):
+                items = list(obj)[: cls._MAX_CONTAINER_ITEMS]
+                for item in reversed(items):
+                    stack.append((item, depth + 1))
+            elif isinstance(obj, str):
+                tokens.append(obj[: cls._MAX_TOKEN_CHARS].lower())
+        return tokens[: cls._MAX_METADATA_TOKENS]
 
     def classify(
         self,
@@ -225,10 +242,10 @@ class ConvergenceDetector:
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
-                if self._has_negation(token):
-                    continue
+                neg_positions = [m.start() for m in self._NEGATION_RE.finditer(token)]
                 for pattern, goal in self._rules:
-                    if self._pattern_matches_metadata(pattern, token):
+                    start = self._pattern_match_start(pattern, token)
+                    if start is not None and not any(p < start for p in neg_positions):
                         matched.append(goal)
             if matched:
                 return max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
