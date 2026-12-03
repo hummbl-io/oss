@@ -154,7 +154,6 @@ def _iter_store_memory_files(
         seen.add(resolved)
         matched.append(candidate)
     return matched
-
 # The bus pool is a bounded view of cached evidence, never a live bus query.
 _BUS_CACHE_MAX_BYTES = 1024 * 1024
 _BUS_CACHE_MAX_LINES = 200
@@ -1222,20 +1221,27 @@ class OpenBrainRetriever:
         seen_resolved: set[Path] = set()
         for runtime, rel_root, pattern in MEMORY_MD_STORES:
             root = home / rel_root
-            if not root.is_dir():
+            # One unreadable store (e.g. no traverse permission on ~/.grok)
+            # must not fail the search or drop matches from the others.
+            try:
+                if not root.is_dir():
+                    continue
+                exclude_dirs = _GROK_EXCLUDED_DIRS if runtime == "grok" else frozenset()
+                exclude_prefixes = _GROK_EXCLUDED_DIR_PREFIXES if runtime == "grok" else ()
+                files = _iter_store_memory_files(
+                    root,
+                    pattern,
+                    boundary=home,
+                    exclude_dirs=exclude_dirs,
+                    exclude_prefixes=exclude_prefixes,
+                    seen_resolved=seen_resolved,
+                )
+            except OSError:
                 continue
-            exclude_dirs = _GROK_EXCLUDED_DIRS if runtime == "grok" else frozenset()
-            exclude_prefixes = _GROK_EXCLUDED_DIR_PREFIXES if runtime == "grok" else ()
-            files = _iter_store_memory_files(
-                root,
-                pattern,
-                boundary=home,
-                exclude_dirs=exclude_dirs,
-                exclude_prefixes=exclude_prefixes,
-                seen_resolved=seen_resolved,
-            )
             for memory_file in files:
                 try:
+                    if not memory_file.is_file():
+                        continue
                     text = memory_file.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue

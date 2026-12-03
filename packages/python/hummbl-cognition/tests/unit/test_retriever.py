@@ -597,6 +597,47 @@ class TestSearchMemoryMd:
             ids = {res.entry_id for res in r._search_memory_md("archived surface", limit=10)}
         assert ids == {"memory:pi:p.md", "memory:codex:MEMORY.md"}
 
+    def test_unreadable_store_does_not_fail_search(self, tmp_path):
+        """A store whose root probe raises is skipped; other stores still match."""
+        claude = tmp_path / ".claude" / "projects" / "proj" / "memory"
+        claude.mkdir(parents=True)
+        (claude / "c.md").write_text("archived surface scavenge")
+        grok_root = tmp_path / ".grok" / "memory-v2" / "workspaces"
+        grok_root.mkdir(parents=True)
+
+        real_is_dir = Path.is_dir
+
+        def is_dir(self):
+            if self == grok_root:
+                raise PermissionError("no traverse")
+            return real_is_dir(self)
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path), \
+                patch.object(Path, "is_dir", is_dir):
+            ids = {res.entry_id for res in r._search_memory_md("archived surface", limit=10)}
+        assert ids == {"memory:c.md"}
+
+    def test_unreadable_file_probe_is_skipped(self, tmp_path):
+        """A per-file is_file() error skips that file only."""
+        claude = tmp_path / ".claude" / "projects" / "proj" / "memory"
+        claude.mkdir(parents=True)
+        (claude / "bad.md").write_text("archived surface")
+        (claude / "good.md").write_text("archived surface")
+
+        real_is_file = Path.is_file
+
+        def is_file(self):
+            if self.name == "bad.md":
+                raise PermissionError("denied")
+            return real_is_file(self)
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path), \
+                patch.object(Path, "is_file", is_file):
+            ids = {res.entry_id for res in r._search_memory_md("archived surface", limit=10)}
+        assert ids == {"memory:good.md"}
+
     def test_pi_package_docs_are_not_indexed(self, tmp_path):
         docs = tmp_path / ".pi" / "agent" / "install" / "docs"
         docs.mkdir(parents=True)
@@ -688,7 +729,6 @@ class TestSearchMemoryMd:
         r = OpenBrainRetriever(state_dir=fake_home, index=MagicMock())
         with patch.object(Path, "home", return_value=fake_home):
             assert r._search_memory_md("root escape boundary", limit=10) == []
-
 
 
 # ---------------------------------------------------------------------------
