@@ -89,11 +89,17 @@ def run_proof_pack() -> dict[str, Any]:
         lp_allow, _ = dct_mgr.check_least_privilege(token, "read_customer_ledger")
         lp_deny, lp_deny_code = dct_mgr.check_least_privilege(token, "drop_database")
 
-        ed_valid = False
+        ed_available = False
+        ed_valid: bool | None = None
         ed_priv = None
         try:
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+            ed_available = True
+        except ImportError:
+            Ed25519PrivateKey = None  # type: ignore[assignment,misc]
+
+        if ed_available and Ed25519PrivateKey is not None:
             ed_priv = Ed25519PrivateKey.generate()
             ed_mgr = DelegationTokenManager(signing_method="ed25519", private_key=ed_priv)
             ed_tok = ed_mgr.create_token(
@@ -103,8 +109,6 @@ def run_proof_pack() -> dict[str, Any]:
                 binding=TokenBinding(task_id="task-eu-42", contract_id="contract-fin-2026"),
             )
             ed_valid, _ = ed_mgr.validate_token(ed_tok)
-        except ImportError:
-            ed_valid = True
         s1_ms = (time.perf_counter() - s1_t0) * 1000
 
         # Step 2: Pre/Post ToolTransitionReceipt (P51), Hash-Chained Receipt (P26), & MerkleAnchor (P50)
@@ -169,9 +173,9 @@ def run_proof_pack() -> dict[str, Any]:
             tree.leaves[0], 0, inc_proof, merkle_root, tree_size=tree.size()
         )
 
-        sth_ok = True
-        cosig_ok = True
-        sth_sig = r1.signature
+        sth_ok: bool | None = None
+        cosig_ok: bool | None = None
+        sth_sig: str | None = None
         if ed_priv is not None:
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
             from cryptography.hazmat.primitives.serialization import (
@@ -247,7 +251,27 @@ def run_proof_pack() -> dict[str, Any]:
         audit_log.append("intent-eu-42", "task-eu-42", "DCTX", {"agent_id": "agent-prod-01", "depth": 1}, signature=r1.signature)
         audit_log.append("intent-eu-42", "task-eu-42", "EVIDENCE", {"merkle_root": merkle_root, "r2_hash": r2.compute_hash()}, signature=r2.signature)
         ev_entry = list(audit_log.query_by_intent("intent-eu-42", tuple_type="EVIDENCE"))[0]
-        audit_log.append("intent-eu-42", "task-eu-42", "ATTEST", {"sth_sig": sth_sig}, signature=ttr_pre.signature, verification_id=ev_entry.entry_id)
+        sth_status = (
+            "verified"
+            if sth_ok is True
+            else ("skipped" if sth_ok is None else "failed")
+        )
+        ed25519_checks_status = (
+            "skipped"
+            if sth_ok is None and cosig_ok is None
+            else ("verified" if sth_ok is True and cosig_ok is True else "failed")
+        )
+        attest_payload: dict[str, Any] = {"sth_status": sth_status}
+        if sth_sig is not None:
+            attest_payload["sth_sig"] = sth_sig
+        audit_log.append(
+            "intent-eu-42",
+            "task-eu-42",
+            "ATTEST",
+            attest_payload,
+            signature=ttr_pre.signature,
+            verification_id=ev_entry.entry_id,
+        )
         audit_log.close()
 
         mapper = ComplianceMapper(governance_dir=audit_dir)
@@ -302,6 +326,7 @@ def run_proof_pack() -> dict[str, Any]:
             "least_priv_allow": lp_allow,
             "least_priv_deny_blocked": (not lp_deny),
             "least_priv_deny_error_code": lp_deny_code,
+            "ed25519_available": ed_available,
             "ed25519_token_valid": ed_valid,
         },
         "step2": {
@@ -313,6 +338,7 @@ def run_proof_pack() -> dict[str, Any]:
             "inclusion_verified": inc_ok,
             "sth_verified": sth_ok,
             "witness_cosig_verified": cosig_ok,
+            "ed25519_checks_status": ed25519_checks_status,
         },
         "step3": {
             "agent_critical_blocked": not gate_agent_deny.permitted,
