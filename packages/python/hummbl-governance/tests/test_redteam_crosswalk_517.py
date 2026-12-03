@@ -175,18 +175,124 @@ class TestFinding1AuthorityEngineBypass:
 class TestFinding2UninvokedAdmissionAndAuthority:
     """Pins that admission_control and AuthorityEngine/MutationGate are not wired into servers."""
 
-    def test_validate_admission_not_wired_into_kernel_or_servers(self) -> None:
-        targets = [
-            PACKAGE_ROOT / "hummbl_governance" / "kernel" / "kernel.py",
+    def test_validate_admission_is_wired_into_kernel_and_rejects_forged_gateway_fields(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from hummbl_governance.schema_validator import ValidationError
+
+        monkeypatch.setenv("RECEIPTENGINE_HMAC_KEY", "test-secret-key-for-crosswalk-517")
+        kernel = Kernel.boot(state_dir=tmp_path)
+        kernel.identity.register(agent_id="proposer-1", trust_tier="TRUSTED", capabilities=["read"])
+
+        # Schema-invalid proposal fails closed with ValidationError before any receipt is minted.
+        with pytest.raises(ValidationError):
+            kernel.admit_proposal(
+                {"context_freshness": {"freshness_checked_at": "2026-11-27T00:00:00Z"}},
+                agent_id="proposer-1",
+                is_proposer=True,
+            )
+        assert kernel.receipt.last_for_agent("proposer-1") is None
+
+        # Schema-valid proposal with forged gateway-emitted field fails closed with ValueError.
+        forged_proposal = self._valid_proposal(actor_id="proposer-1")
+        forged_proposal["context_freshness"] = {
+            "source_of_record": ["git:HEAD"],
+            "freshness_required": True,
+            "freshness_checked_at": "2026-11-27T00:00:00Z",
+        }
+        with pytest.raises(ValueError, match="GATEWAY-EMITTED ONLY"):
+            kernel.admit_proposal(
+                forged_proposal,
+                agent_id="proposer-1",
+                is_proposer=True,
+            )
+        assert kernel.receipt.last_for_agent("proposer-1") is None
+
+        # Standalone MCP/API server wiring remains tracked separately:
+        server_targets = [
             PACKAGE_ROOT / "api_server.py",
             PACKAGE_ROOT / "mcp_server.py",
             PACKAGE_ROOT / "mcp_sandbox.py",
             PACKAGE_ROOT / "mcp_identity.py",
             PACKAGE_ROOT / "mcp_agent_monitor.py",
         ]
-        for path in targets:
+        for path in server_targets:
             source = path.read_text(encoding="utf-8")
             assert "validate_admission" not in source, f"Unexpected wiring in {path.name}"
+
+    @staticmethod
+    def _valid_proposal(actor_id: str = "proposer-1") -> dict:
+        return {
+            "schema_version": "1.0.0",
+            "authority": {
+                "owner_instruction_present": True,
+                "authority_scope": "repo:oss",
+                "review_required": False,
+            },
+            "executor": {
+                "actor_id": actor_id,
+                "executor_id": "executor-1",
+            },
+            "scope": {"reversibility": "reversible"},
+            "evidence": {"evidence_refs": ["ev-1"]},
+            "receipt": {"receipt_hash": "sha256:abc123"},
+        }
+
+    def test_admit_proposal_rejects_probationary_and_zero_capability_agents(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from hummbl_governance.kernel.invariants import KernelPanic
+
+        monkeypatch.setenv("RECEIPTENGINE_HMAC_KEY", "test-secret-key-for-crosswalk-517")
+        kernel = Kernel.boot(state_dir=tmp_path)
+        kernel.identity.register(agent_id="prob-zero", trust_tier="PROBATIONARY", capabilities=[])
+        kernel.identity.register(agent_id="prob-cap", trust_tier="PROBATIONARY", capabilities=["read"])
+        kernel.identity.register(agent_id="revoked-1", trust_tier="REVOKED", capabilities=["read"])
+        kernel.identity.register(agent_id="trusted-zero", trust_tier="TRUSTED", capabilities=[])
+
+        for agent_id in ("prob-zero", "prob-cap", "revoked-1", "trusted-zero", "ghost-agent"):
+            with pytest.raises(KernelPanic):
+                kernel.admit_proposal(
+                    self._valid_proposal(actor_id=agent_id),
+                    agent_id=agent_id,
+                    is_proposer=True,
+                )
+            assert kernel.receipt.last_for_agent(agent_id) is None
+
+    def test_admit_proposal_rejects_actor_id_mismatch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from hummbl_governance.kernel.invariants import KernelPanic
+
+        monkeypatch.setenv("RECEIPTENGINE_HMAC_KEY", "test-secret-key-for-crosswalk-517")
+        kernel = Kernel.boot(state_dir=tmp_path)
+        kernel.identity.register(agent_id="proposer-1", trust_tier="TRUSTED", capabilities=["read"])
+
+        with pytest.raises(KernelPanic):
+            kernel.admit_proposal(
+                self._valid_proposal(actor_id="other-actor"),
+                agent_id="proposer-1",
+                is_proposer=True,
+            )
+        assert kernel.receipt.last_for_agent("proposer-1") is None
+
+    def test_admit_proposal_grants_authorized_matching_actor(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("RECEIPTENGINE_HMAC_KEY", "test-secret-key-for-crosswalk-517")
+        kernel = Kernel.boot(state_dir=tmp_path)
+        kernel.identity.register(agent_id="proposer-1", trust_tier="TRUSTED", capabilities=["read"])
+        kernel.identity.register(agent_id="proposer-med", trust_tier="MEDIUM", capabilities=["read"])
+
+        for agent_id in ("proposer-1", "proposer-med"):
+            receipt = kernel.admit_proposal(
+                self._valid_proposal(actor_id=agent_id),
+                agent_id=agent_id,
+                is_proposer=True,
+            )
+            assert receipt.action_type == "ADMISSION_GRANTED"
+            assert receipt.agent_id == agent_id
+            assert kernel.receipt.last_for_agent(agent_id) is not None
 
     def test_authority_engine_and_mutation_gate_not_wired_into_mcp_or_api_servers(self) -> None:
         server_files = [
