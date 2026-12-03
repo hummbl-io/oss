@@ -83,6 +83,7 @@ COGNITION_DIR = resolve_cognition_dir()
 BASELINE_PATH = COGNITION_DIR / "belonging_baseline.jsonl"
 CYCLES_PATH = COGNITION_DIR / "hrsi_cycles.jsonl"
 LEDGER_PATH = COGNITION_DIR / "ledger.jsonl"
+_DEFAULT_LEDGER_PATH = LEDGER_PATH
 LOCK_PATH = COGNITION_DIR / ".hrsi-checkin.lock"
 
 
@@ -300,6 +301,7 @@ def record_cycle(
     elif (
         os.environ.get("PYTEST_CURRENT_TEST")
         and not os.environ.get("HRSI_COGNITION_DIR", "").strip()
+        and Path(LEDGER_PATH).resolve() == _DEFAULT_LEDGER_PATH.resolve()
     ):
         raise RuntimeError(
             "Refusing to write to production HRSI ledger during pytest without "
