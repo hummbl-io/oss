@@ -40,19 +40,13 @@ Enforcement:
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import auto
 from typing import Any, Callable, TypeVar
 
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
 
 T = TypeVar("T")
-
-
-class MutationRisk(auto):
-    """Risk classification for mutations."""
 
 
 class MutationLevel:
@@ -137,45 +131,28 @@ class MutationGate:
         # proceed with mutation
     """
 
-    _STRUCTURED_RECEIPT_RE = re.compile(
-        r"^(?:bus:|decision[-:#/]|rcpt[-:#/]|receipt[-:#/]|approval[-:#/]|signoff[-:#/]|r-|sha256:)[a-z0-9._:/-]+$",
-        re.IGNORECASE,
-    )
-    _NON_AFFIRMATIVE_TOKENS = frozenset({
-        "revoked",
-        "revoke",
-        "pending",
-        "rejected",
-        "reject",
-        "declined",
-        "expired",
-        "invalid",
-        "fake",
-        "none",
-        "null",
-        "denied",
-        "deny",
-        "withdrawn",
-        "cancelled",
-        "canceled",
-    })
-
     def __init__(
         self,
         kernel: Any,
+        *,
         receipt_verifier: Callable[[str], bool] | None = None,
+        distinct_approver_verifier: Callable[[str, str], bool] | None = None,
     ) -> None:
         """Initialize the gate with a Kernel instance.
 
         Args:
             kernel: A booted Kernel instance with authority and receipt engines.
-            receipt_verifier: Optional callable verifying DECISION receipt
-                existence/signatures against a live bus or ledger.
+            receipt_verifier: Optional callable(receipt_id) -> bool for external
+                receipt verification (e.g. against the receipt store or bus).
+            distinct_approver_verifier: Optional callable(first_id, second_id) -> bool
+                verifying that two CRITICAL approval receipts belong to distinct
+                approver identities (two-person rule).
         """
         self.kernel = kernel
         self.authority = kernel.authority
         self.gate_log = kernel.state_dir / "mutation_gate.jsonl"
         self._receipt_verifier = receipt_verifier
+        self._distinct_approver_verifier = distinct_approver_verifier
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -273,11 +250,11 @@ class MutationGate:
                 )
                 self._log(request, result)
                 return result
-            if request.second_approver_receipt.strip() == request.operator_decision_receipt.strip():
+            if request.operator_decision_receipt == request.second_approver_receipt:
                 result = GateResult(
                     permitted=False,
                     risk_level=risk_level,
-                    reason="CRITICAL risk mutation two-person rule violated — second_approver_receipt must be distinct from operator_decision_receipt",
+                    reason="CRITICAL risk mutation requires two distinct approver receipts (two-person rule)",
                     authority_check=check,
                 )
                 self._log(request, result)
@@ -296,6 +273,18 @@ class MutationGate:
                     permitted=False,
                     risk_level=risk_level,
                     reason=f"Second approver receipt not verified: {request.second_approver_receipt}",
+                    authority_check=check,
+                )
+                self._log(request, result)
+                return result
+            if self._distinct_approver_verifier is not None and not self._distinct_approver_verifier(
+                request.operator_decision_receipt,
+                request.second_approver_receipt,
+            ):
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason="CRITICAL risk mutation requires two distinct approver identities (two-person rule)",
                     authority_check=check,
                 )
                 self._log(request, result)
@@ -347,36 +336,20 @@ class MutationGate:
         return mutation_type
 
     def _verify_decision_receipt(self, receipt_id: str) -> bool:
-        """Verify a DECISION receipt via live verifier or strict structured syntax.
+        """Verify that a DECISION receipt is structurally valid and verified.
 
-        When ``receipt_verifier`` is supplied on ``MutationGate``, verification
-        delegates to that callable. Without a wired verifier, offline validation
-        checks structured receipt syntax only (known prefix, >= 8 chars,
-        contains a digit in its suffix, and no derogatory status token) — not
-        live bus existence or cryptographic signature.
-
-        Args:
-            receipt_id: The bus receipt ID to verify.
-
-        Returns:
-            True if the receipt passes verification.
+        Fail-closed: requires a configured ``receipt_verifier`` callback.
+        Without a verifier, returns ``False`` so forged receipt strings cannot
+        bypass HIGH or CRITICAL mutation gates.
         """
         if not isinstance(receipt_id, str):
             return False
-        s = receipt_id.strip()
-        if not s:
+        stripped = receipt_id.strip()
+        if receipt_id != stripped or len(stripped) < 8 or any(ch.isspace() for ch in stripped):
             return False
-        if self._receipt_verifier is not None:
-            return bool(self._receipt_verifier(s))
-        if len(s) < 8 or not self._STRUCTURED_RECEIPT_RE.fullmatch(s):
+        if self._receipt_verifier is None:
             return False
-        suffix = re.split(r"[-:#/]", s, maxsplit=1)[1] if re.search(r"[-:#/]", s) else s
-        if not any(ch.isdigit() for ch in suffix):
-            return False
-        tokens = set(re.split(r"[^a-z0-9]+", suffix.lower()))
-        if tokens & self._NON_AFFIRMATIVE_TOKENS:
-            return False
-        return True
+        return bool(self._receipt_verifier(stripped))
 
     def _log(self, request: MutationRequest, result: GateResult) -> None:
         """Log a gate decision to the append-only log."""

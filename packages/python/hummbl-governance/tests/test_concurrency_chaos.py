@@ -258,7 +258,10 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
                 def exercise_authority(self, *args: object, **kwargs: object) -> _StubCheck:
                     return _StubCheck()
 
-            gate = MutationGate(kernel=_StubKernel())
+            gate = MutationGate(
+                kernel=_StubKernel(),
+                receipt_verifier=lambda rid: rid.startswith("bus:"),
+            )
             same_req = MutationRequest(
                 mutation_type="doctrine_amendment",
                 agent_id="agent-1",
@@ -270,7 +273,7 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
             res_same = gate.check(same_req)
             self.assertFalse(res_same.permitted)
             self.assertEqual(res_same.risk_level, MutationLevel.CRITICAL)
-            self.assertIn("two-person rule violated", res_same.reason)
+            self.assertIn("two-person rule", res_same.reason)
 
             distinct_req = MutationRequest(
                 mutation_type="doctrine_amendment",
