@@ -152,19 +152,21 @@ class TestFinding1AuthorityEngineBypass:
         monkeypatch.setenv("RECEIPTENGINE_HMAC_KEY", "test-secret-key-for-crosswalk-517")
         kernel = Kernel.boot(state_dir=tmp_path)
         kernel.identity.register(agent_id="codex", trust_tier="TRUSTED", capabilities=["all"])
-        gate = MutationGate(kernel)
 
-        # Any arbitrary 8+ char string passes _verify_decision_receipt without bus lookup.
-        result = gate.check(
-            MutationRequest(
-                mutation_type="archive_repo",
-                agent_id="codex",
-                role_id="codex",
-                target="example-repo",
-                operator_decision_receipt="fake1234",
+        # Remediated: unconfigured MutationGate fails closed, and Kernel's
+        # wired mutation_gate rejects forged receipts not stored in ReceiptEngine.
+        unconfigured_gate = MutationGate(kernel)
+        for gate in (unconfigured_gate, kernel.mutation_gate):
+            result = gate.check(
+                MutationRequest(
+                    mutation_type="archive_repo",
+                    agent_id="codex",
+                    role_id="codex",
+                    target="example-repo",
+                    operator_decision_receipt="fake1234",
+                )
             )
-        )
-        assert result.permitted is True
+            assert result.permitted is False
 
 
 # ---------------------------------------------------------------------------

@@ -315,6 +315,75 @@ class ReceiptEngine:
         """
         return receipt.verify_signature(self.signing_secret)
 
+    def get_by_id(self, receipt_id: str) -> Receipt | None:
+        """Look up a stored receipt by receipt_id across all agent JSONL files.
+
+        Returns the matching Receipt if found, or None if not present.
+        Raises KernelPanic on corrupted receipt lines (fail-closed).
+        """
+        if not isinstance(receipt_id, str) or not receipt_id:
+            return None
+        with self._io_lock:
+            if not self.receipts_dir.exists():
+                return None
+            files = sorted(self.receipts_dir.glob("*.jsonl"))
+            for receipt_file in files:
+                agent_id = receipt_file.stem
+                for receipt in self.list_for_agent(agent_id):
+                    if receipt.receipt_id == receipt_id:
+                        return receipt
+        return None
+
+    def verify_receipt(
+        self,
+        receipt_id: str,
+        *,
+        allowed_action_types: frozenset[str] | set[str] | tuple[str, ...] | None = None,
+    ) -> bool:
+        """Verify that a receipt exists in the store and has a valid HMAC signature.
+
+        Args:
+            receipt_id: The receipt identifier to look up.
+            allowed_action_types: Optional collection of permitted action_type
+                values. When provided, the receipt's action_type must match.
+
+        Returns:
+            True if the receipt is found, passes HMAC signature verification,
+            and (if specified) has an allowed action_type; False otherwise.
+        """
+        receipt = self.get_by_id(receipt_id)
+        if receipt is None:
+            return False
+        if not self.validate(receipt):
+            return False
+        if allowed_action_types is not None and receipt.action_type not in allowed_action_types:
+            return False
+        return True
+
+    def verify_distinct_approvers(
+        self,
+        first_receipt_id: str,
+        second_receipt_id: str,
+        *,
+        allowed_action_types: frozenset[str] | set[str] | tuple[str, ...] | None = None,
+    ) -> bool:
+        """Verify two receipts are both valid and signed by distinct agent_ids."""
+        if not first_receipt_id or not second_receipt_id or first_receipt_id == second_receipt_id:
+            return False
+        first = self.get_by_id(first_receipt_id)
+        second = self.get_by_id(second_receipt_id)
+        if first is None or second is None:
+            return False
+        if not (self.validate(first) and self.validate(second)):
+            return False
+        if allowed_action_types is not None:
+            if (
+                first.action_type not in allowed_action_types
+                or second.action_type not in allowed_action_types
+            ):
+                return False
+        return bool(first.agent_id and second.agent_id and first.agent_id != second.agent_id)
+
     def list_for_agent(self, agent_id: str) -> list[Receipt]:
         """List all receipts for an agent.
 

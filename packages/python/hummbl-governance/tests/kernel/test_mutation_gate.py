@@ -55,6 +55,26 @@ def gate(tmp_kernel: Kernel) -> MutationGate:
     return tmp_kernel.mutation_gate
 
 
+def _issue_receipt(
+    kernel: Kernel,
+    agent_id: str = "operator",
+    action_type: str = "DECISION",
+) -> str:
+    """Register an approver identity if needed and store a signed receipt."""
+    if kernel.identity.resolve(agent_id) is None:
+        kernel.identity.register(
+            agent_id=agent_id,
+            trust_tier="TRUSTED",
+            capabilities=["approve", "receipt"],
+        )
+    receipt = kernel.receipt.create_and_store(
+        agent_id=agent_id,
+        action_type=action_type,
+        payload={"approved": True},
+    )
+    return receipt.receipt_id
+
+
 class TestMutationClassification:
     """Test mutation type → risk level mapping."""
 
@@ -176,6 +196,7 @@ class TestHighMutations:
 
     def test_archive_permitted_with_decision_receipt(self, tmp_kernel: Kernel) -> None:
         """HIGH mutation should be permitted with valid operator DECISION receipt."""
+        decision_receipt_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
                 permitted=True,
@@ -187,7 +208,7 @@ class TestHighMutations:
                 agent_id="devin",
                 role_id="primary_agent",
                 target="hummbl-governance",
-                operator_decision_receipt="bus:2026-08-31T23:00:00Z",
+                operator_decision_receipt=decision_receipt_id,
             ))
         assert result.permitted is True
         assert result.risk_level == MutationLevel.HIGH
@@ -252,6 +273,8 @@ class TestCriticalMutations:
 
     def test_key_rotation_permitted_with_both_approvers(self, tmp_kernel: Kernel) -> None:
         """CRITICAL mutation should be permitted with both approver receipts."""
+        first_receipt = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
+        second_receipt = _issue_receipt(tmp_kernel, agent_id="approver2", action_type="APPROVAL")
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
                 permitted=True,
@@ -263,8 +286,8 @@ class TestCriticalMutations:
                 agent_id="devin",
                 role_id="primary_agent",
                 target="signing-registry",
-                operator_decision_receipt="bus:2026-08-31T23:00:00Z",
-                second_approver_receipt="bus:2026-08-31T23:05:00Z",
+                operator_decision_receipt=first_receipt,
+                second_approver_receipt=second_receipt,
             ))
         assert result.permitted is True
         assert result.risk_level == MutationLevel.CRITICAL
@@ -505,3 +528,169 @@ class TestReceiptVerification:
         assert blocked.permitted is False
         assert allowed.permitted is True
         assert seen == ["bus:2026-08-31T23:00:00Z", "sig:ed25519-valid-token"]
+
+    def test_forged_receipt_rejected_by_kernel_mutation_gate(
+        self, tmp_kernel: Kernel
+    ) -> None:
+        """Kernel's default mutation_gate must reject forged/unknown receipt IDs."""
+        assert tmp_kernel.mutation_gate._verify_decision_receipt("FORGED-RCPT-9999") is False
+        with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
+            mock_exercise.return_value = AuthorityCheck(
+                permitted=True,
+                reason="Within scope",
+            )
+            result = tmp_kernel.mutation_gate.check(
+                MutationRequest(
+                    mutation_type="archive_repo",
+                    agent_id="devin",
+                    role_id="primary_agent",
+                    target="hummbl-governance",
+                    operator_decision_receipt="FORGED-RCPT-9999",
+                )
+            )
+        assert result.permitted is False
+        assert "not verified" in result.reason
+
+    def test_unconfigured_mutation_gate_fails_closed(self, tmp_kernel: Kernel) -> None:
+        """MutationGate with no receipt_verifier must fail closed on HIGH/CRITICAL."""
+        gate = MutationGate(tmp_kernel, receipt_verifier=None)
+        assert gate._verify_decision_receipt("FORGED-RCPT-9999") is False
+        with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
+            mock_exercise.return_value = AuthorityCheck(
+                permitted=True,
+                reason="Within scope",
+            )
+            result = gate.check(
+                MutationRequest(
+                    mutation_type="archive_repo",
+                    agent_id="devin",
+                    role_id="primary_agent",
+                    target="hummbl-governance",
+                    operator_decision_receipt="FORGED-RCPT-9999",
+                )
+            )
+        assert result.permitted is False
+        assert "not verified" in result.reason
+
+    def test_non_decision_receipt_rejected(self, tmp_kernel: Kernel) -> None:
+        """A valid signed non-decision receipt (e.g. STATUS) must not satisfy HIGH gate."""
+        status_receipt = _issue_receipt(tmp_kernel, agent_id="operator", action_type="STATUS")
+        assert tmp_kernel.mutation_gate._verify_decision_receipt(status_receipt) is False
+        with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
+            mock_exercise.return_value = AuthorityCheck(
+                permitted=True,
+                reason="Within scope",
+            )
+            result = tmp_kernel.mutation_gate.check(
+                MutationRequest(
+                    mutation_type="archive_repo",
+                    agent_id="devin",
+                    role_id="primary_agent",
+                    target="hummbl-governance",
+                    operator_decision_receipt=status_receipt,
+                )
+            )
+        assert result.permitted is False
+        assert "not verified" in result.reason
+
+    def test_tampered_receipt_signature_rejected(self, tmp_kernel: Kernel) -> None:
+        """Tampering with a stored DECISION receipt invalidates verification."""
+        receipt_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
+        assert tmp_kernel.mutation_gate._verify_decision_receipt(receipt_id) is True
+
+        receipt_file = tmp_kernel.receipt.receipts_dir / "operator.jsonl"
+        entry = json.loads(receipt_file.read_text(encoding="utf-8").strip())
+        entry["payload"]["approved"] = False
+        receipt_file.write_text(json.dumps(entry, sort_keys=True) + "\n", encoding="utf-8")
+
+        assert tmp_kernel.mutation_gate._verify_decision_receipt(receipt_id) is False
+
+    def test_critical_mutation_rejects_duplicate_receipts(self, tmp_kernel: Kernel) -> None:
+        """CRITICAL two-person rule must reject reusing the same receipt twice."""
+        receipt_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
+        with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
+            mock_exercise.return_value = AuthorityCheck(
+                permitted=True,
+                reason="Within scope",
+            )
+            result = tmp_kernel.mutation_gate.check(
+                MutationRequest(
+                    mutation_type="key_rotation",
+                    agent_id="devin",
+                    role_id="primary_agent",
+                    target="signing-registry",
+                    operator_decision_receipt=receipt_id,
+                    second_approver_receipt=receipt_id,
+                )
+            )
+        assert result.permitted is False
+        assert "two distinct" in result.reason
+
+    def test_critical_mutation_rejects_same_approver_distinct_receipts(
+        self, tmp_kernel: Kernel
+    ) -> None:
+        """CRITICAL two-person rule must reject two distinct receipts from the same agent_id."""
+        first_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
+        second_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="APPROVAL")
+        assert first_id != second_id
+        with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
+            mock_exercise.return_value = AuthorityCheck(
+                permitted=True,
+                reason="Within scope",
+            )
+            result = tmp_kernel.mutation_gate.check(
+                MutationRequest(
+                    mutation_type="key_rotation",
+                    agent_id="devin",
+                    role_id="primary_agent",
+                    target="signing-registry",
+                    operator_decision_receipt=first_id,
+                    second_approver_receipt=second_id,
+                )
+            )
+        assert result.permitted is False
+        assert "distinct approver identities" in result.reason
+
+    def test_critical_mutation_rejects_forged_second_approver_receipt(
+        self, tmp_kernel: Kernel
+    ) -> None:
+        """CRITICAL mutation must reject valid first receipt paired with forged second receipt."""
+        first_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
+        with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
+            mock_exercise.return_value = AuthorityCheck(
+                permitted=True,
+                reason="Within scope",
+            )
+            result = tmp_kernel.mutation_gate.check(
+                MutationRequest(
+                    mutation_type="key_rotation",
+                    agent_id="devin",
+                    role_id="primary_agent",
+                    target="signing-registry",
+                    operator_decision_receipt=first_id,
+                    second_approver_receipt="FORGED-SECOND-9999",
+                )
+            )
+        assert result.permitted is False
+        assert "Second approver receipt not verified" in result.reason
+
+    def test_receipt_engine_get_by_id_and_verify_receipt_edge_cases(
+        self, tmp_kernel: Kernel
+    ) -> None:
+        """Direct coverage of ReceiptEngine.get_by_id / verify_receipt contracts."""
+        from hummbl_governance.kernel.invariants import KernelPanic
+
+        assert tmp_kernel.receipt.get_by_id("") is None
+        assert tmp_kernel.receipt.verify_receipt("r-doesnotexist") is False
+
+        rid = _issue_receipt(tmp_kernel, agent_id="operator", action_type="STATUS")
+        assert tmp_kernel.receipt.verify_receipt(rid, allowed_action_types=None) is True
+        assert tmp_kernel.receipt.verify_receipt(rid, allowed_action_types=frozenset()) is False
+        assert tmp_kernel.receipt.verify_receipt(rid, allowed_action_types={"STATUS"}) is True
+
+        # Corrupted JSONL raises KernelPanic directly, while Kernel.verify_decision_receipt fails closed
+        corrupt_file = tmp_kernel.receipt.receipts_dir / "z_corrupt.jsonl"
+        corrupt_file.write_text("{not valid json\n", encoding="utf-8")
+        with pytest.raises(KernelPanic):
+            tmp_kernel.receipt.get_by_id("r-missing-after-corrupt")
+        assert tmp_kernel.verify_decision_receipt("r-missing-after-corrupt") is False
