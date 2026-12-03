@@ -9,6 +9,7 @@ This is the primary query interface for the Open Brain.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import logging
 import os
@@ -31,8 +32,8 @@ _CHARS_PER_TOKEN = 4
 # every runtime store. Only stores of agent-written notes are indexed here: pi's
 # notes are ~/.pi/agent/memories (the rest of ~/.pi/agent is package docs and
 # skills), codex's curated notes are ~/.codex/MEMORY.md (its memories_1.sqlite
-# was empty on Anvil, 2026-11-26), and agy has no curated store to index (its
-# brain holds raw transcript chunks; knowledge/ held only lock files). grok's
+# was empty on Anvil, 2026-11-26), and agy's curated notes live
+# in ~/.gemini/antigravity/knowledge/*.md (brain/ stays raw transcript chunks). grok's
 # memory-v2 is read only at its
 # curated layer (MEMORY.md and topics/ per scope); observations/_inbox and the
 # archive/batch_dream_* folders are raw, high-volume intermediates (about 2,000
@@ -42,13 +43,117 @@ MEMORY_MD_STORES: tuple[tuple[str, str, str], ...] = (
     ("devin", ".devin/memories", "*.md"),
     ("grok", ".grok/memory-v2/global", "*.md"),
     ("grok", ".grok/memory-v2/global/topics", "*.md"),
-    ("grok", ".grok/memory-v2/workspaces", "*/*.md"),
-    ("grok", ".grok/memory-v2/workspaces", "*/topics/*.md"),
+    ("grok", ".grok/memory-v2/workspaces", "**/*.md"),
     ("grok", ".grok/memory", "*.md"),
     ("pi", ".pi/agent/memories", "**/*.md"),
     ("codex", ".codex", "MEMORY.md"),
+    ("agy", ".gemini/antigravity/knowledge", "*.md"),
 )
 
+# Raw high-volume intermediate directories pruned during recursive grok store walks.
+_GROK_EXCLUDED_DIRS: frozenset[str] = frozenset({"observations", "_inbox", "archive"})
+_GROK_EXCLUDED_DIR_PREFIXES: tuple[str, ...] = ("batch_dream_",)
+
+
+def _matches_recursive_pattern(rel_parts: tuple[str, ...], pattern: str) -> bool:
+    """Match a relative path's parts against a POSIX glob pattern containing ``**``."""
+    segments = [seg for seg in pattern.split("/") if seg]
+    if "**" not in segments:
+        return len(rel_parts) == len(segments) and all(
+            fnmatch.fnmatch(part, pat) for part, pat in zip(rel_parts, segments)
+        )
+    idx = segments.index("**")
+    prefix = segments[:idx]
+    suffix = segments[idx + 1 :]
+    if len(rel_parts) < len(prefix) + len(suffix):
+        return False
+    if prefix and not all(
+        fnmatch.fnmatch(part, pat) for part, pat in zip(rel_parts[: len(prefix)], prefix)
+    ):
+        return False
+    if suffix and not all(
+        fnmatch.fnmatch(part, pat) for part, pat in zip(rel_parts[-len(suffix) :], suffix)
+    ):
+        return False
+    return True
+
+
+def _iter_store_memory_files(
+    root: Path,
+    pattern: str,
+    *,
+    boundary: Path | None = None,
+    exclude_dirs: frozenset[str] = frozenset(),
+    exclude_prefixes: tuple[str, ...] = (),
+    seen_resolved: set[Path] | None = None,
+) -> list[Path]:
+    """Enumerate regular files under *root* matching *pattern* within the root boundary.
+
+    Uses ``os.walk(..., followlinks=False)`` for recursive patterns so symlinked
+    directories and excluded raw intermediate subtrees are pruned before descent.
+    Every candidate's resolved path must remain within *root* (and *boundary*
+    when provided, blocking symlinked store roots that escape the home directory).
+    """
+    try:
+        root_resolved = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return []
+
+    if boundary is not None:
+        try:
+            boundary_resolved = boundary.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return []
+        if not root_resolved.is_relative_to(boundary_resolved):
+            return []
+
+    seen = seen_resolved if seen_resolved is not None else set()
+    candidates: list[Path] = []
+
+    if "**" in pattern:
+        try:
+            for dirpath, dirnames, filenames in os.walk(
+                root, followlinks=False, onerror=lambda _exc: None
+            ):
+                current = Path(dirpath)
+                dirnames[:] = sorted(
+                    d
+                    for d in dirnames
+                    if d not in exclude_dirs
+                    and not any(d.startswith(p) for p in exclude_prefixes)
+                    and not (current / d).is_symlink()
+                )
+                for fname in sorted(filenames):
+                    candidate = current / fname
+                    try:
+                        rel_parts = candidate.relative_to(root).parts
+                    except ValueError:
+                        continue
+                    if _matches_recursive_pattern(rel_parts, pattern):
+                        candidates.append(candidate)
+        except OSError:
+            return []
+    else:
+        try:
+            candidates = sorted(root.glob(pattern))
+        except OSError:
+            return []
+
+    matched: list[Path] = []
+    for candidate in candidates:
+        try:
+            if not candidate.is_file():
+                continue
+            resolved = candidate.resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if not resolved.is_relative_to(root_resolved):
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        matched.append(candidate)
+    return matched
 # The bus pool is a bounded view of cached evidence, never a live bus query.
 _BUS_CACHE_MAX_BYTES = 1024 * 1024
 _BUS_CACHE_MAX_LINES = 200
@@ -1113,6 +1218,7 @@ class OpenBrainRetriever:
         # with ~850 notes across runtimes, snippets for every hit cost more than
         # reading the files.
         scored: list[tuple[float, str, Path, str]] = []
+        seen_resolved: set[Path] = set()
         for runtime, rel_root, pattern in MEMORY_MD_STORES:
             root = home / rel_root
             # One unreadable store (e.g. no traverse permission on ~/.grok)
@@ -1120,7 +1226,16 @@ class OpenBrainRetriever:
             try:
                 if not root.is_dir():
                     continue
-                files = sorted(root.glob(pattern))
+                exclude_dirs = _GROK_EXCLUDED_DIRS if runtime == "grok" else frozenset()
+                exclude_prefixes = _GROK_EXCLUDED_DIR_PREFIXES if runtime == "grok" else ()
+                files = _iter_store_memory_files(
+                    root,
+                    pattern,
+                    boundary=home,
+                    exclude_dirs=exclude_dirs,
+                    exclude_prefixes=exclude_prefixes,
+                    seen_resolved=seen_resolved,
+                )
             except OSError:
                 continue
             for memory_file in files:
