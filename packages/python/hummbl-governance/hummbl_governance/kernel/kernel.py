@@ -341,6 +341,82 @@ class Kernel:
 
         return receipt_id
 
+    # Active non-probationary tiers from IdentityEngine.TRUST_TIERS.
+    # PROBATIONARY and REVOKED (and any unrecognized tier) fail closed.
+    _ADMISSIBLE_TRUST_TIERS: frozenset[str] = frozenset(
+        {"OWNER", "TRUSTED", "MEDIUM-HIGH", "MEDIUM"}
+    )
+
+    def admit_proposal(
+        self,
+        proposal: dict[str, Any],
+        *,
+        agent_id: str,
+        is_proposer: bool = False,
+    ) -> Receipt:
+        """Validate a state-transition proposal via admission_control and record receipt.
+
+        Wires ``validate_admission`` directly into the Kernel syscall surface
+        (remediating the Kernel half of hummbl-io/oss#517 Finding 2).
+        Fails closed before minting any receipt when:
+        - the kernel is not booted,
+        - ``agent_id`` is unregistered, lacks an admissible trust tier (e.g.
+          ``PROBATIONARY`` or ``REVOKED``), or has no declared capabilities,
+        - ``proposal`` fails schema or gateway-emitted field validation, or
+        - ``proposal["executor"]["actor_id"]`` does not match ``agent_id``.
+        """
+        from .admission_control import validate_admission
+
+        if not self.booted:
+            raise KernelPanic(
+                KernelInvariant.RECEIPT,
+                "Kernel not booted; cannot admit proposals",
+            )
+
+        identity = self.identity.resolve(agent_id)
+        if identity is None:
+            raise KernelPanic(
+                KernelInvariant.IDENTITY,
+                f"Unregistered agent {agent_id!r} cannot admit proposals",
+                agent_id=agent_id,
+            )
+        if identity.trust_tier not in self._ADMISSIBLE_TRUST_TIERS:
+            raise KernelPanic(
+                KernelInvariant.AUTHORITY,
+                f"Agent {agent_id!r} with trust tier {identity.trust_tier!r} "
+                f"cannot admit proposals",
+                agent_id=agent_id,
+            )
+        if not any(
+            isinstance(cap, str) and cap.strip()
+            for cap in identity.capability_vector
+        ):
+            raise KernelPanic(
+                KernelInvariant.AUTHORITY,
+                f"Agent {agent_id!r} has no declared capabilities and cannot admit proposals",
+                agent_id=agent_id,
+            )
+
+        validate_admission(proposal, is_proposer=is_proposer)
+
+        executor = proposal.get("executor")
+        proposal_actor = executor.get("actor_id") if isinstance(executor, dict) else None
+        if not isinstance(proposal_actor, str) or proposal_actor != agent_id:
+            raise KernelPanic(
+                KernelInvariant.IDENTITY,
+                f"Proposal actor_id {proposal_actor!r} does not match caller "
+                f"agent_id {agent_id!r}",
+                agent_id=agent_id,
+            )
+
+        receipt = self.create_receipt(
+            agent_id=agent_id,
+            action_type="ADMISSION_GRANTED",
+            payload={"proposal": proposal, "is_proposer": is_proposer},
+        )
+        self.store_receipt(receipt)
+        return receipt
+
     def check_authority(
         self,
         agent_id: str,
