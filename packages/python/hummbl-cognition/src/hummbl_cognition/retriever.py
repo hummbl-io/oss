@@ -9,6 +9,7 @@ This is the primary query interface for the Open Brain.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import logging
 import os
@@ -26,6 +27,133 @@ logger = logging.getLogger(__name__)
 # Approximate tokens per character (conservative estimate for English)
 _CHARS_PER_TOKEN = 4
 
+# Agent memory stores searched by the memory_md pool: (runtime, path relative to
+# the home directory, glob). hummbl-io/agents memory/pointer-manifest.yaml lists
+# every runtime store. Only stores of agent-written notes are indexed here: pi's
+# notes are ~/.pi/agent/memories (the rest of ~/.pi/agent is package docs and
+# skills), codex's curated notes are ~/.codex/MEMORY.md (its memories_1.sqlite
+# was empty on Anvil, 2026-11-26), and agy's curated notes live
+# in ~/.gemini/antigravity/knowledge/*.md (brain/ stays raw transcript chunks). grok's
+# memory-v2 is read only at its
+# curated layer (MEMORY.md and topics/ per scope); observations/_inbox and the
+# archive/batch_dream_* folders are raw, high-volume intermediates (about 2,000
+# files on Anvil, 2026-11-26) that drowned the pool and made it ~20 s slow.
+MEMORY_MD_STORES: tuple[tuple[str, str, str], ...] = (
+    ("claude-code", ".claude/projects", "**/memory/*.md"),
+    ("devin", ".devin/memories", "*.md"),
+    ("grok", ".grok/memory-v2/global", "*.md"),
+    ("grok", ".grok/memory-v2/global/topics", "*.md"),
+    ("grok", ".grok/memory-v2/workspaces", "**/*.md"),
+    ("grok", ".grok/memory", "*.md"),
+    ("pi", ".pi/agent/memories", "**/*.md"),
+    ("codex", ".codex", "MEMORY.md"),
+    ("agy", ".gemini/antigravity/knowledge", "*.md"),
+)
+
+# Raw high-volume intermediate directories pruned during recursive grok store walks.
+_GROK_EXCLUDED_DIRS: frozenset[str] = frozenset({"observations", "_inbox", "archive"})
+_GROK_EXCLUDED_DIR_PREFIXES: tuple[str, ...] = ("batch_dream_",)
+
+
+def _matches_recursive_pattern(rel_parts: tuple[str, ...], pattern: str) -> bool:
+    """Match a relative path's parts against a POSIX glob pattern containing ``**``."""
+    segments = [seg for seg in pattern.split("/") if seg]
+    if "**" not in segments:
+        return len(rel_parts) == len(segments) and all(
+            fnmatch.fnmatch(part, pat) for part, pat in zip(rel_parts, segments)
+        )
+    idx = segments.index("**")
+    prefix = segments[:idx]
+    suffix = segments[idx + 1 :]
+    if len(rel_parts) < len(prefix) + len(suffix):
+        return False
+    if prefix and not all(
+        fnmatch.fnmatch(part, pat) for part, pat in zip(rel_parts[: len(prefix)], prefix)
+    ):
+        return False
+    if suffix and not all(
+        fnmatch.fnmatch(part, pat) for part, pat in zip(rel_parts[-len(suffix) :], suffix)
+    ):
+        return False
+    return True
+
+
+def _iter_store_memory_files(
+    root: Path,
+    pattern: str,
+    *,
+    boundary: Path | None = None,
+    exclude_dirs: frozenset[str] = frozenset(),
+    exclude_prefixes: tuple[str, ...] = (),
+    seen_resolved: set[Path] | None = None,
+) -> list[Path]:
+    """Enumerate regular files under *root* matching *pattern* within the root boundary.
+
+    Uses ``os.walk(..., followlinks=False)`` for recursive patterns so symlinked
+    directories and excluded raw intermediate subtrees are pruned before descent.
+    Every candidate's resolved path must remain within *root* (and *boundary*
+    when provided, blocking symlinked store roots that escape the home directory).
+    """
+    try:
+        root_resolved = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return []
+
+    if boundary is not None:
+        try:
+            boundary_resolved = boundary.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return []
+        if not root_resolved.is_relative_to(boundary_resolved):
+            return []
+
+    seen = seen_resolved if seen_resolved is not None else set()
+    candidates: list[Path] = []
+
+    if "**" in pattern:
+        try:
+            for dirpath, dirnames, filenames in os.walk(
+                root, followlinks=False, onerror=lambda _exc: None
+            ):
+                current = Path(dirpath)
+                dirnames[:] = sorted(
+                    d
+                    for d in dirnames
+                    if d not in exclude_dirs
+                    and not any(d.startswith(p) for p in exclude_prefixes)
+                    and not (current / d).is_symlink()
+                )
+                for fname in sorted(filenames):
+                    candidate = current / fname
+                    try:
+                        rel_parts = candidate.relative_to(root).parts
+                    except ValueError:
+                        continue
+                    if _matches_recursive_pattern(rel_parts, pattern):
+                        candidates.append(candidate)
+        except OSError:
+            return []
+    else:
+        try:
+            candidates = sorted(root.glob(pattern))
+        except OSError:
+            return []
+
+    matched: list[Path] = []
+    for candidate in candidates:
+        try:
+            if not candidate.is_file():
+                continue
+            resolved = candidate.resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if not resolved.is_relative_to(root_resolved):
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        matched.append(candidate)
+    return matched
 # The bus pool is a bounded view of cached evidence, never a live bus query.
 _BUS_CACHE_MAX_BYTES = 1024 * 1024
 _BUS_CACHE_MAX_LINES = 200
@@ -1073,20 +1201,47 @@ class OpenBrainRetriever:
         *,
         limit: int = 3,
     ) -> list[MemoryResult]:
-        """Search Claude Code MEMORY.md files."""
-        memory_dir = Path.home() / ".claude" / "projects"
-        if not memory_dir.exists():
-            return []
+        """Search agent memory notes from every runtime store in MEMORY_MD_STORES.
 
+        Until 2026-11-26 this read only Claude Code memory, so a lesson or owner
+        decision another runtime recorded was invisible to every other agent.
+        Claude Code entry ids keep their original ``memory:<name>`` form; other
+        runtimes use ``memory:<runtime>:<name>``, and every result carries
+        ``metadata["runtime"]``.
+        """
         query_tokens = set(tokenize(query))
         if not query_tokens:
             return []
 
-        results = []
-        # Search memory files in project memory directories
-        try:
-            for memory_file in memory_dir.rglob("memory/*.md"):
+        home = Path.home()
+        # Score every file, but build snippets only for the results returned:
+        # with ~850 notes across runtimes, snippets for every hit cost more than
+        # reading the files.
+        scored: list[tuple[float, str, Path, str]] = []
+        seen_resolved: set[Path] = set()
+        for runtime, rel_root, pattern in MEMORY_MD_STORES:
+            root = home / rel_root
+            # One unreadable store (e.g. no traverse permission on ~/.grok)
+            # must not fail the search or drop matches from the others.
+            try:
+                if not root.is_dir():
+                    continue
+                exclude_dirs = _GROK_EXCLUDED_DIRS if runtime == "grok" else frozenset()
+                exclude_prefixes = _GROK_EXCLUDED_DIR_PREFIXES if runtime == "grok" else ()
+                files = _iter_store_memory_files(
+                    root,
+                    pattern,
+                    boundary=home,
+                    exclude_dirs=exclude_dirs,
+                    exclude_prefixes=exclude_prefixes,
+                    seen_resolved=seen_resolved,
+                )
+            except OSError:
+                continue
+            for memory_file in files:
                 try:
+                    if not memory_file.is_file():
+                        continue
                     text = memory_file.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
@@ -1095,24 +1250,23 @@ class OpenBrainRetriever:
                 overlap = query_tokens & file_tokens
                 if not overlap:
                     continue
+                scored.append((len(overlap) / len(query_tokens) * 0.6, runtime, memory_file, text))
 
-                score = len(overlap) / len(query_tokens) * 0.6
-                snippet = _extract_snippet(text, query_tokens, max_chars=300)
-
-                results.append(
-                    MemoryResult(
-                        source="memory_md",
-                        entry_id=f"memory:{memory_file.name}",
-                        score=score,
-                        content=snippet,
-                        metadata={"file": str(memory_file)},
-                    )
+        scored.sort(key=lambda item: item[0], reverse=True)
+        results = []
+        for score, runtime, memory_file, text in scored[:limit]:
+            entry_id = (f"memory:{memory_file.name}" if runtime == "claude-code"
+                        else f"memory:{runtime}:{memory_file.name}")
+            results.append(
+                MemoryResult(
+                    source="memory_md",
+                    entry_id=entry_id,
+                    score=score,
+                    content=_extract_snippet(text, query_tokens, max_chars=300),
+                    metadata={"file": str(memory_file), "runtime": runtime},
                 )
-        except OSError:
-            pass
-
-        results.sort(key=lambda r: r.score, reverse=True)
-        return results[:limit]
+            )
+        return results
 
     def _load_bibliography_entries(self) -> list[dict[str, Any]]:
         """Load bibliography entries with cached in-memory representation."""
