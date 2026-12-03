@@ -190,9 +190,22 @@ class AuthorityEngine:
 
     @staticmethod
     def _normalize_key(phrase: str) -> str:
-        """Normalize a natural-language prerequisite phrase to a snake_case key."""
+        """Normalize a natural-language prerequisite phrase to a snake_case key.
+
+        Strips leading articles (a/an/the) and trailing provenance clauses
+        (e.g. 'recorded by ...', 'signed by ...', 'approved by ...') so verbose
+        policy limits map to canonical context keys.
+        """
         import re
-        cleaned = re.sub(r"[^a-z0-9]+", "_", phrase.strip().lower()).strip("_")
+
+        text = phrase.strip().lower()
+        text = re.sub(
+            r"\s+(?:recorded|signed|approved|verified|issued|granted|authored)\s+by\b.*$",
+            "",
+            text,
+        )
+        text = re.sub(r"^(?:a|an|the)\s+", "", text.strip())
+        cleaned = re.sub(r"[^a-z0-9]+", "_", text).strip("_")
         return cleaned
 
     _AFFIRMATIVE_TOKENS = frozenset({

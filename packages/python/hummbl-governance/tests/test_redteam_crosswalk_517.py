@@ -175,6 +175,8 @@ class TestFinding1AuthorityEngineBypass:
                 "security_audit_signoff": True,
             },
         ).permitted is False
+        assert AuthorityEngine._normalize_key("a security audit signoff.") == "security_audit_signoff"
+        assert AuthorityEngine._normalize_key("security audit signoff recorded by NIST") == "security_audit_signoff"
 
     def test_legacy_charter_fallback_rejects_negated_substring_bypass(self, tmp_path: Path) -> None:
         charters_dir = tmp_path / "charters"
