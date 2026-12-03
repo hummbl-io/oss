@@ -40,6 +40,7 @@ Enforcement:
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import auto
@@ -136,15 +137,45 @@ class MutationGate:
         # proceed with mutation
     """
 
-    def __init__(self, kernel: Any) -> None:
+    _STRUCTURED_RECEIPT_RE = re.compile(
+        r"^(?:bus:|decision[-:#/]|rcpt[-:#/]|receipt[-:#/]|approval[-:#/]|signoff[-:#/]|r-|sha256:)[a-z0-9._:/-]+$",
+        re.IGNORECASE,
+    )
+    _NON_AFFIRMATIVE_TOKENS = frozenset({
+        "revoked",
+        "revoke",
+        "pending",
+        "rejected",
+        "reject",
+        "declined",
+        "expired",
+        "invalid",
+        "fake",
+        "none",
+        "null",
+        "denied",
+        "deny",
+        "withdrawn",
+        "cancelled",
+        "canceled",
+    })
+
+    def __init__(
+        self,
+        kernel: Any,
+        receipt_verifier: Callable[[str], bool] | None = None,
+    ) -> None:
         """Initialize the gate with a Kernel instance.
 
         Args:
             kernel: A booted Kernel instance with authority and receipt engines.
+            receipt_verifier: Optional callable verifying DECISION receipt
+                existence/signatures against a live bus or ledger.
         """
         self.kernel = kernel
         self.authority = kernel.authority
         self.gate_log = kernel.state_dir / "mutation_gate.jsonl"
+        self._receipt_verifier = receipt_verifier
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -316,23 +347,36 @@ class MutationGate:
         return mutation_type
 
     def _verify_decision_receipt(self, receipt_id: str) -> bool:
-        """Verify that a DECISION receipt exists.
+        """Verify a DECISION receipt via live verifier or strict structured syntax.
 
-        In production, this checks the coordination bus for a DECISION message
-        with the given receipt ID. For now, we check that the ID is non-empty
-        and follows the expected format.
+        When ``receipt_verifier`` is supplied on ``MutationGate``, verification
+        delegates to that callable. Without a wired verifier, offline validation
+        checks structured receipt syntax only (known prefix, >= 8 chars,
+        contains a digit in its suffix, and no derogatory status token) — not
+        live bus existence or cryptographic signature.
 
         Args:
             receipt_id: The bus receipt ID to verify.
 
         Returns:
-            True if the receipt appears valid.
+            True if the receipt passes verification.
         """
-        if not receipt_id or not receipt_id.strip():
+        if not isinstance(receipt_id, str):
             return False
-        # Accept bus: prefix or any non-empty string >= 8 chars
-        # Full implementation would query the bus bridge
-        return len(receipt_id) >= 8
+        s = receipt_id.strip()
+        if not s:
+            return False
+        if self._receipt_verifier is not None:
+            return bool(self._receipt_verifier(s))
+        if len(s) < 8 or not self._STRUCTURED_RECEIPT_RE.fullmatch(s):
+            return False
+        suffix = re.split(r"[-:#/]", s, maxsplit=1)[1] if re.search(r"[-:#/]", s) else s
+        if not any(ch.isdigit() for ch in suffix):
+            return False
+        tokens = set(re.split(r"[^a-z0-9]+", suffix.lower()))
+        if tokens & self._NON_AFFIRMATIVE_TOKENS:
+            return False
+        return True
 
     def _log(self, request: MutationRequest, result: GateResult) -> None:
         """Log a gate decision to the append-only log."""

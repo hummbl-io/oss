@@ -213,6 +213,9 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
             mgr.create_token("iss", "sub", ["read"], binding, expiry_minutes=math.nan)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             mgr.create_token("iss", "sub", ["read"], binding, expiry_minutes=math.inf)  # type: ignore[arg-type]
+        for bad_exp in (-1, 0, 1e9, 1e100):
+            with self.assertRaises(ValueError):
+                mgr.create_token("iss", "sub", ["read"], binding, expiry_minutes=bad_exp)
 
         valid_token = mgr.create_token("iss", "sub", ["read", "write"], binding, expiry_minutes=60)
         barrier = threading.Barrier(16)
@@ -279,6 +282,23 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
             )
             res_distinct = gate.check(distinct_req)
             self.assertTrue(res_distinct.permitted)
+
+            fake_req = MutationRequest(
+                mutation_type="doctrine_amendment",
+                agent_id="agent-1",
+                role_id="steward",
+                target="rules/doctrine.md",
+                operator_decision_receipt="fake1234",
+                second_approver_receipt="fake5678",
+            )
+            res_fake = gate.check(fake_req)
+            self.assertFalse(res_fake.permitted)
+
+            strict_gate = MutationGate(
+                kernel=_StubKernel(),
+                receipt_verifier=lambda rid: rid == "bus:dec-12345678",
+            )
+            self.assertFalse(strict_gate.check(distinct_req).permitted)
 
 
 if __name__ == "__main__":
