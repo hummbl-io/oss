@@ -619,6 +619,77 @@ class TestSearchMemoryMd:
             "memory:agy:MEMORY.md": "agy",
         }
 
+    def test_grok_nested_curated_scopes_are_indexed(self, tmp_path):
+        """Nested grok workspace scopes and their topics are indexed while raw dirs stay excluded."""
+        nested = tmp_path / ".grok" / "memory-v2" / "workspaces" / "org" / "repo"
+        (nested / "topics").mkdir(parents=True)
+        (nested / "MEMORY.md").write_text("nested scope curated decision")
+        (nested / "topics" / "design.md").write_text("nested scope curated topic")
+
+        deep = tmp_path / ".grok" / "memory-v2" / "workspaces" / "org" / "team" / "repo" / "topics" / "sub"
+        deep.mkdir(parents=True)
+        (deep / "note.md").write_text("nested scope deep curated note")
+
+        for raw_sub in ("observations/_inbox", "archive/batch_dream_7", "batch_dream_9"):
+            (nested / raw_sub).mkdir(parents=True)
+            (nested / raw_sub / "raw.md").write_text("nested scope raw intermediate")
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            results = r._search_memory_md("nested scope", limit=10)
+        files = {res.metadata["file"] for res in results}
+        assert files == {
+            str(nested / "MEMORY.md"),
+            str(nested / "topics" / "design.md"),
+            str(deep / "note.md"),
+        }
+        assert all(res.metadata["runtime"] == "grok" for res in results)
+
+    def test_memory_md_symlink_escape_is_blocked(self, tmp_path):
+        """Symlinks pointing outside a memory store root must not be read or indexed."""
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        secret = outside / "secret.md"
+        secret.write_text("symlink boundary secret token")
+
+        ws = tmp_path / ".grok" / "memory-v2" / "workspaces" / "w"
+        ws.mkdir(parents=True)
+        (ws / "legit.md").write_text("symlink boundary legit token")
+
+        file_link = ws / "escape.md"
+        dir_link = ws / "outside_dir"
+        try:
+            file_link.symlink_to(secret)
+            dir_link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("Symlink creation requires elevated privileges on this host")
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            results = r._search_memory_md("symlink boundary", limit=10)
+        files = {res.metadata["file"] for res in results}
+        assert files == {str(ws / "legit.md")}
+
+    def test_memory_md_symlinked_store_root_outside_home_is_blocked(self, tmp_path):
+        """A store root symlink pointing outside home must not be traversed."""
+        fake_home = tmp_path / "home"
+        fake_home.mkdir()
+        outside = tmp_path / "outside_store"
+        outside.mkdir()
+        (outside / "secret.md").write_text("root escape boundary token")
+
+        grok_v2 = fake_home / ".grok" / "memory-v2"
+        grok_v2.mkdir(parents=True)
+        try:
+            (grok_v2 / "workspaces").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("Symlink creation requires elevated privileges on this host")
+
+        r = OpenBrainRetriever(state_dir=fake_home, index=MagicMock())
+        with patch.object(Path, "home", return_value=fake_home):
+            assert r._search_memory_md("root escape boundary", limit=10) == []
+
+
 
 # ---------------------------------------------------------------------------
 # OpenBrainRetriever._search_bibliography
