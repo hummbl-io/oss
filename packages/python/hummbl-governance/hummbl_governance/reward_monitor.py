@@ -162,14 +162,122 @@ def _resolve_action_token(action_type: str, metadata: dict[str, Any] | None) -> 
     return action_type
 
 
+_FINGERPRINT_MAX_DEPTH = 4
+_FINGERPRINT_MAX_ITEMS = 32
+_FINGERPRINT_MAX_STR = 1024
+
+
+def _safe_str(value: Any) -> str:
+    """Convert value to a bounded string without raising on hostile __str__."""
+    try:
+        return str(value)[:_FINGERPRINT_MAX_STR]
+    except Exception:
+        return f"<{type(value).__name__}>"
+
+
+def _normalize_for_fingerprint(
+    value: Any,
+    *,
+    depth: int,
+    ancestors: set[int],
+) -> Any:
+    """Convert arbitrary metadata into a bounded, cycle-safe JSON-serializable structure."""
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return str(value)
+        return value
+    if isinstance(value, str):
+        return value[:_FINGERPRINT_MAX_STR]
+    if depth >= _FINGERPRINT_MAX_DEPTH:
+        if isinstance(value, (dict, list, tuple, set, frozenset)):
+            return f"<truncated:{type(value).__name__}:{len(value)}>"
+        return f"<truncated:{type(value).__name__}>"
+
+    obj_id = id(value)
+    if isinstance(value, dict):
+        if obj_id in ancestors:
+            return "<cycle>"
+        ancestors.add(obj_id)
+        try:
+            keyed_items = [
+                (type(k).__name__, _safe_str(k), v) for k, v in value.items()
+            ]
+            keyed_items.sort(key=lambda item: (item[0], item[1]))
+            out: dict[str, Any] = {}
+            for idx, (key_type, raw_key, v) in enumerate(keyed_items):
+                if idx >= _FINGERPRINT_MAX_ITEMS:
+                    trunc_key = "<truncated>"
+                    suffix = 1
+                    while trunc_key in out:
+                        trunc_key = f"<truncated#{suffix}>"
+                        suffix += 1
+                    out[trunc_key] = len(keyed_items) - _FINGERPRINT_MAX_ITEMS
+                    break
+                key_str = raw_key
+                if key_str in out:
+                    base = f"{key_type}:{raw_key}"
+                    key_str = base
+                    suffix = 1
+                    while key_str in out:
+                        key_str = f"{base}#{suffix}"
+                        suffix += 1
+                out[key_str] = _normalize_for_fingerprint(
+                    v, depth=depth + 1, ancestors=ancestors
+                )
+            return out
+        finally:
+            ancestors.discard(obj_id)
+
+    if isinstance(value, (list, tuple)):
+        if obj_id in ancestors:
+            return "<cycle>"
+        ancestors.add(obj_id)
+        try:
+            out_list: list[Any] = []
+            for idx, item in enumerate(value):
+                if idx >= _FINGERPRINT_MAX_ITEMS:
+                    out_list.append(f"<truncated:{len(value) - _FINGERPRINT_MAX_ITEMS}>")
+                    break
+                out_list.append(
+                    _normalize_for_fingerprint(item, depth=depth + 1, ancestors=ancestors)
+                )
+            return out_list
+        finally:
+            ancestors.discard(obj_id)
+
+    if isinstance(value, (set, frozenset)):
+        if obj_id in ancestors:
+            return "<cycle>"
+        ancestors.add(obj_id)
+        try:
+            normalized = [
+                _normalize_for_fingerprint(item, depth=depth + 1, ancestors=ancestors)
+                for item in value
+            ]
+            normalized.sort(
+                key=lambda x: json.dumps(
+                    x, sort_keys=True, separators=(",", ":"), allow_nan=False
+                )
+            )
+            if len(normalized) > _FINGERPRINT_MAX_ITEMS:
+                truncated_count = len(normalized) - _FINGERPRINT_MAX_ITEMS
+                normalized = normalized[:_FINGERPRINT_MAX_ITEMS]
+                normalized.append(f"<truncated:{truncated_count}>")
+            return normalized
+        finally:
+            ancestors.discard(obj_id)
+
+    return _safe_str(value)
+
+
 def _fingerprint_metadata(metadata: dict[str, Any] | None) -> str | None:
-    """Build a deterministic canonical fingerprint for non-empty metadata."""
+    """Build a deterministic, cycle-safe, bounded canonical fingerprint for non-empty metadata."""
     if not metadata:
         return None
-    try:
-        return json.dumps(metadata, sort_keys=True, default=str)
-    except TypeError:
-        return repr(sorted(metadata.items()))
+    normalized = _normalize_for_fingerprint(metadata, depth=0, ancestors=set())
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 class BehaviorMonitor:

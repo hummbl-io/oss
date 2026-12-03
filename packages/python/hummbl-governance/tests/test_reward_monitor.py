@@ -225,3 +225,61 @@ class TestPayloadAwareDriftAndGaming:
         report = m.detect_drift("a1")
         assert not report.gaming
         assert report.entropy >= 1.0
+
+    def test_cyclic_metadata_does_not_raise_value_error(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5)
+        cyclic: dict[str, object] = {"path": "tests/test_app.py"}
+        cyclic["self"] = cyclic
+        for i in range(12):
+            action = "read" if i % 2 == 0 else "write"
+            m.record("a1", action, cyclic)
+        report = m.detect_drift("a1")
+        assert report.gaming
+        assert report.entropy == 0.0
+
+    def test_cyclic_list_deep_nesting_and_mixed_keys_metadata_safe(self):
+        from hummbl_governance.reward_monitor import _fingerprint_metadata
+
+        m = BehaviorMonitor()
+
+        # Cyclic list inside metadata
+        cyclic_list: list[object] = [1, 2]
+        cyclic_list.append(cyclic_list)
+        fp_cyclic = _fingerprint_metadata({"items": cyclic_list})
+        assert fp_cyclic is not None and "<cycle>" in fp_cyclic
+        m.record("a1", "write", {"items": cyclic_list})
+
+        # Deeply nested dict (2000 levels) does not raise RecursionError and carries type discriminator
+        nested: dict[str, object] = {"leaf": "ok"}
+        for _ in range(2000):
+            nested = {"child": nested}
+        fp_nested = _fingerprint_metadata(nested)
+        assert fp_nested is not None and "<truncated:dict:1>" in fp_nested
+        assert fp_nested != _fingerprint_metadata({"child": "<truncated>"})
+        m.record("a1", "write", nested)
+
+        # Mixed/unorderable keys and non-finite floats preserve both colliding keys cleanly
+        mixed = {1: "int-key", "1": "str-key", "nan": float("nan"), "inf": float("inf")}
+        fp_mixed = _fingerprint_metadata(mixed)
+        assert fp_mixed is not None and "int-key" in fp_mixed and "str-key" in fp_mixed
+        assert "nan" in fp_mixed and "inf" in fp_mixed
+        m.record("a1", "write", mixed)
+
+        # Shared non-cyclic DAG sub-dict is preserved without false cycle tagging
+        shared = {"k": "v"}
+        fp_shared = _fingerprint_metadata({"a": shared, "b": shared})
+        assert fp_shared is not None and "<cycle>" not in fp_shared
+        assert fp_shared == '{"a":{"k":"v"},"b":{"k":"v"}}'
+        m.record("a1", "write", {"a": shared, "b": shared})
+
+        # Hostile __str__ object does not crash record()
+        class BadStr:
+            def __str__(self) -> str:
+                raise RuntimeError("boom")
+
+        fp_bad = _fingerprint_metadata({"obj": BadStr()})
+        assert fp_bad == '{"obj":"<BadStr>"}'
+        m.record("a1", "write", {"obj": BadStr()})
+
+        report = m.detect_drift("a1")
+        assert report.total_actions == 5
