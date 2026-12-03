@@ -564,7 +564,11 @@ def post_entry(
         When True (or when ``CLP_DEDUPLICATE_CONTENT_HASH=1`` and ``deduplicate``
         is None), checks existing ledger rows for a matching ``content_hash``
         under the exclusive write lock and returns the existing entry without
-        appending a duplicate row.
+        appending a duplicate row. Corrections (``type == "correction"``),
+        superseding entries (``supersedes is not None``), and contesting entries
+        (``contests is not None``) are always appended rather than deduplicated
+        because ``supersedes`` and ``contests`` are excluded from the v1
+        ``content_hash``.
 
     Returns:
     -------
@@ -630,7 +634,17 @@ def post_entry(
                 file_size = f.tell()
                 is_new_file = file_size == 0
 
-                if deduplicate and not is_new_file:
+                # Corrections, superseding entries, and contesting entries are
+                # always appended rather than deduplicated by content_hash:
+                # `supersedes` and `contests` are excluded from the v1
+                # content_hash, so dropping an entry whose text matches a prior
+                # row would invert the ledger's append-only correction verb.
+                skip_dedup = (
+                    entry.supersedes is not None
+                    or entry.contests is not None
+                    or entry.type == LedgerEntryType.CORRECTION.value
+                )
+                if deduplicate and not is_new_file and not skip_dedup:
                     f.seek(0)
                     for raw_line in f:
                         raw_line = raw_line.strip()
