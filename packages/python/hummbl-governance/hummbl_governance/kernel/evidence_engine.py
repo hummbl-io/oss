@@ -73,13 +73,23 @@ class EvidenceEngine:
     )
 
     def _is_primary_source(self, src: str) -> bool:
+        if not isinstance(src, str):
+            return False
         s = src.strip().lower()
-        if any(s.startswith(p) for p in self._PRIMARY_PREFIXES):
-            return True
-        if any(s.startswith(d) for d in self._PRIMARY_DOMAINS):
-            return True
+        for p in self._PRIMARY_PREFIXES:
+            if s.startswith(p):
+                payload = s[len(p):]
+                if payload and not any(ch.isspace() for ch in payload) and any(ch.isalnum() for ch in payload):
+                    return True
+        for d in self._PRIMARY_DOMAINS:
+            if s.startswith(d):
+                path = s[len(d):].strip("/")
+                if path and ".." not in path and not any(ch.isspace() for ch in path) and any(ch.isalnum() for ch in path):
+                    return True
         if s.startswith("https://github.com/") and "/commit/" in s:
-            return True
+            commit_part = s.split("/commit/", 1)[1].strip("/")
+            if commit_part and all(ch in "0123456789abcdef" for ch in commit_part) and len(commit_part) >= 7:
+                return True
         return False
 
     def grade(

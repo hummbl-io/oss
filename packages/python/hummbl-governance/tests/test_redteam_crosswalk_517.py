@@ -243,6 +243,26 @@ class TestFinding3EvidenceEngineHeuristic:
         assert acceptable is False
         assert len(reasons) == 1
 
+    @pytest.mark.parametrize(
+        "empty_src",
+        [
+            "sha256:",
+            "sha256:   ",
+            "doi:",
+            "arxiv:",
+            "https://doi.org/",
+            "https://github.com/hummbl-io/oss/commit/",
+        ],
+    )
+    def test_empty_primary_source_prefix_does_not_earn_grade_a(self, empty_src: str) -> None:
+        engine = EvidenceEngine()
+        grade = engine.grade(
+            claim="Verified benchmark result",
+            sources=[empty_src],
+            methodology="Controlled local run",
+        )
+        assert grade.credibility != "A"
+
 
 # ---------------------------------------------------------------------------
 # Finding 4: LawEngine degraded mode when atlas unavailable
