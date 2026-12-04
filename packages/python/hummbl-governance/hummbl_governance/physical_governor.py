@@ -36,12 +36,13 @@ class PhysicalSafetyMode(Enum):
 
 
 def _is_valid_non_negative_finite(val: Any) -> bool:
-    return (
-        isinstance(val, (int, float))
-        and not isinstance(val, bool)
-        and math.isfinite(val)
-        and val >= 0.0
-    )
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return False
+    try:
+        numeric = float(val)
+    except OverflowError:
+        return False
+    return math.isfinite(numeric) and numeric >= 0.0
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,10 @@ class pHRISafetyMonitor:
         ):
             if not _is_valid_non_negative_finite(val):
                 raise ValueError(f"{name} {val} must be a non-negative finite number")
+        if self.critical_distance > self.min_distance:
+            raise ValueError(
+                f"critical_distance {self.critical_distance} must not exceed min_distance {self.min_distance}"
+            )
 
     def check_safety(self,
                      distance: Optional[float] = None,
@@ -134,19 +139,16 @@ class pHRISafetyMonitor:
         if collision:
             return {"mode": PhysicalSafetyMode.EMERGENCY, "reason": "Collision detected"}
 
-        if not _is_valid_non_negative_finite(self.min_distance) or not _is_valid_non_negative_finite(self.critical_distance):
+        if not _is_valid_non_negative_finite(
+            self.min_distance
+        ) or not _is_valid_non_negative_finite(self.critical_distance):
             return {
                 "mode": PhysicalSafetyMode.EMERGENCY,
                 "reason": "Invalid or non-finite safety distance thresholds",
             }
 
         if distance is not None:
-            if (
-                not isinstance(distance, (int, float))
-                or isinstance(distance, bool)
-                or not math.isfinite(distance)
-                or distance < 0.0
-            ):
+            if not _is_valid_non_negative_finite(distance):
                 return {
                     "mode": PhysicalSafetyMode.EMERGENCY,
                     "reason": f"Invalid or non-finite sensor distance: {distance}",

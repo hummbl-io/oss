@@ -22,10 +22,13 @@ responses from governance evidence (AuditLog, HumanReviewGate, ContestationHandl
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
 import logging
+import os
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -165,9 +168,23 @@ class DSARHandler:
                 "boundary_note": self.BOUNDARY_NOTE
             }
             
+            payload = json.dumps(response_data, indent=2, allow_nan=False) + "\n"
             output_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(output_path, "w", encoding="utf-8") as f:
-                json.dump(response_data, f, indent=2)
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=f".{output_path.name}.",
+                suffix=".tmp",
+                dir=str(output_path.parent),
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(payload)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_name, output_path)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_name)
+                raise
 
             record.status = "in_review"
             record.response_path = str(output_path)
@@ -224,21 +241,27 @@ class DSARHandler:
         )
 
     def _grep_jsonl(self, path: Path | None, data_subject_id: str) -> list[dict]:
-        results = []
+        results: list[dict] = []
         if path and path.exists():
-            search_str = f'"data_subject_id":"{data_subject_id}"'
-            # Also try with space just in case
-            search_str2 = f'"data_subject_id": "{data_subject_id}"'
             try:
                 with open(path, encoding="utf-8") as f:
                     for line in f:
-                        if search_str in line or search_str2 in line:
-                            try:
-                                results.append(json.loads(line.strip()))
-                            except json.JSONDecodeError:
-                                pass
+                        stripped = line.strip()
+                        if not stripped or data_subject_id not in stripped:
+                            continue
+                        try:
+                            parsed = json.loads(stripped)
+                        except json.JSONDecodeError:
+                            continue
+                        if not isinstance(parsed, dict):
+                            continue
+                        if parsed.get("data_subject_id") == data_subject_id or (
+                            isinstance(parsed.get("details"), dict)
+                            and parsed["details"].get("data_subject_id") == data_subject_id
+                        ):
+                            results.append(parsed)
             except OSError as e:
-                logger.warning(f"Failed to read {path}: {e}")
+                logger.warning("Failed to read %s: %s", path, e)
         return results
 
     def _grep_audit_log(self, data_subject_id: str) -> list[dict]:
@@ -248,19 +271,21 @@ class DSARHandler:
             # If log exposes it, we grep it.
             if hasattr(self._audit_log, "_log_dir") and self._audit_log._log_dir:
                 log_dir = Path(self._audit_log._log_dir)
-                for file_path in log_dir.glob("audit_*.jsonl"):
+                for file_path in sorted(log_dir.glob("audit_*.jsonl")):
                     results.extend(self._grep_jsonl(file_path, data_subject_id))
         return results
 
     def _persist(self, record: DSARRecord) -> None:
         if not self._storage_path:
             return
-        line = json.dumps(record.to_dict(), separators=(",", ":")) + "\n"
+        line = json.dumps(record.to_dict(), separators=(",", ":"), allow_nan=False) + "\n"
         try:
             with open(self._storage_path, "a", encoding="utf-8") as fh:
                 fh.write(line)
+                fh.flush()
+                os.fsync(fh.fileno())
         except OSError as exc:
-            logger.error(f"DSAR store write failed: {exc}")
+            logger.error("DSAR store write failed: %s", exc)
 
     def _load_store(self) -> None:
         if not self._storage_path or not self._storage_path.exists():
@@ -273,9 +298,12 @@ class DSARHandler:
                         continue
                     try:
                         data = json.loads(line)
+                        if not isinstance(data, dict):
+                            logger.warning("Skipping non-object DSAR record")
+                            continue
                         record = DSARRecord.from_dict(data)
                         self._in_memory[record.dsar_id] = record
-                    except (json.JSONDecodeError, KeyError) as exc:
-                        logger.warning(f"Skipping malformed DSAR record: {exc}")
+                    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+                        logger.warning("Skipping malformed DSAR record: %s", exc)
         except OSError as exc:
-            logger.warning(f"Could not load DSAR store {self._storage_path}: {exc}")
+            logger.warning("Could not load DSAR store %s: %s", self._storage_path, exc)
