@@ -133,7 +133,15 @@ class RouteResult:
 def _load_topology(path: Path | None = None) -> dict[str, Any]:
     p = path or _TOPOLOGY_PATH
     with open(p, encoding="utf-8") as fh:
-        return json.load(fh)
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError(f"Topology file must contain a JSON object, got {type(data).__name__}")
+    return data
+
+
+def _domain_prefix(code: str) -> str:
+    """Extract alphabetic Base120 domain prefix (e.g. 'P16' -> 'P', 'SY20' -> 'SY')."""
+    return code.rstrip("0123456789")
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +172,8 @@ class Compass:
 
     def route(self, query: str, top_k: int = 3) -> list[RouteResult]:
         """Route a natural-language task to the best repos."""
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+            raise ValueError(f"top_k must be an integer >= 1, got {top_k!r}")
         q = query.lower()
         scores: dict[str, float] = {}
         reasons: dict[str, list[str]] = {}
@@ -186,7 +196,7 @@ class Compass:
                 rsn.append(f"description keyword match ({desc_overlap})")
 
             # Base120 domain keyword match
-            domain = repo.primary_base120[:2] if len(repo.primary_base120) >= 2 else repo.primary_base120
+            domain = _domain_prefix(repo.primary_base120)
             keywords = DOMAIN_KEYWORDS.get(domain, [])
             for kw in keywords:
                 if kw in q:
@@ -204,7 +214,7 @@ class Compass:
 
             # Secondary base120 match
             for sec in repo.secondary_base120s:
-                sec_domain = sec[:2] if len(sec) >= 2 else sec
+                sec_domain = _domain_prefix(sec)
                 sec_kws = DOMAIN_KEYWORDS.get(sec_domain, [])
                 for kw in sec_kws:
                     if kw in q:
