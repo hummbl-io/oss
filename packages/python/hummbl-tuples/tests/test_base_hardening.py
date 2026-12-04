@@ -1,4 +1,4 @@
-"""Regression tests for TypedTuple.from_dict() envelope precedence and verify_chain()."""
+"""Regression tests for TypedTuple.from_dict() and verify_chain() hardening."""
 
 from __future__ import annotations
 
