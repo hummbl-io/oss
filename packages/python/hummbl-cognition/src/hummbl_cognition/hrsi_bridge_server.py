@@ -107,7 +107,7 @@ def get_tailscale_ip() -> str | None:
 
     try:
         for line in subprocess.run(
-            ["ifconfig"], capture_output=True, text=True
+            ["ifconfig"], capture_output=True, text=True, timeout=5
         ).stdout.split("\n"):
             if "inet 100." in line:
                 parts = line.split()
@@ -187,11 +187,21 @@ class HRSIBridgeHandler(BaseHTTPRequestHandler):
 
         try:
             content_length = int(self.headers.get("Content-Length", 0))
+            if content_length < 0:
+                self._json_response(
+                    {"error": "Content-Length must be non-negative"}, status=400
+                )
+                return
             if content_length > MAX_REQUEST_BODY:
                 self.send_error(413, "Payload too large")
                 return
             body = self.rfile.read(content_length).decode("utf-8")
             data = json.loads(body)
+            if not isinstance(data, dict):
+                self._json_response(
+                    {"error": "Request body must be a JSON object"}, status=400
+                )
+                return
 
             cogstate = data.get("cogstate")
             safety = data.get("safety")
@@ -225,7 +235,19 @@ class HRSIBridgeHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            # Type coercion (JSON numbers may arrive as int or float)
+            # Type coercion (JSON numbers may arrive as int or float; reject booleans)
+            for fname, fval in [
+                ("safety", safety),
+                ("mattering", mattering),
+                ("connection", connection),
+                ("energy", energy),
+                ("sleep_hours", sleep_hours),
+            ]:
+                if isinstance(fval, bool):
+                    self._json_response(
+                        {"error": f"{fname} must be numeric, not boolean"}, status=400
+                    )
+                    return
             safety = int(safety)
             mattering = int(mattering)
             connection = int(connection)
