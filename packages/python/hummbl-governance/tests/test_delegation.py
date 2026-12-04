@@ -129,14 +129,21 @@ class TestDelegationTokenValidation:
         assert error == E_TOKEN_INVALID
 
     def test_expired_token(self):
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import patch
+
         mgr = DelegationTokenManager(secret=b"test-secret")
-        token = mgr.create_token(
-            issuer="orch",
-            subject="worker",
-            ops_allowed=["read"],
-            binding=TokenBinding("t1", "c1"),
-            expiry_minutes=-1,  # Already expired
-        )
+        past_now = datetime.now(timezone.utc) - timedelta(minutes=5)
+        with patch("hummbl_governance.delegation.datetime") as mock_dt:
+            mock_dt.now.return_value = past_now
+            mock_dt.fromisoformat.side_effect = datetime.fromisoformat
+            token = mgr.create_token(
+                issuer="orch",
+                subject="worker",
+                ops_allowed=["read"],
+                binding=TokenBinding("t1", "c1"),
+                expiry_minutes=1,
+            )
         valid, error = mgr.validate_token(token)
         assert valid is False
         assert error == E_TOKEN_EXPIRED

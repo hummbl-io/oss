@@ -42,16 +42,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import auto
 from typing import Any, Callable, TypeVar
 
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
 
 T = TypeVar("T")
-
-
-class MutationRisk(auto):
-    """Risk classification for mutations."""
 
 
 class MutationLevel:
@@ -136,15 +131,28 @@ class MutationGate:
         # proceed with mutation
     """
 
-    def __init__(self, kernel: Any) -> None:
+    def __init__(
+        self,
+        kernel: Any,
+        *,
+        receipt_verifier: Callable[[str], bool] | None = None,
+        distinct_approver_verifier: Callable[[str, str], bool] | None = None,
+    ) -> None:
         """Initialize the gate with a Kernel instance.
 
         Args:
             kernel: A booted Kernel instance with authority and receipt engines.
+            receipt_verifier: Optional callable(receipt_id) -> bool for external
+                receipt verification (e.g. against the receipt store or bus).
+            distinct_approver_verifier: Optional callable(first_id, second_id) -> bool
+                verifying that two CRITICAL approval receipts belong to distinct
+                approver identities (two-person rule).
         """
         self.kernel = kernel
         self.authority = kernel.authority
         self.gate_log = kernel.state_dir / "mutation_gate.jsonl"
+        self._receipt_verifier = receipt_verifier
+        self._distinct_approver_verifier = distinct_approver_verifier
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -242,6 +250,15 @@ class MutationGate:
                 )
                 self._log(request, result)
                 return result
+            if request.operator_decision_receipt == request.second_approver_receipt:
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason="CRITICAL risk mutation requires two distinct approver receipts (two-person rule)",
+                    authority_check=check,
+                )
+                self._log(request, result)
+                return result
             if not self._verify_decision_receipt(request.operator_decision_receipt):
                 result = GateResult(
                     permitted=False,
@@ -256,6 +273,18 @@ class MutationGate:
                     permitted=False,
                     risk_level=risk_level,
                     reason=f"Second approver receipt not verified: {request.second_approver_receipt}",
+                    authority_check=check,
+                )
+                self._log(request, result)
+                return result
+            if self._distinct_approver_verifier is not None and not self._distinct_approver_verifier(
+                request.operator_decision_receipt,
+                request.second_approver_receipt,
+            ):
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason="CRITICAL risk mutation requires two distinct approver identities (two-person rule)",
                     authority_check=check,
                 )
                 self._log(request, result)
@@ -307,23 +336,20 @@ class MutationGate:
         return mutation_type
 
     def _verify_decision_receipt(self, receipt_id: str) -> bool:
-        """Verify that a DECISION receipt exists.
+        """Verify that a DECISION receipt is structurally valid and verified.
 
-        In production, this checks the coordination bus for a DECISION message
-        with the given receipt ID. For now, we check that the ID is non-empty
-        and follows the expected format.
-
-        Args:
-            receipt_id: The bus receipt ID to verify.
-
-        Returns:
-            True if the receipt appears valid.
+        Fail-closed: requires a configured ``receipt_verifier`` callback.
+        Without a verifier, returns ``False`` so forged receipt strings cannot
+        bypass HIGH or CRITICAL mutation gates.
         """
-        if not receipt_id or not receipt_id.strip():
+        if not isinstance(receipt_id, str):
             return False
-        # Accept bus: prefix or any non-empty string >= 8 chars
-        # Full implementation would query the bus bridge
-        return len(receipt_id) >= 8
+        stripped = receipt_id.strip()
+        if receipt_id != stripped or len(stripped) < 8 or any(ch.isspace() for ch in stripped):
+            return False
+        if self._receipt_verifier is None:
+            return False
+        return bool(self._receipt_verifier(stripped))
 
     def _log(self, request: MutationRequest, result: GateResult) -> None:
         """Log a gate decision to the append-only log."""

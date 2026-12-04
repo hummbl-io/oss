@@ -196,6 +196,15 @@ class DelegationTokenManager:
             raise TypeError("caveats must be a list or None")
         expiry = None
         if expiry_minutes is not None:
+            if type(expiry_minutes) is bool or not isinstance(expiry_minutes, (int, float)):
+                raise TypeError("expiry_minutes must be an int, float, or None")
+            if not math.isfinite(expiry_minutes):
+                raise ValueError("expiry_minutes must be a finite number")
+            max_expiry_minutes = 365 * 24 * 60
+            if expiry_minutes <= 0:
+                raise ValueError("expiry_minutes must be positive")
+            if expiry_minutes > max_expiry_minutes:
+                raise ValueError(f"expiry_minutes must not exceed {max_expiry_minutes}")
             expiry_dt = datetime.now(timezone.utc) + timedelta(minutes=expiry_minutes)
             expiry = expiry_dt.isoformat().replace("+00:00", "Z")
 

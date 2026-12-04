@@ -51,7 +51,7 @@ permissions:
 jobs:
   build:
     name: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     outputs:
       name: ${{ steps.pkg.outputs.name }}
       version: ${{ steps.pkg.outputs.version }}
@@ -177,7 +177,7 @@ jobs:
   publish:
     name: publish
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     environment: ${{ github.event_name == 'workflow_dispatch' && 'testpypi' || 'pypi' }}
     permissions:
       contents: write   # create GitHub Release
@@ -267,7 +267,7 @@ jobs:
     name: verify-publish
     needs: [build, publish]
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     permissions:
       contents: read
       attestations: read

@@ -1,5 +1,6 @@
-# Inline variant -- use this if the anvil-ci self-hosted runner is NOT
-# available to hummbl-io/oss. Runs on ubuntu-latest like the rest of CI.
+# Inline variant, retained as a self-hosted fallback.
+# Runs on [self-hosted, Linux] like the rest of CI -- the org has no
+# GitHub-hosted compute, so ubuntu-* labels never schedule.
 # SHA-pinned actions per oss validate-workflows.yml.
 name: Code Quality (Arbiter)
 
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
