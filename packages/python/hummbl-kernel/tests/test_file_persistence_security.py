@@ -1,0 +1,94 @@
+"""Security and durability regression tests for AuditTrailPersistence."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from hummbl_kernel.audit.file_persistence import AuditTrailPersistence
+
+
+def test_blocks_path_traversal_on_save_and_load(tmp_path: Path) -> None:
+    store_dir = tmp_path / "trails"
+    persistence = AuditTrailPersistence(
+        base_dir=str(store_dir), signing_key="secret-key"
+    )
+    outside = tmp_path / "outside.json"
+    outside.write_text(
+        '{"audit_trail_id": "outside", "signature": "x"}', encoding="utf-8"
+    )
+
+    bad_ids = (
+        "../outside",
+        "..\\outside",
+        "/abs/evil",
+        "a/b",
+        "a\\b",
+        ".hidden",
+        "-flag",
+    )
+    for bad_id in bad_ids:
+        payload = {"audit_trail_id": bad_id, "mission_id": "m1"}
+        assert persistence.save_audit_trail(payload) is False
+        assert persistence.load_audit_trail(bad_id) is None
+
+
+def test_save_audit_trail_uses_fsync_and_utf8_atomic_replace(
+    tmp_path: Path,
+) -> None:
+    store_dir = tmp_path / "trails"
+    persistence = AuditTrailPersistence(
+        base_dir=str(store_dir), signing_key="secret-key"
+    )
+    trail = {
+        "audit_trail_id": "trail_1",
+        "mission_id": "m-1",
+        "note": "unicode-\u00e9",
+    }
+
+    with patch("os.fsync") as mock_fsync:
+        assert persistence.save_audit_trail(trail) is True
+    assert mock_fsync.call_count == 1
+
+    saved = json.loads((store_dir / "trail_1.json").read_text(encoding="utf-8"))
+    assert saved["note"] == "unicode-\u00e9"
+    loaded = persistence.load_audit_trail("trail_1")
+    assert loaded is not None
+    assert loaded["note"] == "unicode-\u00e9"
+
+
+def test_verify_signature_handles_non_ascii_and_non_string(
+    tmp_path: Path,
+) -> None:
+    persistence = AuditTrailPersistence(
+        base_dir=str(tmp_path / "trails"), signing_key="secret-key"
+    )
+    assert (
+        persistence._verify_signature(
+            {"audit_trail_id": "a", "signature": "\u00e9-bad"}
+        )
+        is False
+    )
+    assert (
+        persistence._verify_signature({"audit_trail_id": "a", "signature": None})
+        is False
+    )
+    assert (
+        persistence._verify_signature({"audit_trail_id": "a", "signature": 123})
+        is False
+    )
+
+
+def test_handles_non_dict_json_files_in_store(tmp_path: Path) -> None:
+    store_dir = tmp_path / "trails"
+    persistence = AuditTrailPersistence(
+        base_dir=str(store_dir), signing_key="secret-key"
+    )
+    (store_dir / "bad.json").write_text("[1, 2, 3]", encoding="utf-8")
+
+    assert persistence.load_audit_trail("bad") is None
+    assert persistence.list_audit_trails() == []
+    stats = persistence.get_audit_trail_stats()
+    assert stats["total_audit_trails"] == 1
+    assert stats["mission_counts"] == {}
