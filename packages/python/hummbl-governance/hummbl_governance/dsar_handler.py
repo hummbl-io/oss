@@ -143,10 +143,16 @@ class DSARHandler:
             
             incomplete_sources: list[dict[str, Any]] = []
             gate_entries = self._grep_jsonl(
-                self._gate_store_path, data_subject_id, incomplete_sources=incomplete_sources
+                self._gate_store_path,
+                data_subject_id,
+                source_name="gate_receipts",
+                incomplete_sources=incomplete_sources,
             )
             contestation_entries = self._grep_jsonl(
-                self._contestation_store_path, data_subject_id, incomplete_sources=incomplete_sources
+                self._contestation_store_path,
+                data_subject_id,
+                source_name="contestation_records",
+                incomplete_sources=incomplete_sources,
             )
             audit_entries = self._grep_audit_log(
                 data_subject_id, incomplete_sources=incomplete_sources
@@ -249,48 +255,59 @@ class DSARHandler:
         path: Path | None,
         data_subject_id: str,
         *,
+        source_name: str = "unknown",
         incomplete_sources: list[dict[str, Any]] | None = None,
     ) -> list[dict]:
         results = []
-        if path and path.exists():
-            try:
-                with open(path, "rb") as f:
-                    for line_no, raw_line in enumerate(f, start=1):
-                        raw_stripped = raw_line.strip()
-                        if not raw_stripped:
-                            continue
-                        try:
-                            text_line = raw_stripped.decode("utf-8")
-                        except UnicodeDecodeError as e:
-                            logger.warning(f"Undecodable line {line_no} in {path}: {e}")
-                            if incomplete_sources is not None:
-                                incomplete_sources.append({
-                                    "path": str(path),
-                                    "line": line_no,
-                                    "error": f"UnicodeDecodeError: {e}",
-                                })
-                            continue
-                        try:
-                            entry = json.loads(text_line)
-                        except json.JSONDecodeError as e:
-                            logger.warning(f"Malformed JSON line {line_no} in {path}: {e}")
-                            if incomplete_sources is not None:
-                                incomplete_sources.append({
-                                    "path": str(path),
-                                    "line": line_no,
-                                    "error": f"JSONDecodeError: {e}",
-                                })
-                            continue
-                        if self._matches_subject(entry, data_subject_id):
-                            results.append(entry)
-            except OSError as e:
-                logger.warning(f"Failed to read {path}: {e}")
-                if incomplete_sources is not None:
-                    incomplete_sources.append({
-                        "path": str(path),
-                        "line": None,
-                        "error": f"OSError: {e}",
-                    })
+        if path is None:
+            return results
+        if not path.exists():
+            logger.warning(f"Configured {source_name} store not found at {path}")
+            if incomplete_sources is not None:
+                incomplete_sources.append({
+                    "source": source_name,
+                    "line": None,
+                    "reason": "source_unavailable",
+                })
+            return results
+        try:
+            with open(path, "rb") as f:
+                for line_no, raw_line in enumerate(f, start=1):
+                    raw_stripped = raw_line.strip()
+                    if not raw_stripped:
+                        continue
+                    try:
+                        text_line = raw_stripped.decode("utf-8")
+                    except UnicodeDecodeError as e:
+                        logger.warning(f"Undecodable line {line_no} in {path}: {e}")
+                        if incomplete_sources is not None:
+                            incomplete_sources.append({
+                                "source": source_name,
+                                "line": line_no,
+                                "reason": "encoding_error",
+                            })
+                        continue
+                    try:
+                        entry = json.loads(text_line)
+                    except json.JSONDecodeError as e:
+                        logger.warning(f"Malformed JSON line {line_no} in {path}: {e}")
+                        if incomplete_sources is not None:
+                            incomplete_sources.append({
+                                "source": source_name,
+                                "line": line_no,
+                                "reason": "malformed_record",
+                            })
+                        continue
+                    if self._matches_subject(entry, data_subject_id):
+                        results.append(entry)
+        except OSError as e:
+            logger.warning(f"Failed to read {path}: {e}")
+            if incomplete_sources is not None:
+                incomplete_sources.append({
+                    "source": source_name,
+                    "line": None,
+                    "reason": "read_error",
+                })
         return results
 
     def _grep_audit_log(
@@ -305,10 +322,22 @@ class DSARHandler:
             # If log exposes it, we scan deterministically in sorted order.
             if hasattr(self._audit_log, "_log_dir") and self._audit_log._log_dir:
                 log_dir = Path(self._audit_log._log_dir)
+                if not log_dir.exists() or not log_dir.is_dir():
+                    logger.warning(f"Configured audit_log directory unavailable at {log_dir}")
+                    if incomplete_sources is not None:
+                        incomplete_sources.append({
+                            "source": "audit_log",
+                            "line": None,
+                            "reason": "source_unavailable",
+                        })
+                    return results
                 for file_path in sorted(log_dir.glob("audit_*.jsonl")):
                     results.extend(
                         self._grep_jsonl(
-                            file_path, data_subject_id, incomplete_sources=incomplete_sources
+                            file_path,
+                            data_subject_id,
+                            source_name="audit_log",
+                            incomplete_sources=incomplete_sources,
                         )
                     )
         return results

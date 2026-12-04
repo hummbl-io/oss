@@ -18,7 +18,6 @@
 
 import json
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import pytest
 from hummbl_governance.dsar_handler import DSARHandler
@@ -212,17 +211,19 @@ def test_compile_response_prevents_cross_subject_prose_leak_and_handles_json_esc
     r1 = h.receive("subj-1", "ref-1")
     out1 = store_dir / "resp1.json"
     h.compile_response(r1.dsar_id, out1)
-    entries1 = {r["source"]: r["entries"] for r in json.loads(out1.read_text(encoding="utf-8"))["records"]}["gate_receipts"]
+    records1 = json.loads(out1.read_text(encoding="utf-8"))["records"]
+    entries1 = {r["source"]: r["entries"] for r in records1}["gate_receipts"]
     assert [e["gate_id"] for e in entries1] == ["g-target"]
 
     r2 = h.receive(quoted_id, "ref-2")
     out2 = store_dir / "resp2.json"
     h.compile_response(r2.dsar_id, out2)
-    entries2 = {r["source"]: r["entries"] for r in json.loads(out2.read_text(encoding="utf-8"))["records"]}["gate_receipts"]
+    records2 = json.loads(out2.read_text(encoding="utf-8"))["records"]
+    entries2 = {r["source"]: r["entries"] for r in records2}["gate_receipts"]
     assert [e["gate_id"] for e in entries2] == ["g-quoted"]
 
 
-def test_compile_response_isolates_invalid_utf8_line_and_flags_incomplete_coverage(store_dir):
+def test_compile_response_isolates_invalid_utf8_line_and_redacts_internal_paths(store_dir):
     gate_file = store_dir / "gate_corrupt.jsonl"
     valid_line = json.dumps({"gate_id": "g-valid-1", "data_subject_id": "subj-1"}).encode("utf-8")
     corrupt_line = b'\xff\xfe{"gate_id": "g-corrupt", "data_subject_id": "subj-1"}'
@@ -233,11 +234,35 @@ def test_compile_response_isolates_invalid_utf8_line_and_flags_incomplete_covera
     out = store_dir / "resp_corrupt.json"
     h.compile_response(rec.dsar_id, out)
 
-    payload = json.loads(out.read_text(encoding="utf-8"))
+    raw_export = out.read_text(encoding="utf-8")
+    payload = json.loads(raw_export)
     entries = {r["source"]: r["entries"] for r in payload["records"]}["gate_receipts"]
     # Valid line 1 must be recovered even though line 2 has invalid UTF-8 bytes
     assert [e["gate_id"] for e in entries] == ["g-valid-1"]
     assert payload["coverage_complete"] is False
-    assert len(payload["incomplete_sources"]) == 1
-    assert payload["incomplete_sources"][0]["line"] == 2
-    assert "UnicodeDecodeError" in payload["incomplete_sources"][0]["error"]
+    assert payload["incomplete_sources"] == [
+        {"source": "gate_receipts", "line": 2, "reason": "encoding_error"}
+    ]
+    # Requester export must not leak absolute filesystem paths or OS details
+    assert str(gate_file) not in raw_export
+    assert str(store_dir) not in raw_export
+
+
+def test_compile_response_flags_configured_but_missing_store(store_dir, mock_gate_store):
+    missing_contestation = store_dir / "does_not_exist.jsonl"
+    h = DSARHandler(
+        storage_path=store_dir / "dsars_missing.jsonl",
+        gate_store_path=mock_gate_store,
+        contestation_store_path=missing_contestation,
+    )
+    rec = h.receive("subj-1", "ref-missing")
+    out = store_dir / "resp_missing.json"
+    h.compile_response(rec.dsar_id, out)
+
+    raw_export = out.read_text(encoding="utf-8")
+    payload = json.loads(raw_export)
+    assert payload["coverage_complete"] is False
+    assert payload["incomplete_sources"] == [
+        {"source": "contestation_records", "line": None, "reason": "source_unavailable"}
+    ]
+    assert str(missing_contestation) not in raw_export
