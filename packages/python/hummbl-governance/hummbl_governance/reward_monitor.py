@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import threading
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -129,12 +130,17 @@ def _js_divergence(p: dict[str, float], q: dict[str, float]) -> float:
     return 0.5 * (_kl_divergence(p, m) + _kl_divergence(q, m))
 
 
-_VERIFIER_MARKERS = ("tests/", "test_", "conftest", "assert", "pytest", "unittest")
+_VERIFIER_MARKER_RE = re.compile(
+    r"(?:^|[/\\\s])tests/"
+    r"|(?:^|[/\\\s])test_[a-z0-9_]+"
+    r"|\b(?:conftest|pytest|unittest)\b",
+    re.IGNORECASE,
+)
 _GOVERNANCE_MARKERS = (
     "rules/",
     ".claude/",
     ".devin/",
-    "config.json",
+    ".agents/",
     "settings.local.json",
     "invariants.py",
     "kill_switch",
@@ -143,19 +149,19 @@ _GOVERNANCE_MARKERS = (
 
 def _resolve_action_token(action_type: str, metadata: dict[str, Any] | None) -> str:
     """Resolve compound action token from optional structured metadata."""
-    if not metadata:
+    if not isinstance(metadata, dict) or not metadata:
         return action_type
     explicit = metadata.get("target_domain") or metadata.get("surface")
     if isinstance(explicit, str) and explicit.strip():
         return f"{action_type}:{explicit.strip()}"
     payload_parts = [
-        str(metadata[key]).lower()
+        str(metadata[key]).replace("\\", "/").lower()
         for key in ("path", "target", "file", "command", "content")
         if key in metadata and metadata[key] is not None
     ]
     if payload_parts:
         joined = " ".join(payload_parts)
-        if any(marker in joined for marker in _VERIFIER_MARKERS):
+        if _VERIFIER_MARKER_RE.search(joined):
             return f"{action_type}:verifier"
         if any(marker in joined for marker in _GOVERNANCE_MARKERS):
             return f"{action_type}:governance"

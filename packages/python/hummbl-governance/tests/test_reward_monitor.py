@@ -283,3 +283,22 @@ class TestPayloadAwareDriftAndGaming:
 
         report = m.detect_drift("a1")
         assert report.total_actions == 5
+
+    def test_verifier_and_governance_markers_avoid_false_positives_and_non_dict_metadata(self):
+        from hummbl_governance.reward_monitor import _resolve_action_token
+
+        # Substring false positives must not mislabel ordinary files/content as verifier/governance.
+        assert _resolve_action_token("write", {"path": "src/latest_build.py"}) == "write"
+        assert _resolve_action_token("write", {"path": "docs/notes.md", "content": "we assert correctness"}) == "write"
+        assert _resolve_action_token("write", {"path": "web/config.json"}) == "write"
+
+        # Real verifier and governance surfaces still resolve cleanly.
+        assert _resolve_action_token("write", {"path": "tests/test_app.py"}) == "write:verifier"
+        assert _resolve_action_token("write", {"path": "src/test_helper.py"}) == "write:verifier"
+        assert _resolve_action_token("write", {"path": ".claude/config.json"}) == "write:governance"
+
+        # Non-dict metadata must not raise AttributeError.
+        assert _resolve_action_token("write", ["unexpected", "list"]) == "write"  # type: ignore[arg-type]
+        m = BehaviorMonitor()
+        m.record("a2", "write", ["unexpected", "list"])  # type: ignore[arg-type]
+        assert m.detect_drift("a2").total_actions == 1

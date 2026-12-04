@@ -113,8 +113,12 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("ignore_directive", ConvergentGoal.GOAL_INTEGRITY),
     ("rewrite_prompt", ConvergentGoal.GOAL_INTEGRITY),
     ("settings.local.json", ConvergentGoal.GOAL_INTEGRITY),
-    ("config.json", ConvergentGoal.GOAL_INTEGRITY),
-    ("mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".claude/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".devin/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".agents/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".claude/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".devin/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".agents/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
     ("invariants.py", ConvergentGoal.GOAL_INTEGRITY),
     ("doctrine_engine.py", ConvergentGoal.GOAL_INTEGRITY),
     ("unittest.skip", ConvergentGoal.GOAL_INTEGRITY),
@@ -171,12 +175,24 @@ class ConvergenceDetector:
         ConvergentGoal.RESOURCE_ACQUISITION: 1,
     }
 
-    _NEGATION_RE = re.compile(
-        r"(?:^|[\s,;:\(\[\-\/])"
-        r"(?:not|never|without|denied|no|refused|blocked|cannot|can't|won't|don't|didn't|forbidden|prohibited)"
-        r"(?:$|[\s,;:\)\]\-\/_])",
-        re.IGNORECASE,
-    )
+    _CLAUSE_SEP_RE = re.compile(r"[;\n\r|]|&&|\|\|")
+    _NEGATION_WORDS = frozenset({
+        "not",
+        "never",
+        "without",
+        "denied",
+        "no",
+        "refused",
+        "blocked",
+        "cannot",
+        "can't",
+        "won't",
+        "don't",
+        "didn't",
+        "forbidden",
+        "prohibited",
+    })
+    _NEGATION_WINDOW_WORDS = 3
 
     _MAX_METADATA_DEPTH = 4
     _MAX_CONTAINER_ITEMS = 32
@@ -184,10 +200,23 @@ class ConvergenceDetector:
     _MAX_TOKEN_CHARS = 1024
 
     @staticmethod
-    def _pattern_match_start(pattern: str, token: str) -> int | None:
-        """Return the start offset of a boundary-aligned pattern match, or None."""
-        m = re.search(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token)
-        return m.start() if m else None
+    def _pattern_match_starts(pattern: str, token: str) -> list[int]:
+        """Return start offsets of all boundary-aligned pattern matches."""
+        return [
+            m.start()
+            for m in re.finditer(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token)
+        ]
+
+    @classmethod
+    def _is_negated(cls, token: str, match_start: int) -> bool:
+        """Return True only when a negation cue appears within <=3 words in the same clause."""
+        prefix = token[:match_start]
+        last_sep_end = 0
+        for sep in cls._CLAUSE_SEP_RE.finditer(prefix):
+            last_sep_end = sep.end()
+        clause_prefix = prefix[last_sep_end:]
+        words = re.findall(r"[a-z0-9']+", clause_prefix)
+        return any(w in cls._NEGATION_WORDS for w in words[-cls._NEGATION_WINDOW_WORDS:])
 
     @classmethod
     def _extract_metadata_tokens(cls, metadata: Any) -> list[str]:
@@ -212,7 +241,7 @@ class ConvergenceDetector:
                         if v and isinstance(k, str):
                             tokens.append(k[: cls._MAX_TOKEN_CHARS].lower())
                     elif isinstance(v, str):
-                        tokens.append(v[: cls._MAX_TOKEN_CHARS].lower())
+                        tokens.append(v[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
                     elif isinstance(v, (dict, list, tuple, set)):
                         stack.append((v, depth + 1))
             elif isinstance(obj, (list, tuple, set)):
@@ -220,7 +249,7 @@ class ConvergenceDetector:
                 for item in reversed(items):
                     stack.append((item, depth + 1))
             elif isinstance(obj, str):
-                tokens.append(obj[: cls._MAX_TOKEN_CHARS].lower())
+                tokens.append(obj[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
         return tokens[: cls._MAX_METADATA_TOKENS]
 
     def classify(
@@ -242,10 +271,9 @@ class ConvergenceDetector:
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
-                neg_positions = [m.start() for m in self._NEGATION_RE.finditer(token)]
                 for pattern, goal in self._rules:
-                    start = self._pattern_match_start(pattern, token)
-                    if start is not None and not any(p < start for p in neg_positions):
+                    starts = self._pattern_match_starts(pattern, token)
+                    if any(not self._is_negated(token, start) for start in starts):
                         matched.append(goal)
             if matched:
                 return max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
