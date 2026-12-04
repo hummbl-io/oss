@@ -444,6 +444,40 @@ def send_error(msg_id, code, message):
     sys.stdout.flush()
 
 
+def _dispatch_rpc(msg_id, method, params):
+    """Dispatch one JSON-RPC method call."""
+    if method == "initialize":
+        send_response(
+            msg_id,
+            {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            },
+        )
+    elif method == "notifications/initialized":
+        pass
+    elif method == "tools/list":
+        send_response(msg_id, {"tools": TOOLS})
+    elif method == "tools/call":
+        result = handle_tool(params.get("name", ""), params.get("arguments", {}))
+        send_response(
+            msg_id,
+            {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(result, indent=2, default=str),
+                    }
+                ],
+            },
+        )
+    elif method == "ping":
+        send_response(msg_id, {})
+    else:
+        send_error(msg_id, -32601, f"Method not found: {method}")
+
+
 def main():
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     for line in sys.stdin:
@@ -466,40 +500,10 @@ def main():
             params = {}
 
         try:
-            if method == "initialize":
-                send_response(
-                    msg_id,
-                    {
-                        "protocolVersion": PROTOCOL_VERSION,
-                        "capabilities": {"tools": {}},
-                        "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                    },
-                )
-            elif method == "notifications/initialized":
-                pass
-            elif method == "tools/list":
-                send_response(msg_id, {"tools": TOOLS})
-            elif method == "tools/call":
-                result = handle_tool(
-                    params.get("name", ""), params.get("arguments", {})
-                )
-                send_response(
-                    msg_id,
-                    {
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": json.dumps(result, indent=2, default=str),
-                            }
-                        ],
-                    },
-                )
-            elif method == "ping":
-                send_response(msg_id, {})
-            else:
-                send_error(msg_id, -32601, f"Method not found: {method}")
+            _dispatch_rpc(msg_id, method, params)
         except Exception as e:  # noqa: BLE001 - protocol loop boundary: report and continue
-            send_error(msg_id, -32603, f"Internal error: {e}\n{traceback.format_exc()}")
+            sys.stderr.write(f"Internal error: {e}\n{traceback.format_exc()}\n")
+            send_error(msg_id, -32603, f"Internal error: {type(e).__name__}")
 
 
 if __name__ == "__main__":
