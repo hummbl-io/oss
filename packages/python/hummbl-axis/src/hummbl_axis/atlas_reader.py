@@ -174,11 +174,11 @@ def load_json_inventory(path: Path) -> dict:
 
 
 def _is_finite_count(val: object) -> bool:
-    return (
-        not isinstance(val, bool)
-        and isinstance(val, (int, float))
-        and math.isfinite(val)
-    )
+    if isinstance(val, bool):
+        return False
+    if isinstance(val, int):
+        return True
+    return isinstance(val, float) and math.isfinite(val)
 
 
 def extract_claimed_counts(inventory: dict) -> dict[str, int]:
