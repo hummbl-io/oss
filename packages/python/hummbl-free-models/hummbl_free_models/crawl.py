@@ -23,8 +23,9 @@ import json
 import os
 import re
 import sys
-import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
@@ -83,14 +84,35 @@ def save_registry(entries):
         f.write(";\n")
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Strip Authorization headers when redirected across scheme, host, or port."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is None:
+            return None
+        old_p = urllib.parse.urlparse(req.full_url)
+        new_p = urllib.parse.urlparse(new_req.full_url)
+        if (old_p.scheme.lower(), old_p.netloc.lower()) != (
+            new_p.scheme.lower(),
+            new_p.netloc.lower(),
+        ):
+            for hdr_dict in (new_req.headers, new_req.unredirected_hdrs):
+                for key in list(hdr_dict.keys()):
+                    if key.lower() == "authorization":
+                        del hdr_dict[key]
+        return new_req
+
+
 def fetch_json(url, api_key=None, timeout=15):
     """Fetch JSON from a URL with optional Bearer auth."""
     req = urllib.request.Request(url)
     if api_key:
         req.add_header("Authorization", f"Bearer {api_key}")
     req.add_header("Accept", "application/json")
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         return {"_error": f"HTTP {e.code}: {e.reason}"}
