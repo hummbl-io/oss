@@ -27,6 +27,9 @@ import hashlib
 import hmac
 import json
 import logging
+import os
+import re
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -37,6 +40,7 @@ from hummbl_governance._receipt_key import resolve_receipt_key
 from hummbl_governance._types import RedactionReceipt
 
 logger = logging.getLogger(__name__)
+_PLACEHOLDER_RE = re.compile(r"^__REDACTED_[0-9a-f]{12}__$")
 
 
 class RedactionError(Exception):
@@ -89,13 +93,19 @@ class RedactionEngine:
             files_to_process = [self.audit_log_path] + self.additional_stores
             files_to_process = [f for f in files_to_process if f.exists()]
             
+            receipts_resolved = self._receipts_file.resolve()
             total_affected = 0
             
             for file_path in files_to_process:
-                # If directory, find all jsonl
+                # If directory, find all jsonl excluding our own immutable receipts log
                 if file_path.is_dir():
-                    target_files = list(file_path.glob("*.jsonl"))
+                    target_files = [
+                        p for p in sorted(file_path.glob("*.jsonl"))
+                        if p.resolve() != receipts_resolved
+                    ]
                 else:
+                    if file_path.resolve() == receipts_resolved:
+                        continue
                     target_files = [file_path]
                     
                 for tf in target_files:
@@ -184,8 +194,21 @@ class RedactionEngine:
                     lines_to_write.append(line)
                     
             if affected > 0 and not dry_run:
-                with open(file_path, "w", encoding="utf-8") as f:
-                    f.writelines(lines_to_write)
+                fd, tmp_name = tempfile.mkstemp(
+                    dir=str(file_path.parent),
+                    prefix=f".{file_path.name}.",
+                    suffix=".tmp",
+                )
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as f:
+                        f.writelines(lines_to_write)
+                    os.replace(tmp_name, file_path)
+                except Exception:
+                    try:
+                        os.unlink(tmp_name)
+                    except OSError:
+                        pass
+                    raise
                     
         except OSError as e:
             logger.warning(f"Failed to process file {file_path}: {e}")
@@ -201,6 +224,10 @@ class RedactionEngine:
     ) -> bool:
         modified = False
         
+        # Never mutate immutable redaction receipts (preserves audit chain integrity)
+        if data.get("tuple_type") == "REDACTION_RECEIPT":
+            return False
+
         # Check if this record belongs to the data subject
         is_target = False
         if data.get("data_subject_id") == data_subject_id:
@@ -218,21 +245,23 @@ class RedactionEngine:
         # the minimum necessary. We'll zero out tuple_data entirely.
         if not preserve_for_legal_claims:
             if "tuple_data" in data and isinstance(data["tuple_data"], dict):
-                data["tuple_data"] = {"data_subject_id": data_subject_id}
-                modified = True
+                minimal = {"data_subject_id": data_subject_id}
+                if data["tuple_data"] != minimal:
+                    data["tuple_data"] = minimal
+                    modified = True
                 
-        # Now redact the specific PII fields
+        # Now redact the specific PII fields (idempotent: never double-hash placeholders)
         for field in pii_fields:
             if field in data:
                 val = data[field]
-                if val:
+                if val and not (isinstance(val, str) and _PLACEHOLDER_RE.match(val)):
                     data[field] = self._get_placeholder(str(val))
                     modified = True
             
             if "tuple_data" in data and isinstance(data["tuple_data"], dict):
                 if field in data["tuple_data"]:
                     val = data["tuple_data"][field]
-                    if val:
+                    if val and not (isinstance(val, str) and _PLACEHOLDER_RE.match(val)):
                         data["tuple_data"][field] = self._get_placeholder(str(val))
                         modified = True
                         

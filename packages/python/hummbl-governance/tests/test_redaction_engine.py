@@ -120,3 +120,36 @@ def test_preserve_for_legal_claims_keeps_metadata(engine, mock_audit_log):
 def test_unknown_data_subject_raises(engine):
     with pytest.raises(RedactionError):
         engine.redact("subj-999", ["name"], "erasure", "op-1")
+
+
+def test_directory_store_never_redacts_its_own_receipts_log(tmp_store, mock_audit_log):
+    # Directory-mode engine places redactions.jsonl inside tmp_store alongside audit.jsonl
+    dir_engine = RedactionEngine(audit_log_path=tmp_store, redaction_key=b"secret-key")
+    r1 = dir_engine.redact("subj-1", ["name"], "erasure", "op-1", preserve_for_legal_claims=False)
+
+    receipt_file = tmp_store / "redactions.jsonl"
+    first_receipt_line = receipt_file.read_text(encoding="utf-8").splitlines()[0]
+
+    # Second redaction for the same subject (additional PII field) must NOT corrupt receipt #1
+    r2 = dir_engine.redact("subj-1", ["email"], "erasure", "op-1", preserve_for_legal_claims=False)
+    assert r2.entries_affected == 1
+
+    lines = receipt_file.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert lines[0] == first_receipt_line
+    parsed_first = json.loads(lines[0])
+    assert parsed_first["tuple_type"] == "REDACTION_RECEIPT"
+    assert parsed_first["tuple_data"]["redaction_id"] == r1.redaction_id
+    assert parsed_first["tuple_data"]["operator_id"] == "op-1"
+
+
+def test_redaction_is_idempotent_and_does_not_double_hash_placeholders(engine, mock_audit_log):
+    engine.redact("subj-1", ["name", "email"], "erasure", "op-1")
+    after_first = [json.loads(line) for line in mock_audit_log.read_text(encoding="utf-8").splitlines()]
+    first_name_placeholder = after_first[0]["name"]
+
+    # Re-running redaction with already-redacted fields must not double-hash placeholders
+    r2 = engine.redact("subj-1", ["name", "email"], "erasure", "op-1", dry_run=True)
+    assert r2.entries_affected == 0
+    after_second = [json.loads(line) for line in mock_audit_log.read_text(encoding="utf-8").splitlines()]
+    assert after_second[0]["name"] == first_name_placeholder
