@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import smtplib
 import ssl
 import threading
@@ -811,8 +812,13 @@ class ApprovalManager:
             tmp = self._state_file().with_suffix(".tmp")
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
             tmp.replace(self._state_file())
-            self._state_file().chmod(0o600)
+            try:
+                self._state_file().chmod(0o600)
+            except OSError:
+                pass
         except OSError as e:
             logger.error("Failed to persist approval state: %s", e)
 
@@ -826,11 +832,21 @@ class ApprovalManager:
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
-            for req_data in data.get("requests", []):
+            if not isinstance(data, dict):
+                logger.error("Approval state file corrupt: root JSON must be an object")
+                return
+            raw_requests = data.get("requests", [])
+            if not isinstance(raw_requests, list):
+                logger.error("Approval state file corrupt: 'requests' must be a list")
+                return
+            for req_data in raw_requests:
+                if not isinstance(req_data, dict):
+                    logger.warning("Skipping non-object approval request record")
+                    continue
                 req = ApprovalRequest.from_dict(req_data)
                 self._requests[req.request_id] = req
             logger.info("Loaded %d approval requests from disk", len(self._requests))
-        except (json.JSONDecodeError, KeyError, ValueError, OSError) as e:
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError, OSError) as e:
             logger.error("Approval state file corrupt: %s", e)
 
     # ------------------------------------------------------------------

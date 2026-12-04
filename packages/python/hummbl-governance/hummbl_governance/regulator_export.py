@@ -475,14 +475,14 @@ class RegulatorExport:
         }
 
     def _persist_chain(self) -> None:
-        """Atomically persist the hash chain to ``state_dir``."""
+        """Atomically and durably persist the hash chain to ``state_dir``."""
         self.state_dir.mkdir(parents=True, exist_ok=True)
         chain_path = self.state_dir / self._CHAIN_FILENAME
         tmp = chain_path.with_suffix(".json.tmp")
-        tmp.write_text(
-            json.dumps(self._previous_hashes, sort_keys=True, indent=2),
-            encoding="utf-8",
-        )
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(self._previous_hashes, fh, sort_keys=True, indent=2)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(tmp, chain_path)
 
     def _resolve_framework(self, fmt: ExportFormat, report: Any) -> Framework:
