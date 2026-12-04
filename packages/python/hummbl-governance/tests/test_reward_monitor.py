@@ -16,7 +16,13 @@
 
 """Tests for BehaviorMonitor."""
 
-from hummbl_governance.reward_monitor import BehaviorMonitor, _js_divergence, _shannon_entropy
+import pytest
+from hummbl_governance.reward_monitor import (
+    BehaviorMonitor,
+    _js_divergence,
+    _kl_divergence,
+    _shannon_entropy,
+)
 
 
 class TestMathHelpers:
@@ -182,3 +188,60 @@ class TestClear:
         # Should not grow unbounded
         report = m.detect_drift("a1", window=10)
         assert report.total_actions <= 20  # window_size * 2 cap
+
+
+class TestValidationHardening:
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"drift_threshold": float("nan")},
+            {"drift_threshold": float("inf")},
+            {"drift_threshold": -0.1},
+            {"drift_threshold": True},
+            {"drift_threshold": 10**400},
+            {"gaming_entropy_threshold": float("nan")},
+            {"gaming_entropy_threshold": float("-inf")},
+            {"gaming_entropy_threshold": -0.5},
+            {"gaming_entropy_threshold": False},
+            {"window_size": 0},
+            {"window_size": -5},
+            {"window_size": True},
+            {"window_size": 1.5},
+        ],
+    )
+    def test_init_rejects_invalid_parameters(self, kwargs):
+        with pytest.raises(ValueError):
+            BehaviorMonitor(**kwargs)
+
+    @pytest.mark.parametrize("bad_window", [0, -1, -10, True, False, 2.5])
+    def test_detect_drift_rejects_invalid_window(self, bad_window):
+        m = BehaviorMonitor()
+        m.record("a1", "read")
+        with pytest.raises(ValueError):
+            m.detect_drift("a1", window=bad_window)
+
+    @pytest.mark.parametrize(
+        "bad_dist",
+        [
+            {"read": float("nan")},
+            {"read": float("inf")},
+            {"read": -0.2},
+            {"read": True},
+            {"read": 10**400},
+        ],
+    )
+    def test_set_baseline_rejects_invalid_probabilities(self, bad_dist):
+        m = BehaviorMonitor()
+        with pytest.raises(ValueError):
+            m.set_baseline("a1", bad_dist)
+
+    def test_set_baseline_rejects_non_mapping_and_non_string_keys(self):
+        m = BehaviorMonitor()
+        with pytest.raises(TypeError):
+            m.set_baseline("a1", ["read"])  # type: ignore[arg-type]
+        with pytest.raises(TypeError):
+            m.set_baseline("a1", {1: 0.5})  # type: ignore[dict-item]
+
+    def test_kl_divergence_handles_explicit_zero_probability(self):
+        kl = _kl_divergence({"a": 0.5, "b": 0.5}, {"a": 0.0, "b": 1.0})
+        assert kl > 0.0
