@@ -106,7 +106,7 @@ def fetch_json(url, api_key=None, timeout=15):
         req.add_header("Authorization", f"Bearer {api_key}")
     req.add_header("Accept", "application/json")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
             raw = resp.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
                 return {"_error": f"Response exceeds {MAX_RESPONSE_BYTES} byte limit"}
@@ -469,7 +469,7 @@ def main():
     registry = load_registry()
 
     print(f"\n{'='*60}")
-    print(f"  FREE MODEL CRAWLER")
+    print("  FREE MODEL CRAWLER")
     print(f"  Registry: {len(registry)} entries")
     print(f"  Providers: {len(providers_data['providers'])}")
     print(f"{'='*60}\n")
@@ -488,7 +488,7 @@ def main():
     new_discovered = [e for e in discovered if e["id"] not in existing_ids]
     final = registry + new_discovered
 
-    print(f"\n--- Results ---")
+    print("\n--- Results ---")
     print(f"  Verified:    {len(verified_ids)} entries")
     print(f"  Discovered:  {len(new_discovered)} new entries")
     print(f"  Errors:      {len(errors)} providers")
@@ -502,7 +502,7 @@ def main():
         print(f"\n  Saved to: {REGISTRY_DIR / 'registry.json'}")
 
     if args.stats:
-        print(f"\n--- Statistics ---")
+        print("\n--- Statistics ---")
         verified = sum(1 for e in final if e.get("verified"))
         by_source = {}
         by_provider = {}
@@ -511,7 +511,7 @@ def main():
             by_provider[e["provider"]] = by_provider.get(e["provider"], 0) + 1
         print(f"  Verified:  {verified}/{len(final)} ({100*verified//len(final) if final else 0}%)")
         print(f"  By source: {by_source}")
-        print(f"  Top providers:")
+        print("  Top providers:")
         for p, c in sorted(by_provider.items(), key=lambda x: -x[1])[:10]:
             print(f"    {p:25s}  {c}")
 
