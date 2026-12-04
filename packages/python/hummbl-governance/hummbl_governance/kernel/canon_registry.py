@@ -46,11 +46,15 @@ _FORWARD_TRANSITIONS: dict[str, str] = {
 # Levels that require peer review to advance past
 _REVIEW_REQUIRED_FROM = {CanonLevel.REVIEWED.value}
 
+# Valid canon level values and passing review verdicts
+_VALID_LEVELS = frozenset(level.value for level in CanonLevel)
+_PASSING_VERDICTS = frozenset({"pass", "conditional_pass"})
+
 
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -81,6 +85,15 @@ def validate_transition(
     Raises:
         ValueError: If the transition is not valid.
     """
+    if not isinstance(current, str) or current not in _VALID_LEVELS:
+        raise ValueError(
+            f"Canon transition rejected: unknown current canon level {current!r}"
+        )
+    if not isinstance(proposed, str) or proposed not in _VALID_LEVELS:
+        raise ValueError(
+            f"Canon transition rejected: unknown proposed canon level {proposed!r}"
+        )
+
     if current == proposed:
         raise ValueError(
             f"Canon transition rejected: current and proposed are both '{current}'"
@@ -112,18 +125,21 @@ def validate_operator_approval(proposal: dict[str, Any]) -> None:
     Raises:
         ValueError: If operator_approval is not True.
     """
+    if not isinstance(proposal, dict):
+        raise ValueError("Canon promotion rejected: proposal must be a dict")
+
     authority = proposal.get("authority", {})
     if not isinstance(authority, dict):
         raise ValueError("Canon promotion rejected: authority gate missing or invalid")
 
-    if not authority.get("operator_approval", False):
+    if authority.get("operator_approval") is not True:
         raise ValueError(
             "Canon promotion rejected: D5 (NO_AUTO_PROMOTION) violation — "
             "operator_approval must be True"
         )
 
     approver_id = authority.get("approver_id", "")
-    if not approver_id or not isinstance(approver_id, str):
+    if not isinstance(approver_id, str) or not approver_id.strip():
         raise ValueError(
             "Canon promotion rejected: approver_id must be a non-empty string"
         )
@@ -140,8 +156,11 @@ def validate_review_required(proposal: dict[str, Any]) -> None:
     Raises:
         ValueError: If review is required but not present or verdict is fail.
     """
+    if not isinstance(proposal, dict):
+        raise ValueError("Canon promotion rejected: proposal must be a dict")
+
     current = proposal.get("current_canon_level", "")
-    if current not in _REVIEW_REQUIRED_FROM:
+    if not isinstance(current, str) or current not in _REVIEW_REQUIRED_FROM:
         return
 
     review = proposal.get("review")
@@ -156,11 +175,20 @@ def validate_review_required(proposal: dict[str, Any]) -> None:
         raise ValueError(
             "Canon promotion rejected: review_verdict is 'fail'"
         )
+    if not isinstance(verdict, str) or verdict not in _PASSING_VERDICTS:
+        raise ValueError(
+            "Canon promotion rejected: review_verdict must be one of "
+            f"{sorted(_PASSING_VERDICTS)}"
+        )
 
     reviewer_ids = review.get("reviewer_ids", [])
-    if not isinstance(reviewer_ids, list) or len(reviewer_ids) == 0:
+    if (
+        not isinstance(reviewer_ids, list)
+        or len(reviewer_ids) == 0
+        or any(not isinstance(rid, str) or not rid.strip() for rid in reviewer_ids)
+    ):
         raise ValueError(
-            "Canon promotion rejected: at least one reviewer_id is required"
+            "Canon promotion rejected: at least one non-empty reviewer_id is required"
         )
 
 
