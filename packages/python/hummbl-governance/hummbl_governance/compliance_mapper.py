@@ -23,7 +23,8 @@ an Ed25519 principal proof) mapped to regulatory control identifiers.
 
 SOC 2 (AICPA Trust Services Criteria) Controls Mapped:
 - CC6.1: Logical and Physical Access Controls (mapped to DCT tuples)
-- CC7.2: System Monitoring and Anomaly Detection (mapped to governance entries carrying a signature; presence-checked unless a shared HMAC secret is configured)
+- CC7.2: System Monitoring and Anomaly Detection (mapped to governance entries carrying a signature;
+  presence-checked unless a shared HMAC secret is configured)
 - CC6.3: Role-Based Access Authorization (mapped to subject/issuer in DCTs)
 
 GDPR Articles Mapped:
@@ -113,13 +114,19 @@ class ComplianceMapper:
     def _parse_line(self, line: str) -> dict[str, Any] | None:
         """Safely parse a single JSONL line."""
         try:
-            return json.loads(line.strip())
+            parsed = json.loads(line.strip())
         except json.JSONDecodeError:
             logger.warning("Failed to parse governance line: %s", line[:100])
             return None
+        if not isinstance(parsed, dict):
+            logger.warning("Ignoring non-object governance JSONL line: %s", line[:100])
+            return None
+        return parsed
 
     def _collect_files(self, days: int) -> list[Path]:
         """Collect governance JSONL files within the date window."""
+        if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+            raise ValueError(f"days must be a non-negative integer, got {days!r}")
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(days=days)
 
@@ -235,8 +242,10 @@ class ComplianceMapper:
 
         for entry in entries:
             base = self._base_evidence(entry)
-            tuple_type = entry.get("tuple_type")
-            tuple_data = entry.get("tuple_data", {})
+            raw_tuple_type = entry.get("tuple_type")
+            tuple_type = raw_tuple_type if isinstance(raw_tuple_type, str) else None
+            raw_tuple_data = entry.get("tuple_data")
+            tuple_data = raw_tuple_data if isinstance(raw_tuple_data, dict) else {}
             for control in spec.controls:
                 for rule in control.rules:
                     if not self._rule_matches(rule, entry, tuple_type, tuple_data):
