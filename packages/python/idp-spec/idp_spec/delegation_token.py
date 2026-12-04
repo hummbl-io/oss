@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import threading
 import uuid
@@ -107,12 +108,23 @@ def depth_bound_lookup(op_class: str, trust: float) -> int:
         >>> depth_bound_lookup("merge_kill_switch", 0.85)
         0  # trust below T_min=0.9
     """
+    if isinstance(trust, bool) or not isinstance(trust, (int, float)):
+        logger.warning("depth_bound_lookup: non-numeric trust %r — returning 0 (fail-closed)", trust)
+        return 0
+    try:
+        trust_val = float(trust)
+    except OverflowError:
+        logger.warning("depth_bound_lookup: overflowing trust %r — returning 0 (fail-closed)", trust)
+        return 0
+    if not math.isfinite(trust_val) or trust_val < 0.0 or trust_val > 1.0:
+        logger.warning("depth_bound_lookup: out-of-range trust %r — returning 0 (fail-closed)", trust)
+        return 0
     entry = _DEPTH_BOUNDS.get(op_class)
     if entry is None:
         logger.warning("depth_bound_lookup: unknown op_class %r — returning 0 (fail-closed)", op_class)
         return 0
     t_min, bound = entry
-    return bound if trust > t_min else 0
+    return bound if trust_val > t_min else 0
 
 
 @dataclass(frozen=True)
@@ -408,8 +420,10 @@ class DelegationCapabilityToken:
         Returns:
             True if signature is valid, False otherwise
         """
+        if not isinstance(self.signature, str) or not self.signature:
+            return False
         expected = _compute_signature(self.to_dict(), secret)
-        return hmac.compare_digest(self.signature, expected)
+        return hmac.compare_digest(self.signature.encode("utf-8"), expected.encode("utf-8"))
 
     def is_expired(self) -> bool:
         """Check if token has expired.
