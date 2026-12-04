@@ -220,3 +220,24 @@ def test_compile_response_prevents_cross_subject_prose_leak_and_handles_json_esc
     h.compile_response(r2.dsar_id, out2)
     entries2 = {r["source"]: r["entries"] for r in json.loads(out2.read_text(encoding="utf-8"))["records"]}["gate_receipts"]
     assert [e["gate_id"] for e in entries2] == ["g-quoted"]
+
+
+def test_compile_response_isolates_invalid_utf8_line_and_flags_incomplete_coverage(store_dir):
+    gate_file = store_dir / "gate_corrupt.jsonl"
+    valid_line = json.dumps({"gate_id": "g-valid-1", "data_subject_id": "subj-1"}).encode("utf-8")
+    corrupt_line = b'\xff\xfe{"gate_id": "g-corrupt", "data_subject_id": "subj-1"}'
+    gate_file.write_bytes(valid_line + b"\n" + corrupt_line + b"\n")
+
+    h = DSARHandler(storage_path=store_dir / "dsars_corrupt.jsonl", gate_store_path=gate_file)
+    rec = h.receive("subj-1", "ref-corrupt")
+    out = store_dir / "resp_corrupt.json"
+    h.compile_response(rec.dsar_id, out)
+
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    entries = {r["source"]: r["entries"] for r in payload["records"]}["gate_receipts"]
+    # Valid line 1 must be recovered even though line 2 has invalid UTF-8 bytes
+    assert [e["gate_id"] for e in entries] == ["g-valid-1"]
+    assert payload["coverage_complete"] is False
+    assert len(payload["incomplete_sources"]) == 1
+    assert payload["incomplete_sources"][0]["line"] == 2
+    assert "UnicodeDecodeError" in payload["incomplete_sources"][0]["error"]
