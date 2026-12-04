@@ -51,9 +51,30 @@ from __future__ import annotations
 import math
 import threading
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+
+
+def _validate_nonneg_finite(value: Any, name: str) -> float:
+    """Validate that a numeric parameter is a non-negative finite number (not bool)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a non-negative finite number, got {value!r}")
+    try:
+        numeric = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} overflows float range: {value!r}") from exc
+    if not math.isfinite(numeric) or numeric < 0.0:
+        raise ValueError(f"{name} must be a non-negative finite number, got {value!r}")
+    return numeric
+
+
+def _validate_positive_int(value: Any, name: str) -> int:
+    """Validate that a parameter is an integer >= 1 (not bool)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be an integer >= 1, got {value!r}")
+    return value
 
 
 @dataclass(frozen=True)
@@ -113,6 +134,8 @@ def _kl_divergence(p: dict[str, float], q: dict[str, float]) -> float:
     for k in all_keys:
         pk = p.get(k, eps)
         qk = q.get(k, eps)
+        if qk <= 0:
+            qk = eps
         if pk > 0:
             kl += pk * math.log2(pk / qk)
     return kl
@@ -147,9 +170,11 @@ class BehaviorMonitor:
         gaming_entropy_threshold: float = 0.5,
         window_size: int = 100,
     ) -> None:
-        self._drift_threshold = drift_threshold
-        self._gaming_threshold = gaming_entropy_threshold
-        self._window_size = window_size
+        self._drift_threshold = _validate_nonneg_finite(drift_threshold, "drift_threshold")
+        self._gaming_threshold = _validate_nonneg_finite(
+            gaming_entropy_threshold, "gaming_entropy_threshold"
+        )
+        self._window_size = _validate_positive_int(window_size, "window_size")
         self._actions: dict[str, list[str]] = defaultdict(list)
         self._baselines: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
@@ -190,8 +215,15 @@ class BehaviorMonitor:
             agent_id: The agent.
             distribution: Action type -> probability mapping.
         """
+        if not isinstance(distribution, Mapping):
+            raise TypeError(f"distribution must be a mapping, got {type(distribution).__name__}")
+        validated: dict[str, float] = {}
+        for action, prob in distribution.items():
+            if not isinstance(action, str):
+                raise TypeError(f"distribution keys must be strings, got {type(action).__name__}")
+            validated[action] = _validate_nonneg_finite(prob, f"distribution[{action!r}]")
         with self._lock:
-            self._baselines[agent_id] = dict(distribution)
+            self._baselines[agent_id] = validated
 
     def detect_drift(
         self,
@@ -207,7 +239,11 @@ class BehaviorMonitor:
         Returns:
             DriftReport with divergence, entropy, and flags.
         """
-        win = window or self._window_size
+        win = (
+            self._window_size
+            if window is None
+            else _validate_positive_int(window, "window")
+        )
 
         with self._lock:
             history = list(self._actions.get(agent_id, []))
