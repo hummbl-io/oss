@@ -262,26 +262,42 @@ def _is_scanable(path: pathlib.Path) -> bool:
     return path.suffix.lower() in _SCANABLE_EXTENSIONS
 
 
-def _redact_match(match_text: str, group_idx: int, full_match: str) -> str:
-    """Redact the secret portion of a match."""
-    if group_idx == 0:
-        return _redact(full_match)
-    # Try to extract the specific group
-    # We re-run the regex to get group positions
-    return full_match  # Will be redacted by caller
+def _redact_line(line_text: str, secret_val: str, redacted: str) -> str:
+    """Mask every occurrence of secret_val in line_text so raw secrets are never stored."""
+    if not secret_val:
+        return redacted
+    return line_text.replace(secret_val, redacted)
 
 
-def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
+def _validate_max_file_size(max_file_size: int) -> int:
+    if (
+        isinstance(max_file_size, bool)
+        or not isinstance(max_file_size, int)
+        or max_file_size < 1
+    ):
+        raise ValueError(
+            f"max_file_size must be a positive int, got {max_file_size!r}"
+        )
+    return max_file_size
+
+
+def scan_file(
+    filepath: str | pathlib.Path, *, max_file_size: int = 1_000_000
+) -> list[SecretFinding]:
     """Scan a single file for secrets.
 
     Args:
         filepath: Path to scan.
+        max_file_size: Skip files larger than this (bytes).
 
     Returns:
         List of secret findings.
     """
+    _validate_max_file_size(max_file_size)
     filepath = pathlib.Path(filepath)
     try:
+        if filepath.stat().st_size > max_file_size:
+            return []
         with open(filepath, "r", encoding="utf-8", errors="replace") as f:
             content = f.read()
     except OSError:
@@ -305,8 +321,9 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
 
             redacted = _redact(secret_val)
 
-            # Get the full line for context
+            # Get the full line for context, with the secret value redacted
             line_text = lines[line_num - 1].strip() if line_num <= len(lines) else ""
+            safe_line = _redact_line(line_text, secret_val, redacted)
 
             findings.append(SecretFinding(
                 rule_id=rule_id,
@@ -315,7 +332,7 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
                 file=str(filepath),
                 line=line_num,
                 col=col,
-                match=line_text,  # Don't store the actual secret
+                match=safe_line,
                 redacted=redacted,
             ))
 
@@ -348,6 +365,11 @@ def scan_directory(
     Returns:
         List of findings sorted by file then line.
     """
+    _validate_max_file_size(max_file_size)
+    if isinstance(exclude_dirs, (str, bytes)):
+        raise TypeError("exclude_dirs must be a sequence of directory names, not a bare string")
+    if isinstance(exclude_patterns, (str, bytes)):
+        raise TypeError("exclude_patterns must be a sequence of regex strings, not a bare string")
     root = pathlib.Path(root)
     all_excludes = _EXCLUDE_DIRS | set(exclude_dirs)
     compiled_excludes = [re.compile(p) for p in exclude_patterns]
@@ -355,9 +377,9 @@ def scan_directory(
     findings: list[SecretFinding] = []
 
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in all_excludes]
+        dirnames[:] = sorted(d for d in dirnames if d not in all_excludes)
 
-        for fname in filenames:
+        for fname in sorted(filenames):
             fpath = pathlib.Path(dirpath) / fname
             if not _is_scanable(fpath):
                 continue
@@ -373,7 +395,7 @@ def scan_directory(
             if any(p.search(relpath) for p in compiled_excludes):
                 continue
 
-            findings.extend(scan_file(fpath))
+            findings.extend(scan_file(fpath, max_file_size=max_file_size))
 
     findings.sort(key=lambda f: (f.file, f.line))
     return findings
