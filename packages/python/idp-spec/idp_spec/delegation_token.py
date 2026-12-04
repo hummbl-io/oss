@@ -403,13 +403,22 @@ class DelegationCapabilityToken:
         """Verify HMAC-SHA256 signature matches token content.
 
         Args:
-            secret: Shared secret for HMAC verification
+            secret: Shared secret for HMAC verification (must be non-empty bytes)
 
         Returns:
             True if signature is valid, False otherwise
         """
+        if (
+            not isinstance(secret, bytes)
+            or not secret
+            or not isinstance(self.signature, str)
+            or not self.signature
+        ):
+            return False
         expected = _compute_signature(self.to_dict(), secret)
-        return hmac.compare_digest(self.signature, expected)
+        return hmac.compare_digest(
+            self.signature.encode("utf-8"), expected.encode("utf-8")
+        )
 
     def is_expired(self) -> bool:
         """Check if token has expired.
@@ -678,11 +687,16 @@ def _compute_signature(data: dict[str, Any], secret: bytes) -> str:
 
     Args:
         data: Token dictionary (excluding signature field)
-        secret: HMAC secret key
+        secret: HMAC secret key (must be non-empty bytes)
 
     Returns:
         Hex-encoded HMAC-SHA256 signature
+
+    Raises:
+        ValueError: If secret is empty or not bytes.
     """
+    if not isinstance(secret, bytes) or not secret:
+        raise ValueError("HMAC secret must be non-empty bytes")
     # Canonical JSON encoding (sorted keys for determinism)
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return hmac.new(secret, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
