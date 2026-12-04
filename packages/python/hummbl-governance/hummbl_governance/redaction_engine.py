@@ -23,10 +23,13 @@ log integrity.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
 import logging
+import os
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -55,8 +58,10 @@ class RedactionEngine:
         redaction_key: bytes,
         additional_stores: list[Path] | None = None,
     ):
+        if not isinstance(redaction_key, (bytes, bytearray)) or not redaction_key:
+            raise ValueError("redaction_key must be non-empty bytes")
         self.audit_log_path = audit_log_path
-        self.redaction_key = redaction_key
+        self.redaction_key = bytes(redaction_key)
         self.additional_stores = additional_stores or []
         self._lock = threading.RLock()
         self._redactions: dict[str, RedactionReceipt] = {}
@@ -165,27 +170,41 @@ class RedactionEngine:
                     
                 try:
                     data = json.loads(line)
-                    modified = self._redact_dict(data, data_subject_id, pii_fields, preserve_for_legal_claims)
+                    if not isinstance(data, dict):
+                        lines_to_write.append(line)
+                        continue
+                    modified = self._redact_dict(
+                        data, data_subject_id, pii_fields, preserve_for_legal_claims
+                    )
                     if modified:
                         affected += 1
                         if not dry_run:
-                            # Recompute signature if it has one (K11 integrity)
-                            # Since we don't have the AuditLog hmac_key, we just update the entry
-                            # and leave signature as is or clear it if it breaks. The spec says 
-                            # "recomputes affected entry hashes but does not break the chain - the redaction receipt itself becomes the chain link"
-                            # We will just write it back with the same structure.
-                            # For simplicity, we just serialize it back.
-                            lines_to_write.append(json.dumps(data, separators=(",", ":")) + "\n")
+                            lines_to_write.append(
+                                json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n"
+                            )
                         else:
                             lines_to_write.append(line)
                     else:
                         lines_to_write.append(line)
                 except json.JSONDecodeError:
                     lines_to_write.append(line)
-                    
+
             if affected > 0 and not dry_run:
-                with open(file_path, "w", encoding="utf-8") as f:
-                    f.writelines(lines_to_write)
+                fd, tmp_name = tempfile.mkstemp(
+                    prefix=f".{file_path.name}.",
+                    suffix=".tmp",
+                    dir=str(file_path.parent),
+                )
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                        f.writelines(lines_to_write)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.replace(tmp_name, file_path)
+                except BaseException:
+                    with contextlib.suppress(OSError):
+                        os.unlink(tmp_name)
+                    raise
                     
         except OSError as e:
             logger.warning(f"Failed to process file {file_path}: {e}")
@@ -253,6 +272,8 @@ class RedactionEngine:
                     "tuple_data": receipt.to_dict(),
                     "signature": receipt.receipt_hmac
                 }
-                f.write(json.dumps(entry, separators=(",", ":")) + "\n")
+                f.write(json.dumps(entry, separators=(",", ":"), allow_nan=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
         except OSError as e:
             logger.error(f"Failed to write redaction receipt: {e}")
