@@ -33,120 +33,84 @@ def _is_valid_branch_name(branch: str) -> bool:
     return not any(ch.isspace() or ord(ch) < 32 or ch == "\x7f" for ch in branch)
 
 
+def _run_git(
+    repo_path: Path, args: list[str], *, timeout: int = 30
+) -> subprocess.CompletedProcess[str] | None:
+    """Execute a git command with explicit timeout and UTF-8 decoding."""
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=repo_path,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+
+
+def _inspect_stale_branch(repo_path: Path, branch: str) -> StaleBranch | None:
+    """Return StaleBranch info if *branch* is behind origin/main, else None."""
+    counts_result = _run_git(
+        repo_path, ["rev-list", "--left-right", "--count", f"{branch}...origin/main"]
+    )
+    if counts_result is None or counts_result.returncode != 0:
+        return None
+    parts = counts_result.stdout.strip().split()
+    if len(parts) != 2:
+        return None
+    try:
+        ahead, behind = int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
+    if behind == 0:
+        return None
+
+    base_result = _run_git(repo_path, ["merge-base", "--", branch, "origin/main"])
+    if base_result is None or base_result.returncode != 0:
+        return StaleBranch(branch=branch, behind=behind, ahead=ahead, can_rebase=False)
+
+    base = base_result.stdout.strip()
+    tree_result = _run_git(repo_path, ["merge-tree", base, branch, "origin/main"])
+    if tree_result is None:
+        return StaleBranch(branch=branch, behind=behind, ahead=ahead, can_rebase=False)
+
+    has_conflicts = (
+        tree_result.returncode != 0
+        or "conflict" in tree_result.stdout.lower()
+        or "<<<<<<" in tree_result.stdout
+    )
+    return StaleBranch(
+        branch=branch,
+        behind=behind,
+        ahead=ahead,
+        can_rebase=not has_conflicts,
+    )
+
+
 def check_stale_branches(
     repo_path: Path,
     host: str = "unknown",
 ) -> list[StaleBranch]:
     """Find all branches behind origin/main and check if they can rebase cleanly."""
     repo_path = Path(repo_path).resolve()
+    _run_git(repo_path, ["fetch", "origin"])
 
-    # Ensure we have latest origin/main (best-effort; do not crash on timeout)
-    try:
-        subprocess.run(
-            ["git", "fetch", "origin"],
-            cwd=repo_path,
-            capture_output=True,
-            timeout=30,
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        pass
-
-    # List all local branches except main
-    try:
-        branches_result = subprocess.run(
-            ["git", "for-each-ref", "--format=%(refname:short)", "refs/heads/"],
-            cwd=repo_path,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-        )
-    except (subprocess.TimeoutExpired, OSError):
+    branches_result = _run_git(
+        repo_path, ["for-each-ref", "--format=%(refname:short)", "refs/heads/"]
+    )
+    if branches_result is None or branches_result.returncode != 0:
         return []
 
-    stale = []
-    if branches_result.returncode != 0:
-        return stale
-
+    stale: list[StaleBranch] = []
     for branch in branches_result.stdout.strip().split("\n"):
         if branch == "main" or not _is_valid_branch_name(branch):
             continue
-
-        # Check behind/ahead counts
-        try:
-            counts_result = subprocess.run(
-                ["git", "rev-list", "--left-right", "--count", f"{branch}...origin/main"],
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
-        except (subprocess.TimeoutExpired, OSError):
-            continue
-        if counts_result.returncode != 0:
-            continue
-
-        parts = counts_result.stdout.strip().split()
-        if len(parts) != 2:
-            continue
-        try:
-            ahead, behind = int(parts[0]), int(parts[1])
-        except ValueError:
-            continue
-
-        if behind == 0:
-            continue  # Not stale
-
-        # Check if rebase would be clean using merge-tree
-        try:
-            base_result = subprocess.run(
-                ["git", "merge-base", "--", branch, "origin/main"],
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
-        except (subprocess.TimeoutExpired, OSError):
-            stale.append(StaleBranch(branch=branch, behind=behind, ahead=ahead, can_rebase=False))
-            continue
-        if base_result.returncode != 0:
-            stale.append(StaleBranch(branch=branch, behind=behind, ahead=ahead, can_rebase=False))
-            continue
-
-        base = base_result.stdout.strip()
-        try:
-            tree_result = subprocess.run(
-                ["git", "merge-tree", base, branch, "origin/main"],
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
-        except (subprocess.TimeoutExpired, OSError):
-            stale.append(StaleBranch(branch=branch, behind=behind, ahead=ahead, can_rebase=False))
-            continue
-
-        # merge-tree outputs conflict info if there are conflicts; non-zero exit also fails closed
-        has_conflicts = (
-            tree_result.returncode != 0
-            or "conflict" in tree_result.stdout.lower()
-            or "<<<<<<" in tree_result.stdout
-        )
-
-        stale.append(StaleBranch(
-            branch=branch,
-            behind=behind,
-            ahead=ahead,
-            can_rebase=not has_conflicts,
-        ))
-
+        info = _inspect_stale_branch(repo_path, branch)
+        if info is not None:
+            stale.append(info)
     return stale
 
 
@@ -160,50 +124,12 @@ def rebase_branch(repo_path: Path, branch: str) -> bool:
         return False
     repo_path = Path(repo_path).resolve()
 
-    # Checkout the branch
-    try:
-        checkout = subprocess.run(
-            ["git", "checkout", branch],
-            cwd=repo_path,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        return False
-    if checkout.returncode != 0:
+    checkout = _run_git(repo_path, ["checkout", branch])
+    if checkout is None or checkout.returncode != 0:
         return False
 
-    # Rebase onto origin/main
-    try:
-        rebase = subprocess.run(
-            ["git", "rebase", "origin/main"],
-            cwd=repo_path,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=120,
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        subprocess.run(
-            ["git", "rebase", "--abort"],
-            cwd=repo_path,
-            capture_output=True,
-            timeout=30,
-        )
+    rebase = _run_git(repo_path, ["rebase", "origin/main"], timeout=120)
+    if rebase is None or rebase.returncode != 0:
+        _run_git(repo_path, ["rebase", "--abort"])
         return False
-
-    if rebase.returncode != 0:
-        # Abort the failed rebase
-        subprocess.run(
-            ["git", "rebase", "--abort"],
-            cwd=repo_path,
-            capture_output=True,
-            timeout=30,
-        )
-        return False
-
     return True
