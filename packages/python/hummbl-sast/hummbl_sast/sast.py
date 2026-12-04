@@ -20,12 +20,11 @@ No third-party runtime dependencies. Flags selected patterns involving:
 from __future__ import annotations
 
 import ast
-import hashlib
 import os
 import pathlib
 import re
-from dataclasses import dataclass, field
-from typing import Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 
 @dataclass
@@ -83,9 +82,9 @@ _DANGEROUS_CALLS = {
 
 # Hardcoded password/secret patterns
 _SECRET_PATTERNS = [
-    (re.compile(r"(?:password|passwd|pwd|secret|token|api_key|apikey|private_key)\s*=\s*['\"]([^'\"]{3,})['\"]", re.I), "S030", "HIGH", "Hardcoded credential in assignment", "CWE-798"),
-    (re.compile(r"""(?:password|passwd|pwd)\s*=\s*['"]([^'"\s]{4,})['"]""", re.I), "S032", "MEDIUM", "Hardcoded password in assignment", "CWE-798"),
-    (re.compile(r"(?:password|passwd|pwd|secret|token|api_key|apikey)\s*=\s*([A-Za-z0-9_]{8,})", re.I), "S031", "MEDIUM", "Potential hardcoded credential", "CWE-798"),
+    (re.compile(r"(?:password|passwd|pwd|secret|token|api_key|apikey|private_key)\s*=\s*['\"]([^'\"]{3,})['\"]", re.IGNORECASE), "S030", "HIGH", "Hardcoded credential in assignment", "CWE-798"),
+    (re.compile(r"""(?:password|passwd|pwd)\s*=\s*['"]([^'"\s]{4,})['"]""", re.IGNORECASE), "S032", "MEDIUM", "Hardcoded password in assignment", "CWE-798"),
+    (re.compile(r"(?:password|passwd|pwd|secret|token|api_key|apikey)\s*=\s*([A-Za-z0-9_]{8,})", re.IGNORECASE), "S031", "MEDIUM", "Potential hardcoded credential", "CWE-798"),
 ]
 
 # SSL verification disable patterns
@@ -126,9 +125,8 @@ class SASTVisitor(ast.NodeVisitor):
             if isinstance(func.value, ast.Name):
                 return (func.value.id, func.attr)
             # Handle nested: urllib.request.urlopen
-            if isinstance(func.value, ast.Attribute):
-                if isinstance(func.value.value, ast.Name):
-                    return (f"{func.value.value.id}.{func.value.attr}", func.attr)
+            if isinstance(func.value, ast.Attribute) and isinstance(func.value.value, ast.Name):
+                return (f"{func.value.value.id}.{func.value.attr}", func.attr)
         return (None, None)
 
     def visit_Call(self, node: ast.Call) -> None:

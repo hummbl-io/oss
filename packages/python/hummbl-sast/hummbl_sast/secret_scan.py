@@ -14,8 +14,8 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 
 @dataclass
@@ -67,7 +67,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC003", "HIGH",
         "AWS Secret Access Key pattern detected",
-        re.compile(r"(?:aws_secret|secret_access_key|aws_secret_access_key)\s*[=:]\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?", re.I),
+        re.compile(r"(?:aws_secret|secret_access_key|aws_secret_access_key)\s*[=:]\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?", re.IGNORECASE),
         1,
     ),
     # GitHub tokens
@@ -143,28 +143,28 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC020", "MEDIUM",
         "Hardcoded API key in assignment",
-        re.compile(r"(?:api[_-]?key|apikey)\s*[=:]\s*['\"]([A-Za-z0-9_-]{20,})['\"]", re.I),
+        re.compile(r"(?:api[_-]?key|apikey)\s*[=:]\s*['\"]([A-Za-z0-9_-]{20,})['\"]", re.IGNORECASE),
         1,
     ),
     # Generic secret/token assignments
     (
         "SEC021", "MEDIUM",
         "Hardcoded secret/token in assignment",
-        re.compile(r"(?:secret|token|auth[_-]?token|access[_-]?token)\s*[=:]\s*['\"]([A-Za-z0-9_./+=-]{16,})['\"]", re.I),
+        re.compile(r"(?:secret|token|auth[_-]?token|access[_-]?token)\s*[=:]\s*['\"]([A-Za-z0-9_./+=-]{16,})['\"]", re.IGNORECASE),
         1,
     ),
     # Password assignments
     (
         "SEC022", "MEDIUM",
         "Hardcoded password in assignment",
-        re.compile(r"""(?:password|passwd|pwd)\s*[=:]\s*['"]([^'"\s]{4,})['"]""", re.I),
+        re.compile(r"""(?:password|passwd|pwd)\s*[=:]\s*['"]([^'"\s]{4,})['"]""", re.IGNORECASE),
         1,
     ),
     # Database connection strings with credentials
     (
         "SEC030", "HIGH",
         "Database connection string with credentials detected",
-        re.compile(r"(?:postgres|postgresql|mysql|mongodb|redis)://[^:]+:([^@]+)@", re.I),
+        re.compile(r"(?:postgres|postgresql|mysql|mongodb|redis)://[^:]+:([^@]+)@", re.IGNORECASE),
         1,
     ),
     # JWT tokens
@@ -185,7 +185,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC060", "MEDIUM",
         "Credential in .env-style file",
-        re.compile(r"^(?:export\s+)?([A-Z_]+(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD|CREDENTIAL)[A-Z_]*)\s*=\s*(.+)$", re.I | re.MULTILINE),
+        re.compile(r"^(?:export\s+)?([A-Z_]+(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD|CREDENTIAL)[A-Z_]*)\s*=\s*(.+)$", re.IGNORECASE | re.MULTILINE),
         2,
     ),
     # Tailscale auth keys
@@ -199,7 +199,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC071", "HIGH",
         "Cloudflare API token detected",
-        re.compile(r"\b([A-Za-z0-9_-]{40})\b.*cloudflare", re.I),
+        re.compile(r"\b([A-Za-z0-9_-]{40})\b.*cloudflare", re.IGNORECASE),
         1,
     ),
     # DigitalOcean tokens
@@ -213,7 +213,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC073", "HIGH",
         "Heroku API key detected",
-        re.compile(r"(?:heroku[_-]?api[_-]?key|HEROKU_API_KEY)\s*[=:]\s*['\"]?([A-Za-z0-9]{32,})['\"]?", re.I),
+        re.compile(r"(?:heroku[_-]?api[_-]?key|HEROKU_API_KEY)\s*[=:]\s*['\"]?([A-Za-z0-9]{32,})['\"]?", re.IGNORECASE),
         1,
     ),
     # Twilio Account SID + Auth Token

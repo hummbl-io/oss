@@ -1,8 +1,6 @@
 """Tests for the secret scanner module."""
-import pathlib
-import textwrap
 
-from hummbl_sast.secret_scan import scan_file, scan_directory, summarize
+from hummbl_sast.secret_scan import scan_directory, scan_file
 
 
 def test_aws_access_key_detection(tmp_path):

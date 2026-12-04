@@ -1,9 +1,8 @@
 """Tests for the SAST scanner module."""
 import pathlib
-import tempfile
 import textwrap
 
-from hummbl_sast.sast import scan_file, scan_directory, summarize
+from hummbl_sast.sast import scan_directory, scan_file, summarize
 
 
 def _write_tmp(content: str, tmpdir: pathlib.Path, name: str = "test.py") -> pathlib.Path:
