@@ -185,3 +185,38 @@ def test_store_survives_reload(handler, store_dir):
     handler2 = DSARHandler(storage_path=store_file)
     reloaded = handler2.get(record.dsar_id)
     assert reloaded.status == "complete"
+
+
+def test_compile_response_prevents_cross_subject_prose_leak_and_handles_json_escapes(store_dir):
+    gate_file = store_dir / "gate_exact.jsonl"
+    # Entry 1 belongs to subj-2, whose notes literally quote subj-1's JSON fragment
+    other_subject_with_prose = {
+        "gate_id": "g-other",
+        "data_subject_id": "subj-2",
+        "notes": 'Discussed {"data_subject_id": "subj-1"} in review',
+    }
+    # Entry 2 belongs to subj-1 with unusual JSON whitespace around colon
+    target_with_spaces = '{"gate_id": "g-target", "data_subject_id" : "subj-1"}'
+    # Entry 3 belongs to a subject whose ID contains a quote (JSON-escaped)
+    quoted_id = 'subj-"quoted"'
+    quoted_entry = {"gate_id": "g-quoted", "tuple_data": {"data_subject_id": quoted_id}}
+
+    gate_file.write_text(
+        json.dumps(other_subject_with_prose) + "\n"
+        + target_with_spaces + "\n"
+        + json.dumps(quoted_entry) + "\n",
+        encoding="utf-8",
+    )
+
+    h = DSARHandler(storage_path=store_dir / "dsars_exact.jsonl", gate_store_path=gate_file)
+    r1 = h.receive("subj-1", "ref-1")
+    out1 = store_dir / "resp1.json"
+    h.compile_response(r1.dsar_id, out1)
+    entries1 = {r["source"]: r["entries"] for r in json.loads(out1.read_text(encoding="utf-8"))["records"]}["gate_receipts"]
+    assert [e["gate_id"] for e in entries1] == ["g-target"]
+
+    r2 = h.receive(quoted_id, "ref-2")
+    out2 = store_dir / "resp2.json"
+    h.compile_response(r2.dsar_id, out2)
+    entries2 = {r["source"]: r["entries"] for r in json.loads(out2.read_text(encoding="utf-8"))["records"]}["gate_receipts"]
+    assert [e["gate_id"] for e in entries2] == ["g-quoted"]

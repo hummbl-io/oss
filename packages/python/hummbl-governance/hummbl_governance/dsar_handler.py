@@ -223,21 +223,34 @@ class DSARHandler:
             "accompanying documentation for more information."
         )
 
+    @staticmethod
+    def _matches_subject(entry: Any, data_subject_id: str) -> bool:
+        """Exact structural subject match (prevents cross-subject prose/substring leaks)."""
+        if not isinstance(entry, dict):
+            return False
+        if entry.get("data_subject_id") == data_subject_id:
+            return True
+        tuple_data = entry.get("tuple_data")
+        if isinstance(tuple_data, dict) and tuple_data.get("data_subject_id") == data_subject_id:
+            return True
+        return False
+
     def _grep_jsonl(self, path: Path | None, data_subject_id: str) -> list[dict]:
         results = []
         if path and path.exists():
-            search_str = f'"data_subject_id":"{data_subject_id}"'
-            # Also try with space just in case
-            search_str2 = f'"data_subject_id": "{data_subject_id}"'
             try:
                 with open(path, encoding="utf-8") as f:
                     for line in f:
-                        if search_str in line or search_str2 in line:
-                            try:
-                                results.append(json.loads(line.strip()))
-                            except json.JSONDecodeError:
-                                pass
-            except OSError as e:
+                        stripped = line.strip()
+                        if not stripped:
+                            continue
+                        try:
+                            entry = json.loads(stripped)
+                        except json.JSONDecodeError:
+                            continue
+                        if self._matches_subject(entry, data_subject_id):
+                            results.append(entry)
+            except (OSError, UnicodeDecodeError) as e:
                 logger.warning(f"Failed to read {path}: {e}")
         return results
 
@@ -245,10 +258,10 @@ class DSARHandler:
         results = []
         if self._audit_log:
             # We attempt to find the underlying jsonl file from AuditLog.
-            # If log exposes it, we grep it.
+            # If log exposes it, we scan deterministically in sorted order.
             if hasattr(self._audit_log, "_log_dir") and self._audit_log._log_dir:
                 log_dir = Path(self._audit_log._log_dir)
-                for file_path in log_dir.glob("audit_*.jsonl"):
+                for file_path in sorted(log_dir.glob("audit_*.jsonl")):
                     results.extend(self._grep_jsonl(file_path, data_subject_id))
         return results
 
