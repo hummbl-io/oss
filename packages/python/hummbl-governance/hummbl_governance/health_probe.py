@@ -50,6 +50,7 @@ Stdlib-only: time, logging, dataclasses, datetime, typing, abc.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -71,6 +72,17 @@ class ProbeResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.healthy, bool):
+            raise TypeError(f"healthy must be a bool, got {type(self.healthy).__name__}")
+        if (
+            isinstance(self.latency_ms, bool)
+            or not isinstance(self.latency_ms, (int, float))
+            or not math.isfinite(self.latency_ms)
+            or self.latency_ms < 0
+        ):
+            raise ValueError(
+                f"latency_ms must be a non-negative finite number, got {self.latency_ms!r}"
+            )
         if not self.timestamp:
             object.__setattr__(
                 self,
@@ -112,6 +124,19 @@ class HealthReport:
     duration_ms: float = 0.0
 
     def __post_init__(self) -> None:
+        if not isinstance(self.overall_healthy, bool):
+            raise TypeError(
+                f"overall_healthy must be a bool, got {type(self.overall_healthy).__name__}"
+            )
+        if (
+            isinstance(self.duration_ms, bool)
+            or not isinstance(self.duration_ms, (int, float))
+            or not math.isfinite(self.duration_ms)
+            or self.duration_ms < 0
+        ):
+            raise ValueError(
+                f"duration_ms must be a non-negative finite number, got {self.duration_ms!r}"
+            )
         if not self.timestamp:
             object.__setattr__(
                 self,
@@ -183,6 +208,19 @@ class HealthCollector:
             )
 
         elapsed_ms = round((time.monotonic() - start) * 1000, 2)
+
+        if not isinstance(result, ProbeResult):
+            logger.warning(
+                "Probe %r returned invalid result type %s",
+                probe.name,
+                type(result).__name__,
+            )
+            return ProbeResult(
+                name=probe.name,
+                healthy=False,
+                message=f"Probe returned invalid result type: {type(result).__name__}",
+                latency_ms=elapsed_ms,
+            )
 
         # Inject latency if the probe didn't set it
         if result.latency_ms == 0.0:
