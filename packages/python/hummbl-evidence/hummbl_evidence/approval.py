@@ -11,7 +11,7 @@ primitive without duplicating the author!=approver check.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
@@ -33,7 +33,7 @@ class ApprovalRecord:
     """
     approved_by: str
     approver_identity: str  # stub for Sigstore identity
-    approved_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    approved_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     decision: Decision = Decision.APPROVED
     evidence_state: EvidenceState = EvidenceState.SUFFICIENT
 
@@ -49,6 +49,17 @@ class Proposable(Protocol):
     proposed_by: str
 
 
+def _normalize_actor(value: str, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{field_name} must be a string, got {type(value).__name__}")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"{field_name} must not contain control characters")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"{field_name} must be a non-empty string")
+    return cleaned.casefold()
+
+
 def enforce_two_party(proposed_by: str, approved_by: str) -> None:
     """Raise ValueError if the approver is the same person as the proposer.
 
@@ -56,7 +67,9 @@ def enforce_two_party(proposed_by: str, approved_by: str) -> None:
     separated. Call this directly when the domain record's proposer field
     has a non-standard name (e.g. ``admission_proposed_by``).
     """
-    if approved_by == proposed_by:
+    norm_proposer = _normalize_actor(proposed_by, "proposed_by")
+    norm_approver = _normalize_actor(approved_by, "approved_by")
+    if norm_approver == norm_proposer:
         raise ValueError(
             f"Two-party approval violated: approver '{approved_by}' is the same "
             f"person as proposer '{proposed_by}'. "
@@ -80,13 +93,21 @@ def approve(
     free-form string).
 
     Raises :class:`ValueError` if the approver is the same person as the
-    proposer (two-party violation).
+    proposer (two-party violation), or if actor/identity fields are empty.
     """
     if not isinstance(decision, Decision):
         raise TypeError(f"expected Decision, got {type(decision).__name__}")
     enforce_two_party(proposable.proposed_by, approved_by)
+    norm_identity = _normalize_actor(approver_identity, "approver_identity")
+    norm_proposer = _normalize_actor(proposable.proposed_by, "proposed_by")
+    if norm_identity == norm_proposer:
+        raise ValueError(
+            f"Two-party approval violated: approver_identity '{approver_identity}' "
+            f"matches proposer '{proposable.proposed_by}'. "
+            f"Authorship and approval must be separated."
+        )
     return ApprovalRecord(
-        approved_by=approved_by,
-        approver_identity=approver_identity,
+        approved_by=approved_by.strip(),
+        approver_identity=approver_identity.strip(),
         decision=decision,
     )
