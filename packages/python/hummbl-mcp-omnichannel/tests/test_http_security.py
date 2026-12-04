@@ -91,3 +91,27 @@ def test_webhook_handles_empty_tool_list_and_non_string_urgency(live_server, mon
     status, body = _post(live_server, payload, {"Authorization": "Bearer top-secret"})
     assert status == 200
     assert body["results"][0]["toolCallId"] == "unknown"
+
+
+def test_d1_sync_requires_env_config_and_dispatcher_detects_tool_errors(monkeypatch):
+    import dispatcher
+    import omnichannel_d1_sync as d1
+
+    for key in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_D1_DATABASE_ID"):
+        monkeypatch.delenv(key, raising=False)
+    with pytest.raises(ValueError, match="CLOUDFLARE_ACCOUNT_ID"):
+        d1._get_d1_config()
+
+    assert dispatcher._is_mcp_tool_error({"id": "1", "result": {"isError": True}}) is True
+    assert (
+        dispatcher._is_mcp_tool_error(
+            {"id": "1", "result": {"content": [{"type": "text", "text": '{"error": "cli down"}'}]}}
+        )
+        is True
+    )
+    assert (
+        dispatcher._is_mcp_tool_error(
+            {"id": "1", "result": {"content": [{"type": "text", "text": "Successfully sent"}]}}
+        )
+        is False
+    )
