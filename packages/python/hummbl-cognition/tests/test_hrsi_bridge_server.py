@@ -6,8 +6,6 @@ import io
 import json
 from email.message import Message
 
-import pytest
-
 from hummbl_cognition.hrsi_bridge_server import HRSIBridgeHandler
 
 

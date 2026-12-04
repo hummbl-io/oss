@@ -366,9 +366,9 @@ class HRSIBridgeHandler(BaseHTTPRequestHandler):
                 self._json_response({"cycle": None, "message": "no cycles logged"})
                 return
             lines = [
-                l
-                for l in CYCLES_PATH.read_text(encoding="utf-8").splitlines()
-                if l.strip()
+                line
+                for line in CYCLES_PATH.read_text(encoding="utf-8").splitlines()
+                if line.strip()
             ]
             if not lines:
                 self._json_response({"cycle": None, "message": "empty ledger"})
