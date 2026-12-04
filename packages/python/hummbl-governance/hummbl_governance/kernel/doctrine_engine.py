@@ -7,6 +7,7 @@ boundaries between speculation and action across the fleet promotion graph.
 from __future__ import annotations
 
 import logging
+import posixpath
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -302,14 +303,21 @@ class DoctrineEngine:
         if tier_modify:
             violations.append("tier_modify")
 
-        # Check for fleet path writes
-        fleet_targets = [
-            p for p in target_paths
-            if any(
-                p.startswith(prefix)
-                for prefix in ("fleet/", "rules/", "skills/", "agents/", "services/")
-            )
-        ]
+        # Check for fleet path writes (normalized, case-insensitive, blocking ../ and absolute paths)
+        def _targets_convergent(path: Any) -> bool:
+            if not isinstance(path, str) or not path.strip():
+                return True
+            norm = posixpath.normpath(path.replace("\\", "/"))
+            if len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha():
+                norm = norm[2:]
+            parts = [seg.lower() for seg in norm.split("/") if seg and seg != "."]
+            if not parts or ".." in parts:
+                return True
+            convergent = {"fleet", "rules", "skills", "agents", "services"}
+            return any(seg in convergent for seg in parts)
+
+        paths_iter = [target_paths] if isinstance(target_paths, (str, bytes)) else (target_paths or [])
+        fleet_targets = [p for p in paths_iter if _targets_convergent(p)]
         if fleet_targets:
             violations.append(f"fleet_target:{fleet_targets}")
 
