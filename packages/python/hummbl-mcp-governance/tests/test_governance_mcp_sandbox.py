@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import math
 
-import pytest
-
 import governance_mcp_sandbox as sandbox_mod
+import pytest
 from governance_mcp_sandbox import Sandbox
 
 
