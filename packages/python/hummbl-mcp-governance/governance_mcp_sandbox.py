@@ -94,6 +94,16 @@ def _is_path_blocked(path: str, blocked_path: str) -> bool:
     return norm_p == norm_bp or norm_p.startswith(norm_bp + "/")
 
 
+def _is_valid_non_negative_number(value: object) -> bool:
+    """Return True iff ``value`` is a finite, non-negative, non-boolean number."""
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
 class Sandbox:
     """An isolated governance context for an agent."""
 
@@ -106,10 +116,16 @@ class Sandbox:
         max_cost=10.0,
         timeout_sec=300,
     ):
-        if not isinstance(sandbox_id, str) or not _SANDBOX_ID_RE.match(sandbox_id) or ".." in sandbox_id:
+        if (
+            not isinstance(sandbox_id, str)
+            or not _SANDBOX_ID_RE.match(sandbox_id)
+            or ".." in sandbox_id
+        ):
             raise ValueError(f"Invalid sandbox_id: {sandbox_id!r}")
-        if isinstance(max_cost, bool) or not isinstance(max_cost, (int, float)) or not math.isfinite(max_cost) or max_cost < 0:
-            raise ValueError(f"max_cost must be a finite non-negative number, got {max_cost!r}")
+        if not _is_valid_non_negative_number(max_cost):
+            raise ValueError(
+                f"max_cost must be a finite non-negative number, got {max_cost!r}"
+            )
 
         self.id = sandbox_id
         self.agent = agent_name
@@ -158,12 +174,7 @@ class Sandbox:
             for bp in self.blocked_paths:
                 if _is_path_blocked(path, bp):
                     reasons.append(f"Path '{path}' is in blocked scope: {bp}")
-        if (
-            isinstance(cost, bool)
-            or not isinstance(cost, (int, float))
-            or not math.isfinite(cost)
-            or cost < 0
-        ):
+        if not _is_valid_non_negative_number(cost):
             reasons.append(f"Cost must be a finite non-negative number, got {cost!r}")
         elif self.cost_spent + cost > self.max_cost:
             reasons.append(
