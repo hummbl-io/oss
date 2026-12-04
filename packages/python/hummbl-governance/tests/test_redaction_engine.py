@@ -153,3 +153,44 @@ def test_redaction_is_idempotent_and_does_not_double_hash_placeholders(engine, m
     assert r2.entries_affected == 0
     after_second = [json.loads(line) for line in mock_audit_log.read_text(encoding="utf-8").splitlines()]
     assert after_second[0]["name"] == first_name_placeholder
+
+
+def test_replace_failure_propagates_and_does_not_write_success_receipt(engine, mock_audit_log, tmp_store, monkeypatch):
+    def _fail_replace(src, dst):
+        raise PermissionError("file locked by another process")
+
+    monkeypatch.setattr("hummbl_governance.redaction_engine.os.replace", _fail_replace)
+
+    with pytest.raises(RedactionError, match="Failed to persist redaction"):
+        engine.redact("subj-1", ["name"], "erasure", "op-1")
+
+    # Original file remains intact and no success receipt is written
+    assert "Alice" in mock_audit_log.read_text(encoding="utf-8")
+    assert not (tmp_store / "redactions.jsonl").exists()
+
+
+def test_partial_completion_surfaced_when_second_file_fails_persist(tmp_path, monkeypatch):
+    f1 = tmp_path / "a.jsonl"
+    f2 = tmp_path / "b.jsonl"
+    row = json.dumps({"tuple_type": "EVIDENCE", "data_subject_id": "subj-1", "name": "Alice"}) + "\n"
+    f1.write_text(row, encoding="utf-8")
+    f2.write_text(row, encoding="utf-8")
+
+    import os as _os
+    real_replace = _os.replace
+    calls = 0
+
+    def _fail_second(src, dst):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise PermissionError("locked on second file")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr("hummbl_governance.redaction_engine.os.replace", _fail_second)
+
+    dir_engine = RedactionEngine(audit_log_path=tmp_path, redaction_key=b"secret-key")
+    with pytest.raises(RedactionError, match="partial completion: 1 prior file"):
+        dir_engine.redact("subj-1", ["name"], "erasure", "op-1")
+
+    assert not (tmp_path / "redactions.jsonl").exists()

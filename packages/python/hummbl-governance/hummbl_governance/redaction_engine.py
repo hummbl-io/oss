@@ -95,6 +95,7 @@ class RedactionEngine:
             
             receipts_resolved = self._receipts_file.resolve()
             total_affected = 0
+            committed_files: list[str] = []
             
             for file_path in files_to_process:
                 # If directory, find all jsonl excluding our own immutable receipts log
@@ -109,13 +110,25 @@ class RedactionEngine:
                     target_files = [file_path]
                     
                 for tf in target_files:
-                    affected = self._process_file(
-                        tf, 
-                        data_subject_id, 
-                        pii_fields, 
-                        preserve_for_legal_claims,
-                        dry_run
-                    )
+                    try:
+                        affected = self._process_file(
+                            tf, 
+                            data_subject_id, 
+                            pii_fields, 
+                            preserve_for_legal_claims,
+                            dry_run
+                        )
+                    except OSError as exc:
+                        partial_note = (
+                            f"; partial completion: {len(committed_files)} prior file(s) already committed ({committed_files})"
+                            if committed_files
+                            else ""
+                        )
+                        raise RedactionError(
+                            f"Failed to persist redaction for {tf}: {exc}{partial_note}"
+                        ) from exc
+                    if affected > 0 and not dry_run:
+                        committed_files.append(str(tf))
                     total_affected += affected
             
             if total_affected == 0 and not dry_run:
@@ -164,55 +177,51 @@ class RedactionEngine:
         affected = 0
         lines_to_write = []
         
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                lines = f.readlines()
+        with open(file_path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+            
+        for line in lines:
+            if data_subject_id not in line:
+                lines_to_write.append(line)
+                continue
                 
-            for line in lines:
-                if data_subject_id not in line:
-                    lines_to_write.append(line)
-                    continue
-                    
-                try:
-                    data = json.loads(line)
-                    modified = self._redact_dict(data, data_subject_id, pii_fields, preserve_for_legal_claims)
-                    if modified:
-                        affected += 1
-                        if not dry_run:
-                            # Recompute signature if it has one (K11 integrity)
-                            # Since we don't have the AuditLog hmac_key, we just update the entry
-                            # and leave signature as is or clear it if it breaks. The spec says 
-                            # "recomputes affected entry hashes but does not break the chain - the redaction receipt itself becomes the chain link"
-                            # We will just write it back with the same structure.
-                            # For simplicity, we just serialize it back.
-                            lines_to_write.append(json.dumps(data, separators=(",", ":")) + "\n")
-                        else:
-                            lines_to_write.append(line)
+            try:
+                data = json.loads(line)
+                modified = self._redact_dict(data, data_subject_id, pii_fields, preserve_for_legal_claims)
+                if modified:
+                    affected += 1
+                    if not dry_run:
+                        # Recompute signature if it has one (K11 integrity)
+                        # Since we don't have the AuditLog hmac_key, we just update the entry
+                        # and leave signature as is or clear it if it breaks. The spec says 
+                        # "recomputes affected entry hashes but does not break the chain - the redaction receipt itself becomes the chain link"
+                        # We will just write it back with the same structure.
+                        # For simplicity, we just serialize it back.
+                        lines_to_write.append(json.dumps(data, separators=(",", ":")) + "\n")
                     else:
                         lines_to_write.append(line)
-                except json.JSONDecodeError:
+                else:
                     lines_to_write.append(line)
-                    
-            if affected > 0 and not dry_run:
-                fd, tmp_name = tempfile.mkstemp(
-                    dir=str(file_path.parent),
-                    prefix=f".{file_path.name}.",
-                    suffix=".tmp",
-                )
+            except json.JSONDecodeError:
+                lines_to_write.append(line)
+                
+        if affected > 0 and not dry_run:
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(file_path.parent),
+                prefix=f".{file_path.name}.",
+                suffix=".tmp",
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.writelines(lines_to_write)
+                os.replace(tmp_name, file_path)
+            except Exception:
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8") as f:
-                        f.writelines(lines_to_write)
-                    os.replace(tmp_name, file_path)
-                except Exception:
-                    try:
-                        os.unlink(tmp_name)
-                    except OSError:
-                        pass
-                    raise
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
                     
-        except OSError as e:
-            logger.warning(f"Failed to process file {file_path}: {e}")
-            
         return affected
 
     def _redact_dict(
@@ -224,10 +233,6 @@ class RedactionEngine:
     ) -> bool:
         modified = False
         
-        # Never mutate immutable redaction receipts (preserves audit chain integrity)
-        if data.get("tuple_type") == "REDACTION_RECEIPT":
-            return False
-
         # Check if this record belongs to the data subject
         is_target = False
         if data.get("data_subject_id") == data_subject_id:
