@@ -146,31 +146,73 @@ TOOLS = [
 ]
 
 
+def _tool_error(message: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": message}], "isError": True}
+
+
+def _parse_int_arg(
+    value: Any,
+    *,
+    name: str,
+    minimum: int = 0,
+    maximum: int | None = None,
+) -> tuple[int | None, str | None]:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None, f"Invalid {name}: expected integer"
+    if value < minimum:
+        return None, f"Invalid {name}: must be >= {minimum}"
+    if maximum is not None and value > maximum:
+        return None, f"Invalid {name}: must be <= {maximum}"
+    return value, None
+
+
 def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Handle a single tool call and return the result."""
+    if not isinstance(arguments, dict):
+        return _tool_error("Invalid arguments: expected an object")
+
     if name == "pre_push_check":
         from pathlib import Path
 
         from hummbl_gitops.forward.local_ci import run_local_ci
 
+        repo = arguments.get("repo", ".")
+        if not isinstance(repo, str) or not repo.strip():
+            return _tool_error("Invalid repo: expected non-empty string")
+        full_contract = arguments.get("full_contract", False)
+        if not isinstance(full_contract, bool):
+            return _tool_error("Invalid full_contract: expected boolean")
         result = run_local_ci(
-            Path(arguments.get("repo", ".")),
-            full_contract=arguments.get("full_contract", False),
+            Path(repo),
+            full_contract=full_contract,
         )
         return {"content": [{"type": "text", "text": result.summary()}]}
 
     elif name == "watch_ci":
         from hummbl_gitops.return_.ci_watcher import get_open_pr_numbers, watch_prs
 
-        pr = arguments.get("pr", 0)
+        pr, err = _parse_int_arg(arguments.get("pr", 0), name="pr", minimum=0)
+        if err or pr is None:
+            return _tool_error(err or "Invalid pr")
+        interval, err = _parse_int_arg(
+            arguments.get("interval", 60), name="interval", minimum=5, maximum=3600
+        )
+        if err or interval is None:
+            return _tool_error(err or "Invalid interval")
+        max_polls, err = _parse_int_arg(
+            arguments.get("max_polls", 10), name="max_polls", minimum=1, maximum=100
+        )
+        if err or max_polls is None:
+            return _tool_error(err or "Invalid max_polls")
+
         pr_numbers = [pr] if pr > 0 else get_open_pr_numbers()
         if not pr_numbers:
             return {"content": [{"type": "text", "text": "No open PRs to watch."}]}
 
         results = watch_prs(
             pr_numbers=pr_numbers,
-            interval_seconds=arguments.get("interval", 60),
-            max_polls=arguments.get("max_polls", 10),
+            interval_seconds=interval,
+            max_polls=max_polls,
         )
         if not results:
             return {"content": [{"type": "text", "text": "No CI completions detected."}]}
@@ -182,7 +224,10 @@ def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
         from hummbl_gitops.return_.main_moved import check_main_moved
 
-        result = check_main_moved(Path(arguments.get("repo", ".")))
+        repo = arguments.get("repo", ".")
+        if not isinstance(repo, str) or not repo.strip():
+            return _tool_error("Invalid repo: expected non-empty string")
+        result = check_main_moved(Path(repo))
         if result is None:
             return {"content": [{"type": "text", "text": "No remote tracking branch found."}]}
         return {"content": [{"type": "text", "text": result.to_bus_message()}]}
@@ -192,7 +237,10 @@ def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
         from hummbl_gitops.return_.auto_rebase import check_stale_branches
 
-        stale = check_stale_branches(Path(arguments.get("repo", ".")))
+        repo = arguments.get("repo", ".")
+        if not isinstance(repo, str) or not repo.strip():
+            return _tool_error("Invalid repo: expected non-empty string")
+        stale = check_stale_branches(Path(repo))
         if not stale:
             return {"content": [{"type": "text", "text": "No stale branches."}]}
         lines = [f"{b.branch}: behind={b.behind} can_rebase={b.can_rebase}" for b in stale]
@@ -202,30 +250,34 @@ def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         from hummbl_gitops.protocol import REVIEW_ASPECTS, ReviewClaim, validate_aspect
         from hummbl_gitops.remote.coverage_matrix import record_review
 
+        pr, err = _parse_int_arg(arguments.get("pr"), name="pr", minimum=1)
+        if err or pr is None:
+            return _tool_error(err or "Missing required argument: pr")
         aspect = arguments.get("aspect", "")
-        if not validate_aspect(aspect):
-            return {
-                "content": [{
-                    "type": "text",
-                    "text": f"Invalid aspect: {aspect}. Valid: {', '.join(sorted(REVIEW_ASPECTS))}",
-                }],
-                "isError": True,
-            }
+        if not isinstance(aspect, str) or not validate_aspect(aspect):
+            return _tool_error(
+                f"Invalid aspect: {aspect}. Valid: {', '.join(sorted(REVIEW_ASPECTS))}"
+            )
         agent = arguments.get("agent", "devin")
+        if not isinstance(agent, str) or not agent.strip():
+            return _tool_error("Invalid agent: expected non-empty string")
         claim = ReviewClaim(
-            pr_number=arguments["pr"],
+            pr_number=pr,
             aspect=aspect,
-            agent=agent,
+            agent=agent.strip(),
             host="unknown",
         )
         # Persist the claim in the coverage matrix
-        record_review(arguments["pr"], agent, aspect)
+        record_review(pr, agent.strip(), aspect)
         return {"content": [{"type": "text", "text": claim.to_bus_message()}]}
 
     elif name == "review_coverage":
         from hummbl_gitops.remote.coverage_matrix import get_coverage
 
-        coverage = get_coverage(arguments["pr"])
+        pr, err = _parse_int_arg(arguments.get("pr"), name="pr", minimum=1)
+        if err or pr is None:
+            return _tool_error(err or "Missing required argument: pr")
+        coverage = get_coverage(pr)
         return {"content": [{"type": "text", "text": coverage.summary()}]}
 
     elif name == "sync_receipts":
@@ -233,10 +285,22 @@ def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
         from hummbl_gitops.return_.receipt_sync import sync_receipts
 
+        repo = arguments.get("repo", ".")
+        if not isinstance(repo, str) or not repo.strip():
+            return _tool_error("Invalid repo: expected non-empty string")
+        raw_pr = arguments.get("pr")
+        pr_number: int | None = None
+        if raw_pr is not None:
+            pr_number, err = _parse_int_arg(raw_pr, name="pr", minimum=1)
+            if err:
+                return _tool_error(err)
+        tight = arguments.get("tight", False)
+        if not isinstance(tight, bool):
+            return _tool_error("Invalid tight: expected boolean")
         result = sync_receipts(
-            Path(arguments.get("repo", ".")),
-            pr_number=arguments.get("pr"),
-            tight=arguments.get("tight", False),
+            Path(repo),
+            pr_number=pr_number,
+            tight=tight,
         )
         return {"content": [{"type": "text", "text": result.summary()}]}
 
@@ -244,7 +308,7 @@ def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return {"content": [{"type": "text", "text": "pre_pr_gate: not yet implemented (Phase 2)"}]}
 
     else:
-        return {"content": [{"type": "text", "text": f"Unknown tool: {name}"}], "isError": True}
+        return _tool_error(f"Unknown tool: {name}")
 
 
 def serve_stdio() -> None:
@@ -301,15 +365,22 @@ def serve_stdio() -> None:
         elif method == "tools/call":
             tool_name = params.get("name", "")
             tool_args = params.get("arguments", {})
-            try:
-                result = handle_tool_call(tool_name, tool_args)
-                response = {"jsonrpc": "2.0", "id": req_id, "result": result}
-            except Exception as e:  # noqa: BLE001 - tool-call boundary: convert to JSON-RPC error
+            if not isinstance(tool_args, dict):
                 response = {
                     "jsonrpc": "2.0",
                     "id": req_id,
-                    "error": {"code": -32603, "message": str(e)},
+                    "error": {"code": -32602, "message": "Invalid params: arguments must be an object"},
                 }
+            else:
+                try:
+                    result = handle_tool_call(tool_name, tool_args)
+                    response = {"jsonrpc": "2.0", "id": req_id, "result": result}
+                except Exception as e:  # noqa: BLE001 - tool-call boundary: convert to JSON-RPC error
+                    response = {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32603, "message": str(e)},
+                    }
         elif method == "shutdown":
             response = {"jsonrpc": "2.0", "id": req_id, "result": {}}
             sys.stdout.write(json.dumps(response) + "\n")
