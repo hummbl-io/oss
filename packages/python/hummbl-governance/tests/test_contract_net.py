@@ -16,6 +16,7 @@
 
 """Tests for ContractNetManager."""
 
+import pytest
 from hummbl_governance.contract_net import (
     Bid,
     ContractNetManager,
@@ -163,3 +164,47 @@ class TestBidProperties:
         ann_id = mgr.announce("orch", "task-1", deadline_seconds=0.0)
         ok = mgr.submit_bid(ann_id, Bid(bidder="w1"))
         assert not ok
+
+
+class TestValidationHardening:
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"bidder": ""},
+            {"bidder": "   "},
+            {"bidder": "w1", "cost": float("nan")},
+            {"bidder": "w1", "cost": float("inf")},
+            {"bidder": "w1", "cost": -1.0},
+            {"bidder": "w1", "cost": True},
+            {"bidder": "w1", "cost": 10**400},
+            {"bidder": "w1", "capability": float("nan")},
+            {"bidder": "w1", "capability": float("-inf")},
+            {"bidder": "w1", "capability": -0.1},
+            {"bidder": "w1", "capability": False},
+            {"bidder": "w1", "estimated_seconds": float("nan")},
+            {"bidder": "w1", "estimated_seconds": -5.0},
+            {"bidder": "w1", "estimated_seconds": True},
+        ],
+    )
+    def test_bid_rejects_invalid_values(self, kwargs):
+        with pytest.raises(ValueError):
+            Bid(**kwargs)
+
+    @pytest.mark.parametrize(
+        "bad_deadline",
+        [float("nan"), float("inf"), float("-inf"), -1.0, True, False, 10**400],
+    )
+    def test_announce_rejects_invalid_deadline(self, bad_deadline):
+        mgr = ContractNetManager()
+        with pytest.raises(ValueError):
+            mgr.announce("orch", "task-1", deadline_seconds=bad_deadline)
+
+    def test_init_rejects_unknown_default_strategy(self):
+        with pytest.raises(ValueError, match="Unknown default_strategy"):
+            ContractNetManager(default_strategy="bogus")
+
+    def test_submit_bid_rejects_non_bid(self):
+        mgr = ContractNetManager()
+        ann_id = mgr.announce("orch", "task-1")
+        with pytest.raises(TypeError):
+            mgr.submit_bid(ann_id, {"bidder": "w1"})  # type: ignore[arg-type]
