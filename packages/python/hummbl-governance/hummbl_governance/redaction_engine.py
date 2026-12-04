@@ -148,9 +148,17 @@ class RedactionEngine:
             )
             
             if not dry_run:
+                try:
+                    self._append_receipt(receipt)
+                except OSError as exc:
+                    raise RedactionError(
+                        f"Failed to persist redaction receipt {redaction_id} to "
+                        f"{self._receipts_file}; partial completion: "
+                        f"{len(committed_files)} file(s) already committed "
+                        f"({committed_files}), {total_affected} entries affected: {exc}"
+                    ) from exc
                 self._redactions[redaction_id] = receipt
-                self._append_receipt(receipt)
-                
+
             return receipt
 
     def verify_redaction(self, redaction_id: str) -> bool:
@@ -285,5 +293,8 @@ class RedactionEngine:
                     "signature": receipt.receipt_hmac
                 }
                 f.write(json.dumps(entry, separators=(",", ":")) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
         except OSError as e:
             logger.error(f"Failed to write redaction receipt: {e}")
+            raise

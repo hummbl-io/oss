@@ -212,3 +212,17 @@ def test_partial_completion_surfaced_when_second_file_fails_persist(tmp_path, mo
         dir_engine.redact("subj-1", ["name"], "erasure", "op-1")
 
     assert not (tmp_path / "redactions.jsonl").exists()
+
+
+def test_receipt_append_failure_raises_and_does_not_publish_in_memory(mock_audit_log, tmp_store):
+    # Make redactions.jsonl an existing directory so appending the receipt fails with OSError
+    blocked_receipts = tmp_store / "redactions.jsonl"
+    blocked_receipts.mkdir()
+
+    eng = RedactionEngine(audit_log_path=mock_audit_log, redaction_key=b"secret-key")
+    with pytest.raises(RedactionError, match="partial completion: 1 file\\(s\\) already committed"):
+        eng.redact("subj-1", ["name"], "erasure", "op-1")
+
+    # In-memory state must NOT claim success when durable receipt append failed
+    assert eng.list_redactions() == []
+    assert eng.verify_redaction("any-id") is False
