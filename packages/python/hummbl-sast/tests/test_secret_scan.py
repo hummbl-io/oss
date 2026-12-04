@@ -94,7 +94,9 @@ def test_redaction(tmp_path):
     for finding in findings:
         if finding.rule_id == "SEC004":
             assert secret not in finding.redacted
+            assert secret not in finding.match
             assert "***" in finding.redacted
+            assert "***" in finding.match
 
 
 def test_env_file_detection(tmp_path):

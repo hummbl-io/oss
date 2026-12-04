@@ -146,9 +146,6 @@ class SASTVisitor(ast.NodeVisitor):
                 for kw in node.keywords:
                     if kw.arg == "shell":
                         shell_arg = kw.value
-                # Check positional shell arg (usually 2nd after cmd)
-                if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
-                    shell_arg = node.args[1]
 
                 if shell_arg is not None:
                     if isinstance(shell_arg, ast.Constant) and shell_arg.value is False:
@@ -162,14 +159,15 @@ class SASTVisitor(ast.NodeVisitor):
                 # No shell arg — medium risk
                 confidence = "MEDIUM"
 
-            # Special case: yaml.load with SafeLoader is fine
+            # Special case: yaml.load with SafeLoader / CSafeLoader is fine
             if mod == "yaml" and attr == "load":
+                safe_loaders = {"SafeLoader", "CSafeLoader"}
                 for kw in node.keywords:
                     if kw.arg == "Loader":
-                        if isinstance(kw.value, ast.Name) and "Safe" in kw.value.id:
+                        if isinstance(kw.value, ast.Name) and kw.value.id in safe_loaders:
                             self.generic_visit(node)
                             return
-                        if isinstance(kw.value, ast.Attribute) and "Safe" in kw.value.attr:
+                        if isinstance(kw.value, ast.Attribute) and kw.value.attr in safe_loaders:
                             self.generic_visit(node)
                             return
 
@@ -180,6 +178,14 @@ class SASTVisitor(ast.NodeVisitor):
             if mod == smod and attr == sattr:
                 self._add(rule_id, sev, "HIGH", msg, node, cwe)
 
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        if isinstance(node.value, ast.Name):
+            key = (node.value.id, node.attr)
+            if key in _SSL_DISABLE:
+                rule_id, sev, msg, cwe = _SSL_DISABLE[key]
+                self._add(rule_id, sev, "HIGH", msg, node, cwe)
         self.generic_visit(node)
 
     def visit_Assert(self, node: ast.Assert) -> None:

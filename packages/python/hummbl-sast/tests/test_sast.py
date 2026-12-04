@@ -149,3 +149,24 @@ def test_syntax_error_no_crash(tmp_path):
     f = _write_tmp("def broken(:\n  pass", tmp_path)
     findings = scan_file(f)
     assert findings == []
+
+
+def test_ssl_cert_none_attribute_detected(tmp_path):
+    """ssl.CERT_NONE attribute assignment should be detected as S040 HIGH."""
+    f = _write_tmp("import ssl\nctx = ssl.create_default_context()\nctx.verify_mode = ssl.CERT_NONE", tmp_path)
+    findings = scan_file(f)
+    assert any(r.rule_id == "S040" and r.severity == "HIGH" for r in findings)
+
+
+def test_subprocess_positional_bufsize_does_not_mask_shell_true(tmp_path):
+    """Positional arg 2 (bufsize) must not overwrite keyword shell=True."""
+    f = _write_tmp("import subprocess\nsubprocess.Popen('ls', False, shell=True)", tmp_path)
+    findings = scan_file(f)
+    assert any(r.rule_id == "S008" and r.severity == "HIGH" for r in findings)
+
+
+def test_yaml_unsafe_loader_substring_does_not_bypass_s014(tmp_path):
+    """UnsafeLoader contains 'Safe' as a substring but must still trigger S014."""
+    f = _write_tmp("import yaml\ndata = yaml.load('a: 1', Loader=yaml.UnsafeLoader)", tmp_path)
+    findings = scan_file(f)
+    assert any(r.rule_id == "S014" and r.severity == "HIGH" for r in findings)

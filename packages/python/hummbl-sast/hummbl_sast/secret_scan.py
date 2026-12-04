@@ -305,8 +305,10 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
 
             redacted = _redact(secret_val)
 
-            # Get the full line for context
+            # Redact the matched secret inside the line context so SecretFinding.match
+            # never retains raw credentials if serialized to logs or JSON reports.
             line_text = lines[line_num - 1].strip() if line_num <= len(lines) else ""
+            safe_line = line_text.replace(secret_val, redacted) if secret_val else line_text
 
             findings.append(SecretFinding(
                 rule_id=rule_id,
@@ -315,7 +317,7 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
                 file=str(filepath),
                 line=line_num,
                 col=col,
-                match=line_text,  # Don't store the actual secret
+                match=safe_line,
                 redacted=redacted,
             ))
 
