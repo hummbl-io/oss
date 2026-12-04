@@ -305,8 +305,9 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
 
             redacted = _redact(secret_val)
 
-            # Get the full line for context
-            line_text = lines[line_num - 1].strip() if line_num <= len(lines) else ""
+            # Get the full line for context with the secret value redacted
+            raw_line = lines[line_num - 1].strip() if line_num <= len(lines) else ""
+            redacted_line = raw_line.replace(secret_val, redacted) if secret_val else raw_line
 
             findings.append(SecretFinding(
                 rule_id=rule_id,
@@ -315,7 +316,7 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
                 file=str(filepath),
                 line=line_num,
                 col=col,
-                match=line_text,  # Don't store the actual secret
+                match=redacted_line,
                 redacted=redacted,
             ))
 
@@ -359,7 +360,7 @@ def scan_directory(
 
         for fname in filenames:
             fpath = pathlib.Path(dirpath) / fname
-            if not _is_scanable(fpath):
+            if fpath.is_symlink() or not _is_scanable(fpath):
                 continue
 
             # Skip large files
