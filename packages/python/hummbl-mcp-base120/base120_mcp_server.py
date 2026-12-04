@@ -40,6 +40,7 @@ Zero third-party dependencies. Stdlib only. JSON-RPC 2.0.
 from __future__ import annotations
 
 import json
+import math
 import sys
 from typing import Any
 
@@ -218,6 +219,8 @@ class Base120Server:
 
     def handle_tools_call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Route a tool call and return an MCP content response."""
+        if not isinstance(arguments, dict):
+            return _error_content("Tool arguments must be an object")
         handlers = {
             "base120_get": self._call_get,
             "base120_list": self._call_list,
@@ -240,7 +243,7 @@ class Base120Server:
 
     def _call_get(self, args: dict[str, Any]) -> dict[str, Any]:
         code = args.get("code")
-        if not code:
+        if not isinstance(code, str) or not code.strip():
             return _error_content("Missing required parameter: 'code'")
         op = self._engine.get(code)
         if op is None:
@@ -258,6 +261,8 @@ class Base120Server:
 
     def _call_list(self, args: dict[str, Any]) -> dict[str, Any]:
         family = args.get("family")
+        if family is not None and not isinstance(family, str):
+            return _error_content("Parameter 'family' must be a string")
         ops = self._engine.list(family=family)
         return _ok_content(
             json.dumps(
@@ -278,9 +283,9 @@ class Base120Server:
     def _call_prompt(self, args: dict[str, Any]) -> dict[str, Any]:
         code = args.get("code")
         problem = args.get("problem")
-        if not code:
+        if not isinstance(code, str) or not code.strip():
             return _error_content("Missing required parameter: 'code'")
-        if not problem:
+        if not isinstance(problem, str) or not problem.strip():
             return _error_content("Missing required parameter: 'problem'")
         try:
             prompt = self._engine.prompt(code, problem)
@@ -290,13 +295,14 @@ class Base120Server:
 
     def _call_select(self, args: dict[str, Any]) -> dict[str, Any]:
         problem = args.get("problem")
-        if problem is None:
+        if not isinstance(problem, str):
             return _error_content("Missing required parameter: 'problem'")
-        n = args.get("n", 5)
-        try:
-            n = int(n)
-        except (TypeError, ValueError):
+        raw_n = args.get("n", 5)
+        if isinstance(raw_n, bool) or not isinstance(raw_n, int):
             return _error_content("Parameter 'n' must be an integer")
+        if not (1 <= raw_n <= 120):
+            return _error_content("Parameter 'n' must be between 1 and 120")
+        n = raw_n
         results = self._engine.select(problem, n=n)
         # A window of identical scores means keyword overlap could not
         # discriminate; flag it so callers don't read ties as a ranking.
@@ -320,12 +326,22 @@ class Base120Server:
         for param in ("code", "problem", "recommendation", "confidence"):
             if param not in args:
                 return _error_content(f"Missing required parameter: {param!r}")
+        for param in ("code", "problem", "recommendation"):
+            if not isinstance(args[param], str) or not args[param].strip():
+                return _error_content(f"Parameter {param!r} must be a non-empty string")
+        conf = args["confidence"]
+        if (
+            isinstance(conf, bool)
+            or not isinstance(conf, (int, float))
+            or not math.isfinite(conf)
+        ):
+            return _error_content("Parameter 'confidence' must be a finite number")
         try:
             result = self._engine.record(
                 code=args["code"],
                 problem=args["problem"],
                 recommendation=args["recommendation"],
-                confidence=args["confidence"],
+                confidence=conf,
             )
         except ValueError as exc:
             return _error_content(str(exc))
@@ -387,7 +403,20 @@ class Base120Server:
                 result = self.handle_tools_list(params)
             elif method == "tools/call":
                 tool_name = params.get("name", "")
-                arguments = params.get("arguments") or {}
+                raw_args = params.get("arguments")
+                if raw_args is None:
+                    arguments: dict[str, Any] = {}
+                elif not isinstance(raw_args, dict):
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {
+                            "code": _INVALID_PARAMS,
+                            "message": "Invalid params: arguments must be an object",
+                        },
+                    }
+                else:
+                    arguments = raw_args
                 result = self.handle_tools_call(tool_name, arguments)
             else:
                 return {
