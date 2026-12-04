@@ -180,7 +180,7 @@ class RedactionEngine:
                         affected += 1
                         if not dry_run:
                             lines_to_write.append(
-                                json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n"
+                                json.dumps(data, separators=(",", ":")) + "\n"
                             )
                         else:
                             lines_to_write.append(line)

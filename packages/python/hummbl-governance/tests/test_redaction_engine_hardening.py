@@ -56,3 +56,30 @@ def test_redact_skips_non_dict_jsonl_lines_and_fsyncs_atomically(
     assert lines[0] == '["sub-1", "ignore-list"]'
     redacted = json.loads(lines[1])
     assert redacted["email"].startswith("__REDACTED_")
+
+
+def test_redact_completes_across_stores_when_record_contains_nan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("HUMMBL_RECEIPT_KEY", "test-secret-key-32-bytes-minimum!")
+    audit = tmp_path / "audit.jsonl"
+    extra = tmp_path / "extra.jsonl"
+    audit.write_text(
+        '{"data_subject_id": "s1", "name": "Alice"}\n',
+        encoding="utf-8",
+    )
+    extra.write_text(
+        '{"data_subject_id": "s1", "name": "Bob", "score": NaN}\n',
+        encoding="utf-8",
+    )
+    engine = RedactionEngine(audit, b"redaction-secret-key", additional_stores=[extra])
+    receipt = engine.redact(
+        data_subject_id="s1",
+        pii_fields=["name"],
+        art17_ground="consent_withdrawn",
+        operator_id="op-1",
+    )
+    assert receipt.entries_affected == 2
+    assert "Alice" not in audit.read_text(encoding="utf-8")
+    assert "Bob" not in extra.read_text(encoding="utf-8")
+    assert (tmp_path / "redactions.jsonl").is_file()
