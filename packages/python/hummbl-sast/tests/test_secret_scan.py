@@ -86,15 +86,19 @@ def test_scan_directory_excludes_node_modules(tmp_path):
 
 
 def test_redaction(tmp_path):
-    """Findings should not contain the full secret value."""
+    """Findings should not contain the full secret value in redacted or match."""
     f = tmp_path / "test.py"
     secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
     f.write_text(f'token = "{secret}"')
     findings = scan_file(f)
-    for finding in findings:
-        if finding.rule_id == "SEC004":
-            assert secret not in finding.redacted
-            assert "***" in finding.redacted
+    sec004 = [finding for finding in findings if finding.rule_id == "SEC004"]
+    assert sec004
+    for finding in sec004:
+        assert secret not in finding.redacted
+        assert secret not in finding.match
+        assert secret not in repr(finding)
+        assert "***" in finding.redacted
+        assert "***" in finding.match
 
 
 def test_env_file_detection(tmp_path):
