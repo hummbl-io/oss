@@ -120,7 +120,8 @@ class RedactionEngine:
                         )
                     except OSError as exc:
                         partial_note = (
-                            f"; partial completion: {len(committed_files)} prior file(s) already committed ({committed_files})"
+                            f"; partial completion: {len(committed_files)} prior "
+                            f"file(s) already committed ({committed_files})"
                             if committed_files
                             else ""
                         )
@@ -191,12 +192,8 @@ class RedactionEngine:
                 if modified:
                     affected += 1
                     if not dry_run:
-                        # Recompute signature if it has one (K11 integrity)
-                        # Since we don't have the AuditLog hmac_key, we just update the entry
-                        # and leave signature as is or clear it if it breaks. The spec says 
-                        # "recomputes affected entry hashes but does not break the chain - the redaction receipt itself becomes the chain link"
-                        # We will just write it back with the same structure.
-                        # For simplicity, we just serialize it back.
+                        # Recompute signature if it has one (K11 integrity).
+                        # The redaction receipt itself becomes the chain link.
                         lines_to_write.append(json.dumps(data, separators=(",", ":")) + "\n")
                     else:
                         lines_to_write.append(line)

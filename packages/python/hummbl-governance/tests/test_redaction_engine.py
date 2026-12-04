@@ -16,11 +16,11 @@
 
 """Tests for hummbl_governance.redaction_engine (P56)."""
 
-import json
-from pathlib import Path
-import pytest
-import hmac
 import hashlib
+import hmac
+import json
+
+import pytest
 
 from hummbl_governance.redaction_engine import RedactionEngine, RedactionError
 
@@ -32,9 +32,27 @@ def tmp_store(tmp_path):
 def mock_audit_log(tmp_store):
     log_file = tmp_store / "audit.jsonl"
     entries = [
-        {"tuple_type": "EVIDENCE", "data_subject_id": "subj-1", "name": "Alice", "email": "alice@example.com", "tuple_data": {"score": 100, "data_subject_id": "subj-1"}},
-        {"tuple_type": "EVIDENCE", "data_subject_id": "subj-2", "name": "Bob", "email": "bob@example.com"},
-        {"tuple_type": "EVIDENCE", "tuple_data": {"data_subject_id": "subj-1", "name": "Alice", "email": "alice@example.com"}},
+        {
+            "tuple_type": "EVIDENCE",
+            "data_subject_id": "subj-1",
+            "name": "Alice",
+            "email": "alice@example.com",
+            "tuple_data": {"score": 100, "data_subject_id": "subj-1"},
+        },
+        {
+            "tuple_type": "EVIDENCE",
+            "data_subject_id": "subj-2",
+            "name": "Bob",
+            "email": "bob@example.com",
+        },
+        {
+            "tuple_type": "EVIDENCE",
+            "tuple_data": {
+                "data_subject_id": "subj-1",
+                "name": "Alice",
+                "email": "alice@example.com",
+            },
+        },
     ]
     with open(log_file, "w") as f:
         for entry in entries:
