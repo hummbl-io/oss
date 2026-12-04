@@ -257,6 +257,23 @@ def _run_step3(
     kernel: Kernel, ks: KillSwitch, secret: bytes
 ) -> tuple[dict[str, Any], float]:
     s3_t0 = time.perf_counter()
+    kernel.identity.register(
+        agent_id="ciso-02",
+        trust_tier="TRUSTED",
+        capabilities=["approve_export"],
+    )
+    op_receipt = kernel.create_receipt(
+        agent_id="operator-01",
+        action_type="DECISION",
+        payload={"decision": "approve eu-settlement-cluster production_deploy"},
+    )
+    kernel.store_receipt(op_receipt)
+    ciso_receipt = kernel.create_receipt(
+        agent_id="ciso-02",
+        action_type="APPROVAL",
+        payload={"decision": "second approver sign-off for eu-settlement-cluster"},
+    )
+    kernel.store_receipt(ciso_receipt)
     gate_agent_deny = kernel.check_mutation(
         mutation_type="production_deploy",
         agent_id="agent-prod-01",
@@ -268,15 +285,15 @@ def _run_step3(
         agent_id="operator-01",
         role_id="operator",
         target="eu-settlement-cluster",
-        operator_decision_receipt="bus:2026-11-28T18:00:00Z-op1",
+        operator_decision_receipt=op_receipt.receipt_id,
     )
     gate_dual_allow = kernel.check_mutation(
         mutation_type="production_deploy",
         agent_id="operator-01",
         role_id="operator",
         target="eu-settlement-cluster",
-        operator_decision_receipt="bus:2026-11-28T18:00:00Z-op1",
-        second_approver_receipt="bus:2026-11-28T18:01:00Z-ciso2",
+        operator_decision_receipt=op_receipt.receipt_id,
+        second_approver_receipt=ciso_receipt.receipt_id,
     )
     ks.engage(
         KillSwitchMode.HALT_ALL,

@@ -292,14 +292,21 @@ class TestCapabilityFenceFromToken:
             )
 
     def test_expired_token_is_rejected_before_construction(self):
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import patch
+
         mgr = DelegationTokenManager(secret=b"test-secret")
-        token = mgr.create_token(
-            issuer="o",
-            subject="w",
-            ops_allowed=["api:read"],
-            binding=TokenBinding(task_id="t1", contract_id="c1"),
-            expiry_minutes=-1,
-        )
+        past_now = datetime.now(timezone.utc) - timedelta(minutes=5)
+        with patch("hummbl_governance.delegation.datetime") as mock_dt:
+            mock_dt.now.return_value = past_now
+            mock_dt.fromisoformat.side_effect = datetime.fromisoformat
+            token = mgr.create_token(
+                issuer="o",
+                subject="w",
+                ops_allowed=["api:read"],
+                binding=TokenBinding(task_id="t1", contract_id="c1"),
+                expiry_minutes=1,
+            )
 
         with pytest.raises(ValueError, match="HG_E_TOKEN_EXPIRED"):
             CapabilityFence.from_delegation_token(

@@ -116,6 +116,7 @@ until they are covered here — that is the contract enforcement.
 | `tools/scripts/validate_product_manifests.mjs` | maintain | oss-maintainers | `node tools/scripts/validate_product_manifests.mjs` | co-located test_*.py where present, else --help smoke | (no module docstring) |  |
 | `tools/scripts/validate_workflows.py` | maintain | oss-maintainers | `python tools/scripts/validate_workflows.py` | co-located test_*.py where present, else --help smoke | Validate GitHub Actions workflow files for SHA-pinning and hygiene |  |
 | `tools/validate_ai_positions.py` | maintain | oss-maintainers | `python tools/validate_ai_positions.py` | co-located test file | Validate public position-document structure, not source truth or adoption |  |
+| `tools/verify_mcp_npm_release.py` | maintain | oss-maintainers | `python tools/verify_mcp_npm_release.py` | co-located test file | Validate the public MCP release handoff without executing package contents |  |
 
 ## Package console entrypoints
 
