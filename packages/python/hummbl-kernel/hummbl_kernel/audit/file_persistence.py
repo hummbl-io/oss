@@ -9,8 +9,11 @@ import hmac
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+_SAFE_AUDIT_TRAIL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -48,8 +51,18 @@ class AuditTrailPersistence:
         logger.info(f"Audit trail persistence initialized: {self.base_dir}")
 
     def _get_audit_trail_path(self, audit_trail_id: str) -> Path:
-        """Get file path for an audit trail"""
-        return self.base_dir / f"{audit_trail_id}.json"
+        """Get confined file path for an audit trail."""
+        if (
+            not isinstance(audit_trail_id, str)
+            or not _SAFE_AUDIT_TRAIL_ID_RE.fullmatch(audit_trail_id)
+            or ".." in audit_trail_id
+        ):
+            raise ValueError("Invalid audit_trail_id")
+        base_root = self.base_dir.resolve()
+        candidate = (base_root / f"{audit_trail_id}.json").resolve()
+        if candidate.parent != base_root:
+            raise ValueError("Invalid audit_trail_id")
+        return candidate
 
     def _compute_hmac(self, data: str) -> str:
         """Compute HMAC-SHA256 signature for data"""
@@ -74,18 +87,24 @@ class AuditTrailPersistence:
 
     def _verify_signature(self, audit_trail: Dict[str, Any]) -> bool:
         """Verify HMAC signature of audit trail"""
-        if "signature" not in audit_trail:
+        if not isinstance(audit_trail, dict) or "signature" not in audit_trail:
             logger.warning("Audit trail missing signature")
             return False
 
         stored_signature = audit_trail["signature"]
+        if not isinstance(stored_signature, str):
+            logger.warning("Audit trail signature is not a string")
+            return False
         audit_trail_copy = audit_trail.copy()
         del audit_trail_copy["signature"]
 
         audit_trail_json = json.dumps(audit_trail_copy, sort_keys=True)
         computed_signature = self._compute_hmac(audit_trail_json)
 
-        is_valid = hmac.compare_digest(stored_signature, computed_signature)
+        is_valid = hmac.compare_digest(
+            stored_signature.encode("utf-8", errors="surrogateescape"),
+            computed_signature.encode("utf-8", errors="surrogateescape"),
+        )
         if not is_valid:
             logger.warning("Audit trail signature verification failed")
 
@@ -102,18 +121,27 @@ class AuditTrailPersistence:
             True if save successful, False otherwise
         """
         try:
+            if not isinstance(audit_trail, dict):
+                logger.error("Audit trail must be a dict")
+                return False
             audit_trail_id = audit_trail.get("audit_trail_id")
-            if not audit_trail_id:
+            if not isinstance(audit_trail_id, str) or not audit_trail_id:
                 logger.error("Audit trail missing audit_trail_id")
                 return False
+
+            # Validate destination path before signing/writing
+            file_path = self._get_audit_trail_path(audit_trail_id)
 
             # Sign the audit trail
             signed_trail = self._sign_audit_trail(audit_trail)
 
-            # Save to file
-            file_path = self._get_audit_trail_path(audit_trail_id)
-            with open(file_path, "w") as f:
+            # Atomic UTF-8 write with fsync
+            tmp_path = file_path.with_suffix(".json.tmp")
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(signed_trail, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, file_path)
 
             logger.info(f"Saved audit trail: {audit_trail_id}")
             return True
@@ -139,8 +167,12 @@ class AuditTrailPersistence:
                 logger.warning(f"Audit trail file not found: {audit_trail_id}")
                 return None
 
-            with open(file_path, "r") as f:
+            with open(file_path, "r", encoding="utf-8") as f:
                 audit_trail = json.load(f)
+
+            if not isinstance(audit_trail, dict):
+                logger.error(f"Audit trail root is not an object: {audit_trail_id}")
+                return None
 
             # Verify signature
             if not self._verify_signature(audit_trail):
@@ -168,8 +200,10 @@ class AuditTrailPersistence:
 
         for file_path in self.base_dir.glob("*.json"):
             try:
-                with open(file_path, "r") as f:
+                with open(file_path, "r", encoding="utf-8") as f:
                     audit_trail = json.load(f)
+                if not isinstance(audit_trail, dict):
+                    continue
 
                 # Filter by mission_id if provided
                 if mission_id is None or audit_trail.get("mission_id") == mission_id:
@@ -196,10 +230,12 @@ class AuditTrailPersistence:
                 total_files += 1
                 total_size_bytes += file_path.stat().st_size
 
-                with open(file_path, "r") as f:
+                with open(file_path, "r", encoding="utf-8") as f:
                     audit_trail = json.load(f)
-                    mission_id = audit_trail.get("mission_id", "unknown")
-                    mission_counts[mission_id] = mission_counts.get(mission_id, 0) + 1
+                if not isinstance(audit_trail, dict):
+                    continue
+                mission_id = audit_trail.get("mission_id", "unknown")
+                mission_counts[mission_id] = mission_counts.get(mission_id, 0) + 1
 
             except Exception as e:
                 logger.warning(f"Failed to read audit trail file {file_path}: {e}")
