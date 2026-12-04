@@ -31,7 +31,10 @@ Tools:
 """
 
 import json
+import math
 import os
+import posixpath
+import re
 import sys
 import tempfile
 import traceback
@@ -68,6 +71,29 @@ STATE_DIR = Path(os.environ.get("SANDBOX_STATE_DIR", os.path.join(tempfile.gette
 _sandboxes = {}
 
 
+_SANDBOX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _normalize_policy_path(raw: str) -> str:
+    """Normalize slash direction and collapse dot/dotdot segments for policy matching."""
+    unix_like = raw.replace("\\", "/")
+    norm = posixpath.normpath(unix_like)
+    if norm == ".":
+        return ""
+    return norm.rstrip("/") if norm != "/" else "/"
+
+
+def _is_path_blocked(path: str, blocked_path: str) -> bool:
+    """Return True when ``path`` resolves to or beneath ``blocked_path``."""
+    norm_p = _normalize_policy_path(path)
+    norm_bp = _normalize_policy_path(blocked_path)
+    if not norm_bp:
+        return False
+    if norm_bp == "/":
+        return norm_p.startswith("/")
+    return norm_p == norm_bp or norm_p.startswith(norm_bp + "/")
+
+
 class Sandbox:
     """An isolated governance context for an agent."""
 
@@ -80,17 +106,24 @@ class Sandbox:
         max_cost=10.0,
         timeout_sec=300,
     ):
+        if not isinstance(sandbox_id, str) or not _SANDBOX_ID_RE.match(sandbox_id) or ".." in sandbox_id:
+            raise ValueError(f"Invalid sandbox_id: {sandbox_id!r}")
+        if isinstance(max_cost, bool) or not isinstance(max_cost, (int, float)) or not math.isfinite(max_cost) or max_cost < 0:
+            raise ValueError(f"max_cost must be a finite non-negative number, got {max_cost!r}")
+
         self.id = sandbox_id
         self.agent = agent_name
         self.allowed_tools = set(allowed_tools or [])
         self.blocked_paths = set(blocked_paths or [])
-        self.max_cost = max_cost
+        self.max_cost = float(max_cost)
         self.timeout_sec = timeout_sec
         self.created_at = datetime.now(timezone.utc)
         self.actions = []
         self.cost_spent = 0.0
 
-        state_dir = STATE_DIR / sandbox_id
+        base_dir = STATE_DIR.resolve()
+        state_dir = (base_dir / sandbox_id).resolve()
+        state_dir.relative_to(base_dir)
         state_dir.mkdir(parents=True, exist_ok=True)
 
         self.kill_switch = KillSwitch(state_dir=state_dir)
@@ -123,9 +156,16 @@ class Sandbox:
             )
         if path:
             for bp in self.blocked_paths:
-                if path.startswith(bp):
+                if _is_path_blocked(path, bp):
                     reasons.append(f"Path '{path}' is in blocked scope: {bp}")
-        if self.cost_spent + cost > self.max_cost:
+        if (
+            isinstance(cost, bool)
+            or not isinstance(cost, (int, float))
+            or not math.isfinite(cost)
+            or cost < 0
+        ):
+            reasons.append(f"Cost must be a finite non-negative number, got {cost!r}")
+        elif self.cost_spent + cost > self.max_cost:
             reasons.append(
                 f"Cost ${self.cost_spent + cost:.2f} would exceed cap ${self.max_cost:.2f}"
             )
