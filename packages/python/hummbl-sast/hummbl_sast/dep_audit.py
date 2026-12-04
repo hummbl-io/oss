@@ -65,15 +65,22 @@ def parse_pyproject_toml(filepath: str | pathlib.Path) -> list[Dependency]:
         return []
 
     deps: list[Dependency] = []
-    project = data.get("project", {})
-    deps_list = project.get("dependencies", [])
+    project = data.get("project")
+    if not isinstance(project, dict):
+        return []
+    raw_deps = project.get("dependencies")
+    deps_list: list[object] = list(raw_deps) if isinstance(raw_deps, list) else []
 
     # Optional dependencies
-    optional = project.get("optional-dependencies", {})
-    for group in optional.values():
-        deps_list.extend(group)
+    optional = project.get("optional-dependencies")
+    if isinstance(optional, dict):
+        for group in optional.values():
+            if isinstance(group, list):
+                deps_list.extend(group)
 
     for dep_str in deps_list:
+        if not isinstance(dep_str, str):
+            continue
         parsed = _parse_pep508(dep_str)
         if parsed:
             name, version = parsed
@@ -232,6 +239,7 @@ def parse_go_mod(filepath: str | pathlib.Path) -> list[Dependency]:
 # --- OSV.dev API client ---
 
 _OSV_URL = "https://api.osv.dev/v1/query"
+_MAX_OSV_RESPONSE_BYTES = 10 * 1024 * 1024
 
 
 def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) -> list[dict]:
@@ -266,7 +274,12 @@ def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) ->
 
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+            raw = resp.read(_MAX_OSV_RESPONSE_BYTES + 1)
+            if len(raw) > _MAX_OSV_RESPONSE_BYTES:
+                raise DependencyAuditError(
+                    f"OSV response exceeded {_MAX_OSV_RESPONSE_BYTES} bytes for {ecosystem}:{name}@{version}"
+                )
+            data = json.loads(raw.decode("utf-8"))
     except (OSError, urllib.error.URLError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise DependencyAuditError(
             f"OSV lookup did not complete for {ecosystem}:{name}@{version}"
@@ -284,27 +297,32 @@ def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) ->
 def _extract_severity(vuln: dict) -> str:
     """Extract severity from an OSV vulnerability entry."""
     # Check severity field (newer format)
-    severity_list = vuln.get("severity", [])
-    for sev in severity_list:
-        score_str = sev.get("score", "")
-        # CVSS vector string — extract base severity
-        if "CVSS" in score_str:
-            # Try to parse CVSS v3 vector for severity
-            if "HIGH" in score_str.upper() or "CRITICAL" in score_str.upper():
-                return "HIGH"
-            if "MEDIUM" in score_str.upper():
-                return "MEDIUM"
-            if "LOW" in score_str.upper():
-                return "LOW"
-            # Try CVSS score number
-            m = re.search(r"CVSS:3.[01]/AV:[^/]+/AC:[^/]+/PR:[^/]+/UI:[^/]+/S:[^/]+/C:([HML])", score_str)
-            if m:
-                c = m.group(1)
-                return {"H": "HIGH", "M": "MEDIUM", "L": "LOW"}.get(c, "UNKNOWN")
+    severity_list = vuln.get("severity")
+    if isinstance(severity_list, list):
+        for sev in severity_list:
+            if not isinstance(sev, dict):
+                continue
+            score_str = sev.get("score")
+            if not isinstance(score_str, str):
+                continue
+            # CVSS vector string — extract base severity
+            if "CVSS" in score_str:
+                # Try to parse CVSS v3 vector for severity
+                if "HIGH" in score_str.upper() or "CRITICAL" in score_str.upper():
+                    return "HIGH"
+                if "MEDIUM" in score_str.upper():
+                    return "MEDIUM"
+                if "LOW" in score_str.upper():
+                    return "LOW"
+                # Try CVSS score number
+                m = re.search(r"CVSS:3\.[01]/AV:[^/]+/AC:[^/]+/PR:[^/]+/UI:[^/]+/S:[^/]+/C:([HML])", score_str)
+                if m:
+                    c = m.group(1)
+                    return {"H": "HIGH", "M": "MEDIUM", "L": "LOW"}.get(c, "UNKNOWN")
 
     # Check database_specific for severity (GitHub Advisory format)
-    db_specific = vuln.get("database_specific", {})
-    if "severity" in db_specific:
+    db_specific = vuln.get("database_specific")
+    if isinstance(db_specific, dict) and isinstance(db_specific.get("severity"), str):
         sev = db_specific["severity"].upper()
         if sev in ("CRITICAL", "HIGH"):
             return "HIGH"
@@ -320,12 +338,26 @@ def _extract_severity(vuln: dict) -> str:
 def _extract_fixed_versions(vuln: dict, ecosystem: str) -> str:
     """Extract fixed version info from an OSV vulnerability entry."""
     fixed: list[str] = []
-    for affected in vuln.get("affected", []):
-        if affected.get("package", {}).get("ecosystem") != ecosystem:
+    affected_list = vuln.get("affected")
+    if not isinstance(affected_list, list):
+        return "No fix available"
+    for affected in affected_list:
+        if not isinstance(affected, dict):
             continue
-        for rng in affected.get("ranges", []):
-            for event in rng.get("events", []):
-                if "fixed" in event:
+        pkg = affected.get("package")
+        if not isinstance(pkg, dict) or pkg.get("ecosystem") != ecosystem:
+            continue
+        ranges = affected.get("ranges")
+        if not isinstance(ranges, list):
+            continue
+        for rng in ranges:
+            if not isinstance(rng, dict):
+                continue
+            events = rng.get("events")
+            if not isinstance(events, list):
+                continue
+            for event in events:
+                if isinstance(event, dict) and isinstance(event.get("fixed"), str) and event["fixed"]:
                     fixed.append(event["fixed"])
 
     return ", ".join(sorted(set(fixed))) if fixed else "No fix available"
@@ -333,9 +365,15 @@ def _extract_fixed_versions(vuln: dict, ecosystem: str) -> str:
 
 def _extract_url(vuln: dict) -> str:
     """Extract a reference URL from an OSV vulnerability entry."""
-    for ref in vuln.get("references", []):
+    refs = vuln.get("references")
+    if not isinstance(refs, list):
+        return ""
+    for ref in refs:
+        if not isinstance(ref, dict):
+            continue
         if ref.get("type") in ("ADVISORY", "WEB", "PACKAGE"):
-            return ref.get("url", "")
+            url = ref.get("url")
+            return url if isinstance(url, str) else ""
     return ""
 
 
@@ -353,11 +391,13 @@ def audit_dependency(dep: Dependency, timeout: float = 10.0) -> list[VulnFinding
     findings: list[VulnFinding] = []
 
     for vuln in vulns:
+        raw_id = vuln.get("id")
+        raw_summary = vuln.get("summary")
         findings.append(VulnFinding(
             dep=dep,
-            vuln_id=vuln.get("id", "UNKNOWN"),
+            vuln_id=raw_id if isinstance(raw_id, str) and raw_id else "UNKNOWN",
             severity=_extract_severity(vuln),
-            summary=vuln.get("summary", "No summary available")[:120],
+            summary=(raw_summary if isinstance(raw_summary, str) and raw_summary else "No summary available")[:120],
             fixed_versions=_extract_fixed_versions(vuln, dep.ecosystem),
             url=_extract_url(vuln),
         ))
