@@ -78,3 +78,26 @@ def test_physical_governor_handles_overflow_int_without_crash():
 def test_phri_rejects_critical_distance_greater_than_min_distance():
     with pytest.raises(ValueError, match="critical_distance"):
         pHRISafetyMonitor(min_distance=0.2, critical_distance=0.5)
+
+
+def test_dsar_grep_matches_tuple_data_and_json_escaped_subject_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("HUMMBL_RECEIPT_KEY", "test-secret-key-32-bytes-minimum!")
+    store = tmp_path / "dsar.jsonl"
+    gate = tmp_path / "gate.jsonl"
+    escaped_id = 'subj-"q"'
+    gate.write_text(
+        json.dumps({"data_subject_id": escaped_id, "k": "top"})
+        + "\n"
+        + json.dumps({"tuple_data": {"data_subject_id": escaped_id}, "k": "tuple"})
+        + "\n"
+        + json.dumps({"details": {"data_subject_id": escaped_id}, "k": "details"})
+        + "\n"
+        + json.dumps({"data_subject_id": "other", "note": escaped_id})
+        + "\n",
+        encoding="utf-8",
+    )
+    handler = DSARHandler(storage_path=store, gate_store_path=gate)
+    hits = handler._grep_jsonl(gate, escaped_id)
+    assert [h["k"] for h in hits] == ["top", "tuple", "details"]

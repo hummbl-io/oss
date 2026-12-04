@@ -240,6 +240,16 @@ class DSARHandler:
             "accompanying documentation for more information."
         )
 
+    @staticmethod
+    def _record_matches_subject(parsed: dict, data_subject_id: str) -> bool:
+        if parsed.get("data_subject_id") == data_subject_id:
+            return True
+        for nested_key in ("tuple_data", "details"):
+            nested = parsed.get(nested_key)
+            if isinstance(nested, dict) and nested.get("data_subject_id") == data_subject_id:
+                return True
+        return False
+
     def _grep_jsonl(self, path: Path | None, data_subject_id: str) -> list[dict]:
         results: list[dict] = []
         if path and path.exists():
@@ -247,17 +257,14 @@ class DSARHandler:
                 with open(path, encoding="utf-8") as f:
                     for line in f:
                         stripped = line.strip()
-                        if not stripped or data_subject_id not in stripped:
+                        if not stripped:
                             continue
                         try:
                             parsed = json.loads(stripped)
                         except json.JSONDecodeError:
                             continue
-                        if not isinstance(parsed, dict):
-                            continue
-                        if parsed.get("data_subject_id") == data_subject_id or (
-                            isinstance(parsed.get("details"), dict)
-                            and parsed["details"].get("data_subject_id") == data_subject_id
+                        if isinstance(parsed, dict) and self._record_matches_subject(
+                            parsed, data_subject_id
                         ):
                             results.append(parsed)
             except OSError as e:
