@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from agent_governance.primitives import (
     ActionType,
     AuditBus,
@@ -24,7 +23,7 @@ def test_cost_governor_rejects_negative_nan_inf_and_bool() -> None:
 
     gov = CostGovernor(10.0)
     gov.record_spend(4.0)
-    for bad in (-5.0, float("nan"), float("inf"), Decimal("-1"), True):
+    for bad in (-5.0, float("nan"), float("inf"), Decimal(-1), True):
         with pytest.raises(ValueError, match="amount_usd"):
             gov.record_spend(bad)  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="prospective_spend"):
@@ -74,9 +73,11 @@ def test_audit_bus_persist_failure_does_not_advance_in_memory_chain(tmp_path: Pa
     r1 = bus.record_event("agent-1", ActionType.TOOL_EXECUTION, {"step": 1})
     assert r1.seq == 1
 
-    with patch("agent_governance.primitives.os.fsync", side_effect=OSError("disk full")):
-        with pytest.raises(OSError, match="disk full"):
-            bus.record_event("agent-1", ActionType.TOOL_EXECUTION, {"step": 2})
+    with (
+        patch("agent_governance.primitives.os.fsync", side_effect=OSError("disk full")),
+        pytest.raises(OSError, match="disk full"),
+    ):
+        bus.record_event("agent-1", ActionType.TOOL_EXECUTION, {"step": 2})
 
     assert len(bus.records) == 1
     assert bus._seq == 1

@@ -17,15 +17,16 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from collections.abc import Iterator
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any
 
 # ---------------------------------------------------------
 # Stdlib Observability & Tracing Context
 # ---------------------------------------------------------
-trace_id_var: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
+trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
 
 class JSONFormatter(logging.Formatter):
     """Stdlib-only JSON structured formatter for OSS log aggregators."""
@@ -75,28 +76,36 @@ class ActionType(enum.Enum):
 
 class KillSwitchOpenError(Exception):
     """Raised when execution is attempted while KillSwitch is engaged."""
-    pass
 
 
 class KillSwitch:
     """Operational kill switch for AI agent fleets."""
-    __slots__ = ["_state", "_lock"]
+    __slots__ = ["_lock", "_state"]
 
     def __init__(self, state: KillSwitchState = KillSwitchState.NORMAL) -> None:
         self._state = state
         self._lock = threading.RLock()
         logger.info(f"KillSwitch initialized in {state.name} state.")
 
-    def set_state(self, new_state: KillSwitchState, auth_token: Optional[DelegationToken] = None, secret_key: Optional[str] = None) -> None:
+    def set_state(self, new_state: KillSwitchState, auth_token: DelegationToken | None = None, secret_key: str | None = None) -> None:
         if not isinstance(new_state, KillSwitchState):
             raise TypeError("State must be a KillSwitchState enum.")
             
         with self._lock:
             # Cryptographic Monotonic Latching: Once ENGAGED, requires admin token to disengage.
-            if self._state == KillSwitchState.ENGAGED and new_state != KillSwitchState.ENGAGED:
-                if not auth_token or not secret_key or not auth_token.verify(secret_key, required_scope="admin:killswitch"):
-                    logger.warning(f"Unauthorized attempt to disengage KillSwitch to {new_state.name}.")
-                    raise PermissionError("Valid admin:killswitch token required to disengage an ENGAGED KillSwitch.")
+            if (
+                self._state == KillSwitchState.ENGAGED
+                and new_state != KillSwitchState.ENGAGED
+                and (
+                    not auth_token
+                    or not secret_key
+                    or not auth_token.verify(
+                        secret_key, required_scope="admin:killswitch"
+                    )
+                )
+            ):
+                logger.warning(f"Unauthorized attempt to disengage KillSwitch to {new_state.name}.")
+                raise PermissionError("Valid admin:killswitch token required to disengage an ENGAGED KillSwitch.")
             
             old_state = self._state
             self._state = new_state
@@ -111,9 +120,7 @@ class KillSwitch:
         with self._lock:
             if self._state == KillSwitchState.ENGAGED:
                 return False
-            if self._state == KillSwitchState.RESTRICTED and not is_read_only:
-                return False
-            return True
+            return not (self._state == KillSwitchState.RESTRICTED and not is_read_only)
 
     @contextlib.contextmanager
     def guard(self, is_read_only: bool = False) -> Iterator[None]:
@@ -127,12 +134,11 @@ class KillSwitch:
 
 class CircuitBreakerOpenError(Exception):
     """Raised when an action is attempted on an open circuit breaker."""
-    pass
 
 
 class CircuitBreaker:
     """Deterministic circuit breaker for external API adapters."""
-    __slots__ = ["name", "failure_threshold", "recovery_timeout", "failure_count", "last_failure_time", "is_open", "half_open_probe_active", "_lock"]
+    __slots__ = ["_lock", "failure_count", "failure_threshold", "half_open_probe_active", "is_open", "last_failure_time", "name", "recovery_timeout"]
 
     def __init__(self, name: str, failure_threshold: int = 3, recovery_timeout: float = 30.0) -> None:
         self.name = name
@@ -145,7 +151,7 @@ class CircuitBreaker:
         self._lock = threading.RLock()
         logger.info(f"CircuitBreaker '{self.name}' initialized (threshold: {failure_threshold}).")
 
-    def __enter__(self) -> CircuitBreaker:
+    def __enter__(self) -> CircuitBreaker:  # noqa: PYI034
         with self._lock:
             if self.is_open:
                 if time.time() - self.last_failure_time > self.recovery_timeout:
@@ -160,7 +166,12 @@ class CircuitBreaker:
                     raise CircuitBreakerOpenError(f"Circuit '{self.name}' is OPEN. Fast failing request.")
             return self
 
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> bool:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: object,
+    ) -> bool:
         with self._lock:
             if exc_type is not None and issubclass(exc_type, Exception):
                 self.failure_count += 1
@@ -216,7 +227,7 @@ class DelegationToken:
             signature=sig,
         )
 
-    def verify(self, secret_key: str, required_scope: Optional[str] = None) -> bool:
+    def verify(self, secret_key: str, required_scope: str | None = None) -> bool:
         if (
             isinstance(self.expires_at, bool)
             or not isinstance(self.expires_at, (int, float))
@@ -245,19 +256,19 @@ class DelegationToken:
 def _parse_non_negative_decimal(value: float | Decimal, *, name: str) -> Decimal:
     """Parse a finite, non-negative Decimal (rejecting bool, NaN, inf, negative)."""
     if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
-        raise ValueError(f"{name} must be a finite non-negative number")
+        raise ValueError(f"{name} must be a finite non-negative number")  # noqa: TRY004
     try:
         dec = value if isinstance(value, Decimal) else Decimal(str(value))
     except InvalidOperation as exc:
         raise ValueError(f"{name} must be a finite non-negative number") from exc
-    if not dec.is_finite() or dec < Decimal("0"):
+    if not dec.is_finite() or dec < Decimal(0):
         raise ValueError(f"{name} must be a finite non-negative number")
     return dec
 
 
 class CostGovernor:
     """Token and dollar budget watchdog for LLM invocations."""
-    __slots__ = ["max_budget_usd", "spend_usd", "_lock"]
+    __slots__ = ["_lock", "max_budget_usd", "spend_usd"]
 
     def __init__(self, max_budget_usd: float | Decimal) -> None:
         self.max_budget_usd = _parse_non_negative_decimal(max_budget_usd, name="max_budget_usd")
@@ -287,18 +298,18 @@ class AuditRecord:
     timestamp: float
     agent_id: str
     action_type: str
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     prev_hash: str
     entry_hash: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 class AuditBus:
     """Append-only, SHA-256 hash-chained audit bus with SQLite and JSONL backends."""
 
-    def __init__(self, log_file: Optional[str] = None, db_file: Optional[str] = None) -> None:
+    def __init__(self, log_file: str | None = None, db_file: str | None = None) -> None:
         self.log_file = log_file
         self.db_file = db_file
         # Capped deque prevents OOM memory leak on long-running instances
@@ -340,7 +351,7 @@ class AuditBus:
                 conn.close()
         logger.info(f"AuditBus initialized (SQLite: {bool(self.db_file)}, Seq Start: {self._seq})")
 
-    def record_event(self, agent_id: str, action_type: ActionType | str, payload: Dict[str, Any]) -> AuditRecord:
+    def record_event(self, agent_id: str, action_type: ActionType | str, payload: dict[str, Any]) -> AuditRecord:
         """Record an event with deterministic cryptographic chaining."""
         with self._lock:
             next_seq = self._seq + 1
@@ -390,7 +401,7 @@ class AuditBus:
             logger.info(f"AuditBus recorded '{act_type_str}' for agent '{agent_id}' (Seq: {self._seq})")
             return record
 
-    def verify_chain(self, external_records: Optional[List[AuditRecord]] = None) -> bool:
+    def verify_chain(self, external_records: list[AuditRecord] | None = None) -> bool:
         """Mathematically verify the hash integrity across records."""
         records_to_verify = external_records if external_records is not None else list(self.records)
         if not records_to_verify:
