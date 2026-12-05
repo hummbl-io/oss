@@ -13,10 +13,10 @@ Supported keywords:
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
-
 
 # JSON Schema type name -> Python type(s)
 _TYPE_MAP: dict[str, tuple[type, ...]] = {
@@ -78,6 +78,8 @@ def _check_num(inst: Any, sch: dict[str, Any], p: str) -> list[str]:
     # bool is a subclass of int in Python, but JSON Schema treats bool != number
     if isinstance(inst, bool) or not isinstance(inst, (int, float)):
         return []
+    if isinstance(inst, float) and not math.isfinite(inst):
+        return [f"{p}: non-finite float {inst!r} is not a valid JSON number"]
     errs: list[str] = []
     if "minimum" in sch and inst < sch["minimum"]:
         errs.append(f"{p}: {inst} < minimum {sch['minimum']}")
@@ -158,15 +160,20 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "") -> list[str]
     if "type" in schema:
         type_name = schema["type"]
         type_names = set(type_name) if isinstance(type_name, list) else {type_name}
+        unknown_types = sorted(t for t in type_names if t not in _TYPE_MAP)
+        if unknown_types:
+            return [f"{path}: unknown schema type(s) {unknown_types!r}"]
         # bool is a subclass of int in Python, but JSON Schema treats them as distinct
         if isinstance(instance, bool):
             if "boolean" not in type_names:
                 return [f"{path}: expected type {type_name!r}, got bool"]
+        elif isinstance(instance, float) and not math.isfinite(instance):
+            return [f"{path}: non-finite float {instance!r} is not a valid JSON value"]
         elif isinstance(instance, float) and instance.is_integer() and "integer" in type_names:
             pass  # float with zero fractional part is a valid integer in JSON Schema
         else:
             expected = tuple(t for name in type_names for t in _TYPE_MAP.get(name, ()))
-            if expected and not isinstance(instance, expected):
+            if not expected or not isinstance(instance, expected):
                 return [f"{path}: expected type {type_name!r}, got {type(instance).__name__}"]
 
     errors: list[str] = []
