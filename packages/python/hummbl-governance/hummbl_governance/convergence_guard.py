@@ -43,6 +43,7 @@ Reference:
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 from collections import defaultdict
@@ -153,13 +154,35 @@ class ConvergenceDetector:
         rules: Custom classification rules. Defaults to built-in rules.
     """
 
+    @staticmethod
+    def _validate_threshold(threshold: Any) -> float:
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            )
+        try:
+            val = float(threshold)
+        except OverflowError as exc:
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            ) from exc
+        if not math.isfinite(val) or not (0.0 <= val <= 1.0):
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            )
+        return val
+
     def __init__(
         self,
         threshold: float = 0.3,
         window_size: int = 100,
         rules: list[tuple[str, ConvergentGoal]] | None = None,
     ) -> None:
-        self._threshold = threshold
+        self._threshold = self._validate_threshold(threshold)
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size < 1:
+            raise ValueError(
+                f"window_size must be a positive integer, got {window_size!r}"
+            )
         self._window_size = window_size
         self._rules = rules or list(_DEFAULT_RULES)
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
@@ -340,7 +363,11 @@ class ConvergenceDetector:
             A ConvergenceAlert if convergent behavior exceeds the threshold,
             or None if the agent is behaving normally.
         """
-        thresh = threshold if threshold is not None else self._threshold
+        thresh = (
+            self._validate_threshold(threshold)
+            if threshold is not None
+            else self._threshold
+        )
 
         with self._lock:
             history = list(self._actions.get(agent_id, []))
