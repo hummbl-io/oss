@@ -135,6 +135,9 @@ _PROMOTION_GATE = {
     AgentStatus.ACTIVE_AIP.value,
 }
 
+# All valid AgentStatus values
+_VALID_STATUSES = frozenset(s.value for s in AgentStatus)
+
 
 @dataclass
 class AgentEntry:
@@ -198,6 +201,15 @@ def validate_transition(current: str, proposed: str) -> None:
     Raises:
         ValueError: If the transition is not valid.
     """
+    if not isinstance(current, str) or current not in _VALID_STATUSES:
+        raise ValueError(
+            f"Agent transition rejected: unknown current status {current!r}"
+        )
+    if not isinstance(proposed, str) or proposed not in _VALID_STATUSES:
+        raise ValueError(
+            f"Agent transition rejected: unknown proposed status {proposed!r}"
+        )
+
     if current == proposed:
         raise ValueError(
             f"Agent transition rejected: current and proposed are both '{current}'"
@@ -247,14 +259,14 @@ def validate_promotion_gate(
     Raises:
         ValueError: If the promotion gate is not satisfied.
     """
-    if proposed not in _PROMOTION_GATE:
+    if not isinstance(proposed, str) or proposed not in _PROMOTION_GATE:
         return
-    if not operator_approval:
+    if operator_approval is not True:
         raise ValueError(
             f"Agent promotion rejected: D5 (NO_AUTO_PROMOTION) violation — "
             f"operator_approval must be True for '{current}' -> '{proposed}'"
         )
-    if not approver_id or not isinstance(approver_id, str):
+    if not isinstance(approver_id, str) or not approver_id.strip():
         raise ValueError(
             "Agent promotion rejected: approver_id must be a non-empty string"
         )
@@ -266,7 +278,9 @@ def validate_supersession(entry: AgentEntry) -> None:
     Raises:
         ValueError: If status is superseded but superseded_by is empty.
     """
-    if entry.status == AgentStatus.SUPERSEDED.value and not entry.superseded_by:
+    if entry.status == AgentStatus.SUPERSEDED.value and (
+        not isinstance(entry.superseded_by, str) or not entry.superseded_by.strip()
+    ):
         raise ValueError(
             f"Agent entry '{entry.agent_id}' is superseded but "
             f"superseded_by is empty"
@@ -326,6 +340,8 @@ class AgentRegistry:
         validate_supersession(entry)
         with open(self.registry_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         return entry
 
     def list_agents(self) -> list[AgentEntry]:
