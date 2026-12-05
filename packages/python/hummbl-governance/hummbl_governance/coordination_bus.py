@@ -73,6 +73,8 @@ def generate_secret(nbytes: int = 32) -> str:
     Returns:
         Hex-encoded secret string.
     """
+    if isinstance(nbytes, bool) or not isinstance(nbytes, int) or nbytes < 1:
+        raise ValueError(f"nbytes must be an integer >= 1, got {nbytes!r}")
     return secrets.token_hex(nbytes)
 
 
@@ -104,8 +106,10 @@ def verify_message(payload: str, signature: str, secret: str) -> bool:
     Returns:
         True if the signature is valid, False otherwise.
     """
+    if not isinstance(signature, str) or not signature:
+        return False
     expected = sign_message(payload, secret)
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected.encode("utf-8"), signature.encode("utf-8"))
 
 
 # ---------------------------------------------------------------------------
