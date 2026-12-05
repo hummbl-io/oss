@@ -99,6 +99,8 @@ def _run_op(args: list[str], timeout: int = 30) -> tuple[int, str, str]:
             cmd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             env=env,
             check=False,
@@ -232,6 +234,22 @@ _TOOLS = [
 # ---------------------------------------------------------------------------
 
 
+def _validate_op_arg(label: str, value: Any, *, allow_comma: bool = True) -> str | None:
+    """Validate a string argument passed to the `op` CLI against flag/control injection."""
+    if not isinstance(value, str):
+        return f"Parameter {label!r} must be a string."
+    cleaned = value.strip()
+    if not cleaned:
+        return f"Parameter {label!r} must not be empty."
+    if cleaned.startswith("-"):
+        return f"Parameter {label!r} must not start with '-' (flag injection blocked)."
+    if "\x00" in cleaned or "\n" in cleaned or "\r" in cleaned:
+        return f"Parameter {label!r} must not contain control characters."
+    if not allow_comma and "," in cleaned:
+        return f"Parameter {label!r} must name a single field without commas."
+    return None
+
+
 class OnePasswordServer:
     """Minimal MCP server exposing 1Password CLI as JSON-RPC 2.0 tools."""
 
@@ -280,6 +298,14 @@ class OnePasswordServer:
         title = args["title"]
         vault = args["vault"]
         field = args["field"]
+        for label, val, allow_comma in (
+            ("title", title, True),
+            ("vault", vault, False),
+            ("field", field, False),
+        ):
+            err = _validate_op_arg(label, val, allow_comma=allow_comma)
+            if err:
+                return _error_content(err)
         if vault not in _KNOWN_VAULTS:
             return _error_content(
                 f"Vault {vault!r} not accessible. Known vaults: {sorted(_KNOWN_VAULTS)}"
@@ -327,6 +353,9 @@ class OnePasswordServer:
         if "vault" not in args:
             return _error_content("Missing required parameter: 'vault'")
         vault = args["vault"]
+        err = _validate_op_arg("vault", vault, allow_comma=False)
+        if err:
+            return _error_content(err)
         if vault not in _KNOWN_VAULTS:
             return _error_content(
                 f"Vault {vault!r} not accessible. Known vaults: {sorted(_KNOWN_VAULTS)}"
@@ -359,6 +388,10 @@ class OnePasswordServer:
                 return _error_content(f"Missing required parameter: {param!r}")
         title = args["title"]
         vault = args["vault"]
+        for label, val, allow_comma in (("title", title, True), ("vault", vault, False)):
+            err = _validate_op_arg(label, val, allow_comma=allow_comma)
+            if err:
+                return _error_content(err)
         if vault not in _KNOWN_VAULTS:
             return _error_content(
                 f"Vault {vault!r} not accessible. Known vaults: {sorted(_KNOWN_VAULTS)}"
@@ -378,26 +411,25 @@ class OnePasswordServer:
             if stripped == "Fields:":
                 in_fields = True
                 continue
-            if in_fields:
-                if stripped and not stripped.startswith("[use ") and ":" in stripped:
-                    # Field line: "fieldname:  [use ...]" or "fieldname:  value"
-                    field_name = stripped.split(":")[0].strip()
-                    if field_name and field_name not in ("URLs", "Website", "Notes"):
-                        fields.append({"name": field_name})
-                elif (
-                    stripped
-                    and ":" not in stripped
-                    and not stripped.startswith("[use ")
-                ):
-                    # Section ended
-                    if stripped in ("URLs:", "Notes:", "Tags:", "Files:"):
-                        in_fields = False
+            if not in_fields:
+                continue
+            if stripped in ("URLs:", "Notes:", "Tags:", "Files:"):
+                in_fields = False
+                continue
+            if stripped and not stripped.startswith("[use ") and ":" in stripped:
+                # Field line: "fieldname:  [use ...]" or "fieldname:  value"
+                field_name = stripped.split(":")[0].strip()
+                if field_name and field_name not in ("URLs", "Website", "Notes"):
+                    fields.append({"name": field_name})
         return _ok_content(json.dumps(fields, indent=2))
 
     def _call_resolve(self, args: dict[str, Any]) -> dict[str, Any]:
         if "name" not in args:
             return _error_content("Missing required parameter: 'name'")
-        name = args["name"].lower().strip()
+        raw_name = args["name"]
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            return _error_content("Parameter 'name' must be a non-empty string.")
+        name = raw_name.lower().strip()
         if name not in _RESOLVE_MAP:
             recognized = ", ".join(sorted(_RESOLVE_MAP.keys()))
             return _error_content(
@@ -430,7 +462,18 @@ class OnePasswordServer:
                 result = self.handle_tools_list(params)
             elif method == "tools/call":
                 tool_name = params.get("name", "")
-                arguments = params.get("arguments") or {}
+                arguments = params.get("arguments")
+                if arguments is None:
+                    arguments = {}
+                if not isinstance(arguments, dict):
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {
+                            "code": _INVALID_PARAMS,
+                            "message": "Tool arguments must be a JSON object.",
+                        },
+                    }
                 result = self.handle_tools_call(tool_name, arguments)
             else:
                 return {
