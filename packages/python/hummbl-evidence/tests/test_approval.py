@@ -5,16 +5,16 @@ shared primitive preserves the P2 constraint: authorship and approval
 must be separated, and decisions are typo-safe.
 """
 
-from dataclasses import dataclass
+from dataclasses import FrozenInstanceError, dataclass
 
 import pytest
 
 from hummbl_evidence.approval import (
-    Decision,
     ApprovalRecord,
+    Decision,
     Proposable,
-    enforce_two_party,
     approve,
+    enforce_two_party,
 )
 from hummbl_evidence.evidence_state import EvidenceState
 
@@ -51,7 +51,7 @@ class TestApprovalRecord:
             approved_by="bob",
             approver_identity="sigstore:bob@example.com",
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             record.approved_by = "eve"  # type: ignore[misc]
 
 
@@ -102,3 +102,33 @@ class TestApprove:
         """_StubProposal satisfies Proposable without inheriting from it."""
         proposal = _StubProposal(proposed_by="alice")
         assert isinstance(proposal, Proposable)
+
+    @pytest.mark.parametrize(
+        ("proposer", "approver"),
+        [
+            ("alice", "Alice"),
+            ("alice", " ALICE "),
+            (" Alice ", "alice"),
+        ],
+    )
+    def test_case_and_whitespace_spoofing_rejected(self, proposer, approver):
+        with pytest.raises(ValueError, match="Two-party approval violated"):
+            enforce_two_party(proposer, approver)
+
+    @pytest.mark.parametrize("bad", ["", "   ", "\t", "alice\x00", "bob\n"])
+    def test_empty_or_control_char_actors_rejected(self, bad):
+        with pytest.raises(ValueError):
+            enforce_two_party(bad, "bob")
+        with pytest.raises(ValueError):
+            enforce_two_party("alice", bad)
+
+    def test_empty_or_matching_approver_identity_rejected(self):
+        proposal = _StubProposal(proposed_by="alice@example.com")
+        with pytest.raises(ValueError, match="approver_identity"):
+            approve(proposal, approved_by="bob", approver_identity="   ")
+        with pytest.raises(ValueError, match="Two-party approval violated"):
+            approve(
+                proposal,
+                approved_by="reviewer-alias",
+                approver_identity=" ALICE@EXAMPLE.COM ",
+            )
