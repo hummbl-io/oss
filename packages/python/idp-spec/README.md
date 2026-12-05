@@ -125,28 +125,28 @@ bus.append(
 
 ## Core Invariants
 
-IDP enforces six invariants derived from production multi-agent operations:
+The IDP specification defines six invariants for multi-agent delegation. The table below distinguishes what this Python library implements directly from capabilities that require host integration or remain planned (see [Project Status](#project-status)):
 
-| Invariant | Description | Enforcement |
+| Invariant | Specification Requirement | Current Package / Integration Scope |
 |---|---|---|
-| **I1** No Unverifiable Delegation | Every delegation MUST have a CONTRACT, DCTX, and EVIDENCE requirement | DCT validation before tool calls |
-| **I2** Least Privilege | Delegatee receives ONLY the capabilities needed for its scope | DCT `ops_allowed` ⊆ CONTRACT.allowed_tools |
-| **I3** Bounded Chain Depth | No delegation chain longer than 3 levels | `chain_depth` counter, reject if > 3 |
-| **I4** Evidence Before Verify | ATTEST cannot run without EVIDENCE artifacts | Pre-commit hook blocks commit without tests |
-| **I5** Explicit Replan | On CONTRACT violation, delegator must explicit replan (no auto-retry) | Circuit breaker HALF_OPEN requires explicit approval |
-| **I6** Audit Completeness | Full DCTX + EVIDENCE + ATTEST chain logged for every delegation | Append-only JSONL with SHA-256 hash chaining |
+| **I1** No Unverifiable Delegation | Every delegation has a CONTRACT, DCTX, and EVIDENCE requirement | `validate_token()` and `DelegationContext` implemented in library; host gateway must invoke before tool calls; `EVIDENCE` planned |
+| **I2** Least Privilege | Delegatee receives only the capabilities needed for its scope | Implemented via `check_least_privilege()` (DCT `ops_allowed` ⊆ `allowed_tools`) |
+| **I3** Bounded Chain Depth | No delegation chain longer than 3 levels | Implemented via `DelegationContext.can_subdelegate()` / `create_child()` (`chain_depth` cap) |
+| **I4** Evidence Before Verify | ATTEST cannot run without EVIDENCE artifacts | Planned — Evidence/Attestation verification is not yet implemented in this package |
+| **I5** Explicit Replan | On CONTRACT violation, delegator must explicitly replan (no unbounded auto-retry) | `DelegationContext` enforces bounded replan counts; external circuit-breaker / human-approval gates are host-managed |
+| **I6** Audit Completeness | Full delegation chain logged | `GovernanceBus` append-only SHA-256 hash-chained JSONL implemented for caller-submitted tuples; `EVIDENCE`/`ATTEST` tuples planned |
 
 ---
 
 ## Key Differentiators
 
-| Feature | IDP | Typical agent framework |
+| Feature | IDP (Specification & Library) | Typical agent framework |
 |---|---|---|
-| **Delegation model** | Capability tokens with trust decay | Implicit or prompt-based authority |
-| **Chain depth** | Mathematically bounded (max 3) | Unbounded or not tracked |
-| **Replan after failure** | Explicit human approval required | Auto-retry loops |
-| **Audit** | Append-only JSONL with hash chaining | Ephemeral logs or none |
-| **Dependencies** | **Zero third-party runtime dependencies** | Often depends on crypto libs, DBs |
+| **Delegation model** | Signed capability tokens with explicit scope/expiry | Implicit or prompt-based authority |
+| **Chain depth** | Bounded in `DelegationContext` (max 3) | Unbounded or not tracked |
+| **Replan after failure** | Bounded replan limits in `DelegationContext` (host wires approval gate) | Unbounded auto-retry loops |
+| **Audit** | Append-only JSONL with SHA-256 hash chaining | Ephemeral logs or none |
+| **Dependencies** | **Zero third-party runtime dependencies** (base package) | Often depends on crypto libs, DBs |
 | **Side-effect interception** | Deterministic policy primitives for sink-boundary integration | Prompt-level filtering (bypassable) |
 
 ---
