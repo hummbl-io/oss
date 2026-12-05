@@ -61,7 +61,7 @@ class Severity(str, Enum):
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -93,20 +93,23 @@ def validate_operator_approval(adjustment: dict[str, Any]) -> None:
     Raises:
         ValueError: If operator_approval is not True or adjusted_by is empty.
     """
+    if not isinstance(adjustment, dict):
+        raise ValueError("Trust adjustment rejected: adjustment must be a dict")
+
     authority = adjustment.get("authority", {})
     if not isinstance(authority, dict):
         raise ValueError(
             "Trust adjustment rejected: authority gate missing or invalid"
         )
 
-    if not authority.get("operator_approval", False):
+    if authority.get("operator_approval") is not True:
         raise ValueError(
             "Trust adjustment rejected: operator_approval must be True — "
             "tier reductions without operator authorization are not permitted"
         )
 
     adjusted_by = authority.get("adjusted_by", "")
-    if not adjusted_by or not isinstance(adjusted_by, str):
+    if not isinstance(adjusted_by, str) or not adjusted_by.strip():
         raise ValueError(
             "Trust adjustment rejected: adjusted_by must be a non-empty string"
         )
@@ -126,15 +129,18 @@ def validate_tier_transition(adjustment: dict[str, Any]) -> None:
         ValueError: If the proposed tier is higher than the current tier,
             or if either tier is invalid.
     """
+    if not isinstance(adjustment, dict):
+        raise ValueError("Trust adjustment rejected: adjustment must be a dict")
+
     current = adjustment.get("current_trust_tier", "")
     proposed = adjustment.get("proposed_trust_tier", "")
 
-    if current not in TRUST_TIER_ORDER:
+    if not isinstance(current, str) or current not in TRUST_TIER_ORDER:
         raise ValueError(
             f"Trust adjustment rejected: current_trust_tier '{current}' "
             f"is not a valid tier"
         )
-    if proposed not in TRUST_TIER_ORDER:
+    if not isinstance(proposed, str) or proposed not in TRUST_TIER_ORDER:
         raise ValueError(
             f"Trust adjustment rejected: proposed_trust_tier '{proposed}' "
             f"is not a valid tier"
@@ -175,15 +181,33 @@ def validate_severity_consistency(adjustment: dict[str, Any]) -> None:
     Raises:
         ValueError: If the reduction is less severe than the severity implies.
     """
+    if not isinstance(adjustment, dict):
+        raise ValueError("Trust adjustment rejected: adjustment must be a dict")
+
     current = adjustment.get("current_trust_tier", "")
     proposed = adjustment.get("proposed_trust_tier", "")
     severity = adjustment.get("severity", "")
+
+    if not isinstance(current, str) or current not in TRUST_TIER_ORDER:
+        raise ValueError(
+            f"Trust adjustment rejected: current_trust_tier '{current}' "
+            f"is not a valid tier"
+        )
+    if not isinstance(proposed, str) or proposed not in TRUST_TIER_ORDER:
+        raise ValueError(
+            f"Trust adjustment rejected: proposed_trust_tier '{proposed}' "
+            f"is not a valid tier"
+        )
+    if not isinstance(severity, str) or severity not in _SEVERITY_STEPS:
+        raise ValueError(
+            f"Trust adjustment rejected: unknown severity '{severity}'"
+        )
 
     current_idx = TRUST_TIER_ORDER.index(current)
     proposed_idx = TRUST_TIER_ORDER.index(proposed)
     actual_steps = proposed_idx - current_idx
 
-    expected_steps = _SEVERITY_STEPS.get(severity, 0)
+    expected_steps = _SEVERITY_STEPS[severity]
 
     # Critical must always go to REVOKED
     if severity == "critical":
@@ -194,11 +218,12 @@ def validate_severity_consistency(adjustment: dict[str, Any]) -> None:
             )
         return
 
-    # The reduction must be at least as severe as the severity implies
-    if actual_steps < expected_steps:
+    # Clamp required minimum tier index to REVOKED (lowest possible tier)
+    required_idx = min(current_idx + expected_steps, len(TRUST_TIER_ORDER) - 1)
+    if proposed_idx < required_idx:
         raise ValueError(
             f"Trust adjustment rejected: severity '{severity}' requires at least "
-            f"{expected_steps} tier step(s) down, but only {actual_steps} step(s) "
+            f"{required_idx - current_idx} tier step(s) down, but only {actual_steps} step(s) "
             f"applied ({current} → {proposed})"
         )
 
