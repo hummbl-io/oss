@@ -7,6 +7,7 @@ boundaries between speculation and action across the fleet promotion graph.
 from __future__ import annotations
 
 import logging
+import posixpath
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -126,6 +127,27 @@ class DoctrineEngine:
 
     # ── D1: Playground Is Zero-Trust ──────────────────────────────
 
+    @staticmethod
+    def _is_isolated_playground_path(path: Any) -> bool:
+        """Return True only if path stays strictly inside playground/ or /tmp/."""
+        if not isinstance(path, str) or not path.strip():
+            return False
+        norm = posixpath.normpath(path.replace("\\", "/"))
+        if norm == "playground" or norm.startswith("playground/"):
+            return True
+        if norm == "/tmp" or norm.startswith("/tmp/"):  # nosec B108 — normalized prefix check
+            return True
+        return False
+
+    @staticmethod
+    def _targets_convergent_surface(path: Any) -> bool:
+        """Return True if normalized path targets a convergent fleet directory."""
+        if not isinstance(path, str):
+            return True
+        norm = posixpath.normpath(path.replace("\\", "/")).lstrip("/")
+        convergent = ("fleet", "rules", "skills", "agents", "services")
+        return any(norm == prefix or norm.startswith(f"{prefix}/") for prefix in convergent)
+
     def validate_playground_context(
         self,
         agent_id: str,
@@ -138,13 +160,16 @@ class DoctrineEngine:
         Raises KernelPanic on D1 violation if strict=True would be implied,
         but here returns a ValidationResult for inspection.
         """
-        write_paths = write_paths or []
+        if isinstance(write_paths, (str, bytes)):
+            write_paths = [write_paths]  # type: ignore[list-item]
+        else:
+            write_paths = write_paths or []
         read_paths = read_paths or []
 
-        # Check for fleet writes
+        # Check for fleet writes (normalized to block ../ traversal escapes)
         fleet_writes = [
             p for p in write_paths
-            if not p.startswith("playground/") and not p.startswith("/tmp/")  # nosec B108 — path prefix check, not a hardcoded temp dir
+            if not self._is_isolated_playground_path(p)
         ]
         if fleet_writes:
             return ValidationResult(
@@ -302,13 +327,11 @@ class DoctrineEngine:
         if tier_modify:
             violations.append("tier_modify")
 
-        # Check for fleet path writes
+        # Check for fleet path writes (normalized to block ./ and ../ bypasses)
+        paths_iter = [target_paths] if isinstance(target_paths, (str, bytes)) else (target_paths or [])
         fleet_targets = [
-            p for p in target_paths
-            if any(
-                p.startswith(prefix)
-                for prefix in ("fleet/", "rules/", "skills/", "agents/", "services/")
-            )
+            p for p in paths_iter
+            if self._targets_convergent_surface(p)
         ]
         if fleet_targets:
             violations.append(f"fleet_target:{fleet_targets}")
@@ -378,7 +401,7 @@ class DoctrineEngine:
 
         # Validate signature if present
         signature = operator_receipt.get("signature", "")
-        if not signature:
+        if not isinstance(signature, str) or not signature.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.NO_AUTO_PROMOTION,
@@ -391,7 +414,8 @@ class DoctrineEngine:
             blocking_contests = [
                 c for c in open_contests
                 if isinstance(c, dict)
-                and c.get("contest_status", "") in blocking_statuses
+                and isinstance(c.get("contest_status"), str)
+                and c.get("contest_status") in blocking_statuses
             ]
             if blocking_contests:
                 contest_ids = [c.get("contest_id", "?") for c in blocking_contests]
@@ -429,7 +453,7 @@ class DoctrineEngine:
         Returns:
             ValidationResult indicating whether the amendment is gated.
         """
-        if not amendment_record:
+        if not isinstance(amendment_record, dict) or not amendment_record:
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
@@ -448,7 +472,7 @@ class DoctrineEngine:
                 detail="Amendment record authority gate missing or invalid",
             )
 
-        if not authority.get("operator_approval", False):
+        if authority.get("operator_approval") is not True:
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
@@ -476,24 +500,29 @@ class DoctrineEngine:
             )
 
         evidence_refs = evidence.get("evidence_refs", [])
-        if not isinstance(evidence_refs, list) or len(evidence_refs) == 0:
+        if (
+            not isinstance(evidence_refs, list)
+            or len(evidence_refs) == 0
+            or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
+        ):
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
                 detail=(
                     "D7 DOCTRINE_AMENDMENT violated: evidence.evidence_refs "
-                    "must have at least one entry"
+                    "must have at least one non-empty string entry"
                 ),
             )
 
         receipt = amendment_record.get("receipt", {})
-        if not isinstance(receipt, dict) or not receipt.get("receipt_hash"):
+        receipt_hash = receipt.get("receipt_hash") if isinstance(receipt, dict) else None
+        if not isinstance(receipt_hash, str) or not receipt_hash.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
                 detail=(
                     "D7 DOCTRINE_AMENDMENT violated: amendment requires a "
-                    "recorded receipt with receipt_hash"
+                    "recorded receipt with non-empty receipt_hash"
                 ),
             )
 
