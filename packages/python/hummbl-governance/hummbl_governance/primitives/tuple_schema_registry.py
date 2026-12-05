@@ -16,6 +16,7 @@ Version History:
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -125,13 +126,15 @@ def migrate_tuple(tuple_dict: dict[str, Any], target_version: str = CURRENT_VERS
     Raises:
         ValueError: If migration path not found or version invalid.
     """
-    if target_version not in SCHEMA_VERSIONS:
+    if not isinstance(tuple_dict, dict):
+        raise TypeError("tuple_dict must be a dict")
+    if not isinstance(target_version, str) or target_version not in SCHEMA_VERSIONS:
         raise ValueError(f"Unknown target version: {target_version}")
 
     source_version = tuple_dict.get("schema_version", "1.0.0")
 
     if source_version == target_version:
-        return tuple_dict
+        return copy.deepcopy(tuple_dict)
 
     # Find migration path
     versions = sorted(SCHEMA_VERSIONS.keys(), key=_version_key)
@@ -145,7 +148,7 @@ def migrate_tuple(tuple_dict: dict[str, Any], target_version: str = CURRENT_VERS
         raise ValueError(f"Downgrade migration not supported: {source_version} -> {target_version}")
 
     # Apply migrations in sequence
-    current = dict(tuple_dict)
+    current = copy.deepcopy(tuple_dict)
     for i in range(src_idx, tgt_idx):
         from_v = versions[i]
         to_v = versions[i + 1]
@@ -292,9 +295,9 @@ GOLDEN_FIXTURES: dict[str, dict[str, Any]] = {
 
 def get_golden_fixture(version: str) -> dict[str, Any]:
     """Get golden fixture for a schema version."""
-    if version not in GOLDEN_FIXTURES:
+    if not isinstance(version, str) or version not in GOLDEN_FIXTURES:
         raise ValueError(f"No golden fixture for version: {version}")
-    return GOLDEN_FIXTURES[version].copy()
+    return copy.deepcopy(GOLDEN_FIXTURES[version])
 
 
 def validate_fixture(version: str, fixture: dict[str, Any]) -> tuple[bool, list[str]]:
@@ -320,6 +323,8 @@ class TupleSchemaRegistry:
     """Registry for managing BaseNTuple schema versions and migrations."""
 
     def __init__(self, compatibility_mode: str = "BACKWARD"):
+        if not isinstance(compatibility_mode, str) or compatibility_mode not in COMPATIBILITY_MODES:
+            raise ValueError(f"Invalid compatibility mode: {compatibility_mode}")
         self.compatibility_mode = compatibility_mode
         self._registered_schemas: dict[str, dict[str, Any]] = {}
 

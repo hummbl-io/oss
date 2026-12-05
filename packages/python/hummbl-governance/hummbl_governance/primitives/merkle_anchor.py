@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import threading
 import time
@@ -347,38 +348,66 @@ def verify_inclusion_proof(
     Returns:
         True if the proof recomputes to the given root, False otherwise.
     """
+    if (
+        isinstance(leaf_index, bool)
+        or not isinstance(leaf_index, int)
+        or leaf_index < 0
+        or not isinstance(leaf_hash, str)
+        or not isinstance(root_hash, str)
+        or not isinstance(proof, list)
+    ):
+        return False
+
+    try:
+        bytes.fromhex(leaf_hash)
+    except ValueError:
+        return False
+
     computed = leaf_hash
     idx = leaf_index
 
     if tree_size is not None:
+        if (
+            isinstance(tree_size, bool)
+            or not isinstance(tree_size, int)
+            or tree_size <= 0
+            or leaf_index >= tree_size
+        ):
+            return False
         # Track level width to correctly handle promotions (odd nodes).
         level_width = tree_size
         proof_idx = 0
-        while level_width > 1 and proof_idx < len(proof):
-            if idx % 2 == 0:
-                # Left child: sibling is on the right (if it exists).
-                if idx + 1 < level_width:
-                    computed = _interior_hash(computed, proof[proof_idx])
+        try:
+            while level_width > 1 and proof_idx < len(proof):
+                if idx % 2 == 0:
+                    # Left child: sibling is on the right (if it exists).
+                    if idx + 1 < level_width:
+                        computed = _interior_hash(computed, proof[proof_idx])
+                        proof_idx += 1
+                    # else: node promoted as-is, no proof element consumed.
+                else:
+                    # Right child: sibling is on the left.
+                    computed = _interior_hash(proof[proof_idx], computed)
                     proof_idx += 1
-                # else: node promoted as-is, no proof element consumed.
-            else:
-                # Right child: sibling is on the left.
-                computed = _interior_hash(proof[proof_idx], computed)
-                proof_idx += 1
-            idx //= 2
-            level_width = (level_width + 1) // 2
-        return proof_idx == len(proof) and computed == root_hash
+                idx //= 2
+                level_width = (level_width + 1) // 2
+        except (ValueError, TypeError):
+            return False
+        return proof_idx == len(proof) and hmac.compare_digest(computed, root_hash)
 
     # Original behavior (correct for power-of-2 trees).
-    for sibling in proof:
-        if idx % 2 == 0:
-            # Leaf is a left child: sibling is on the right
-            computed = _interior_hash(computed, sibling)
-        else:
-            # Leaf is a right child: sibling is on the left
-            computed = _interior_hash(sibling, computed)
-        idx = idx // 2
-    return computed == root_hash
+    try:
+        for sibling in proof:
+            if idx % 2 == 0:
+                # Leaf is a left child: sibling is on the right
+                computed = _interior_hash(computed, sibling)
+            else:
+                # Leaf is a right child: sibling is on the left
+                computed = _interior_hash(sibling, computed)
+            idx = idx // 2
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(computed, root_hash)
 
 
 # ---------------------------------------------------------------------------
@@ -666,12 +695,24 @@ def verify_consistency_proof(
     Returns:
         True if the proof is valid, False otherwise.
     """
+    if (
+        isinstance(old_size, bool)
+        or not isinstance(old_size, int)
+        or isinstance(new_size, bool)
+        or not isinstance(new_size, int)
+        or old_size < 0
+        or new_size < 0
+        or not isinstance(old_root, str)
+        or not isinstance(new_root, str)
+        or not isinstance(proof, list)
+    ):
+        return False
     if old_size == 0:
         return len(proof) == 0
     if old_size > new_size:
         return False
     if old_size == new_size:
-        return old_root == new_root and len(proof) == 0
+        return hmac.compare_digest(old_root, new_root) and len(proof) == 0
 
     def _decompose_sizes(start: int, size: int) -> list[int]:
         """Decompose [start, start+size) into aligned perfect subtree sizes."""
@@ -695,40 +736,45 @@ def verify_consistency_proof(
         return False
 
     # Phase 1: Reconstruct old_root from the first len(old_sizes) proof nodes.
-    proof_idx = 0
-    old_hash: str | None = None
-    for _ in old_sizes:
-        node = proof[proof_idx]
-        proof_idx += 1
-        if old_hash is None:
-            old_hash = node
-        else:
-            old_hash = _interior_hash(old_hash, node)
+    try:
+        proof_idx = 0
+        old_hash: str | None = None
+        for _ in old_sizes:
+            node = proof[proof_idx]
+            proof_idx += 1
+            if old_hash is None:
+                bytes.fromhex(node)
+                old_hash = node
+            else:
+                old_hash = _interior_hash(old_hash, node)
 
-    if old_hash != old_root:
-        return False
+        if old_hash is None or not hmac.compare_digest(old_hash, old_root):
+            return False
 
-    # Phase 2: Reconstruct new_root from all proof nodes.
-    # Build the tree using a stack: push nodes left-to-right, combining
-    # adjacent same-size pairs (like a binary counter).
-    stack: list[tuple[int, str]] = []
-    for size, h in zip(all_sizes, proof):
-        stack.append((size, h))
-        while len(stack) >= 2 and stack[-2][0] == stack[-1][0]:
+        # Phase 2: Reconstruct new_root from all proof nodes.
+        # Build the tree using a stack: push nodes left-to-right, combining
+        # adjacent same-size pairs (like a binary counter).
+        stack: list[tuple[int, str]] = []
+        for size, h in zip(all_sizes, proof):
+            bytes.fromhex(h)
+            stack.append((size, h))
+            while len(stack) >= 2 and stack[-2][0] == stack[-1][0]:
+                s2, h2 = stack.pop()
+                s1, h1 = stack.pop()
+                stack.append((s1 * 2, _interior_hash(h1, h2)))
+
+        # Combine any remaining stack elements (non-perfect tree root).
+        while len(stack) >= 2:
             s2, h2 = stack.pop()
             s1, h1 = stack.pop()
-            stack.append((s1 * 2, _interior_hash(h1, h2)))
-
-    # Combine any remaining stack elements (non-perfect tree root).
-    while len(stack) >= 2:
-        s2, h2 = stack.pop()
-        s1, h1 = stack.pop()
-        stack.append((s1 + s2, _interior_hash(h1, h2)))
+            stack.append((s1 + s2, _interior_hash(h1, h2)))
+    except (ValueError, TypeError):
+        return False
 
     if len(stack) != 1:
         return False
 
-    return stack[0][1] == new_root
+    return hmac.compare_digest(stack[0][1], new_root)
 
 
 # ---------------------------------------------------------------------------
