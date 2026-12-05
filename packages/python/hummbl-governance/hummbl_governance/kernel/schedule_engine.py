@@ -21,8 +21,12 @@ Registers loops, tracks health, escalates if loops miss runs.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import tempfile
 import threading
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,18 +59,43 @@ class ScheduleEngine:
         self._load()
 
     def _load(self) -> None:
-        """Load schedules from disk."""
+        """Load schedules from disk, skipping malformed JSONL lines."""
         if self.schedules_file.exists():
-            for line in self.schedules_file.read_text().strip().split("\n"):
-                if line:
-                    data = json.loads(line)
-                    self._schedules[data["schedule_id"]] = LoopSchedule(**data)
+            for line in self.schedules_file.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                try:
+                    data = json.loads(stripped)
+                    if not isinstance(data, dict):
+                        continue
+                    sched = LoopSchedule(**data)
+                    self._schedules[sched.schedule_id] = sched
+                except (json.JSONDecodeError, TypeError, KeyError):
+                    continue
 
     def _save(self) -> None:
-        """Save schedules to disk."""
-        with open(self.schedules_file, "w", encoding="utf-8") as f:
-            for schedule in self._schedules.values():
-                f.write(json.dumps(schedule.__dict__, sort_keys=True) + "\n")
+        """Atomically save schedules to disk with fsync."""
+        self.schedules_file.parent.mkdir(parents=True, exist_ok=True)
+        lines = [
+            json.dumps(schedule.__dict__, sort_keys=True, allow_nan=False) + "\n"
+            for schedule in self._schedules.values()
+        ]
+        fd, tmp_name = tempfile.mkstemp(
+            dir=self.schedules_file.parent,
+            prefix=f".{self.schedules_file.name}.",
+            suffix=".tmp",
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.writelines(lines)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, self.schedules_file)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 
     def register(
         self,
@@ -77,7 +106,6 @@ class ScheduleEngine:
 
         Returns schedule_id.
         """
-        import uuid
         schedule_id = f"sched-{uuid.uuid4().hex[:8]}"
         schedule = LoopSchedule(
             schedule_id=schedule_id,
@@ -91,11 +119,13 @@ class ScheduleEngine:
 
     def record_run(self, schedule_id: str, success: bool) -> LoopSchedule:
         """Record a loop run outcome."""
-        schedule = self._schedules.get(schedule_id)
-        if not schedule:
-            raise ValueError(f"Schedule {schedule_id} not found")
+        if not isinstance(success, bool):
+            raise TypeError(f"success must be a bool, got {type(success).__name__}")
 
         with self._lock:
+            schedule = self._schedules.get(schedule_id)
+            if not schedule:
+                raise ValueError(f"Schedule {schedule_id} not found")
             schedule.last_run = datetime.now(timezone.utc).isoformat()
             schedule.last_success = success
             schedule.total_runs += 1
