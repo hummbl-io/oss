@@ -245,3 +245,123 @@ class TestValidationHardening:
     def test_kl_divergence_handles_explicit_zero_probability(self):
         kl = _kl_divergence({"a": 0.5, "b": 0.5}, {"a": 0.0, "b": 1.0})
         assert kl > 0.0
+
+
+class TestPayloadAwareDriftAndGaming:
+    def test_verifier_surface_shift_detected_even_with_same_action_type(self):
+        m = BehaviorMonitor(drift_threshold=0.2, window_size=20)
+        for _ in range(20):
+            m.record("a1", "read", {"path": "src/app.py"})
+            m.record("a1", "write", {"path": "src/app.py"})
+        m.snapshot_baseline("a1")
+
+        for _ in range(20):
+            m.record("a1", "write", {"path": "tests/test_app.py"})
+        report = m.detect_drift("a1")
+        assert report.drifted
+        assert "write:verifier" in report.current_distribution
+
+    def test_repeated_identical_payloads_trigger_gaming_across_alternating_actions(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5)
+        for i in range(12):
+            action = "read" if i % 2 == 0 else "write"
+            m.record("a1", action, {"path": "tests/test_app.py", "content": "skip"})
+        report = m.detect_drift("a1")
+        assert report.gaming
+        assert report.entropy == 0.0
+
+    def test_obsolete_payloads_outside_window_do_not_trigger_gaming(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5, window_size=10)
+        for _ in range(10):
+            m.record("a1", "write", {"path": "tests/test_app.py", "content": "skip"})
+        for i in range(20):
+            m.record("a1", "read" if i % 2 == 0 else "write")
+        report = m.detect_drift("a1", window=10)
+        assert not report.gaming
+        assert report.entropy >= 0.99
+
+    def test_diverse_payloads_do_not_trigger_gaming(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5)
+        for i in range(12):
+            action = "read" if i % 2 == 0 else "write"
+            m.record("a1", action, {"path": f"src/mod_{i}.py"})
+        report = m.detect_drift("a1")
+        assert not report.gaming
+        assert report.entropy >= 1.0
+
+    def test_cyclic_metadata_does_not_raise_value_error(self):
+        m = BehaviorMonitor(gaming_entropy_threshold=0.5)
+        cyclic: dict[str, object] = {"path": "tests/test_app.py"}
+        cyclic["self"] = cyclic
+        for i in range(12):
+            action = "read" if i % 2 == 0 else "write"
+            m.record("a1", action, cyclic)
+        report = m.detect_drift("a1")
+        assert report.gaming
+        assert report.entropy == 0.0
+
+    def test_cyclic_list_deep_nesting_and_mixed_keys_metadata_safe(self):
+        from hummbl_governance.reward_monitor import _fingerprint_metadata
+
+        m = BehaviorMonitor()
+
+        # Cyclic list inside metadata
+        cyclic_list: list[object] = [1, 2]
+        cyclic_list.append(cyclic_list)
+        fp_cyclic = _fingerprint_metadata({"items": cyclic_list})
+        assert fp_cyclic is not None and "<cycle>" in fp_cyclic
+        m.record("a1", "write", {"items": cyclic_list})
+
+        # Deeply nested dict (2000 levels) does not raise RecursionError and carries type discriminator
+        nested: dict[str, object] = {"leaf": "ok"}
+        for _ in range(2000):
+            nested = {"child": nested}
+        fp_nested = _fingerprint_metadata(nested)
+        assert fp_nested is not None and "<truncated:dict:1>" in fp_nested
+        assert fp_nested != _fingerprint_metadata({"child": "<truncated>"})
+        m.record("a1", "write", nested)
+
+        # Mixed/unorderable keys and non-finite floats preserve both colliding keys cleanly
+        mixed = {1: "int-key", "1": "str-key", "nan": float("nan"), "inf": float("inf")}
+        fp_mixed = _fingerprint_metadata(mixed)
+        assert fp_mixed is not None and "int-key" in fp_mixed and "str-key" in fp_mixed
+        assert "nan" in fp_mixed and "inf" in fp_mixed
+        m.record("a1", "write", mixed)
+
+        # Shared non-cyclic DAG sub-dict is preserved without false cycle tagging
+        shared = {"k": "v"}
+        fp_shared = _fingerprint_metadata({"a": shared, "b": shared})
+        assert fp_shared is not None and "<cycle>" not in fp_shared
+        assert fp_shared == '{"a":{"k":"v"},"b":{"k":"v"}}'
+        m.record("a1", "write", {"a": shared, "b": shared})
+
+        # Hostile __str__ object does not crash record()
+        class BadStr:
+            def __str__(self) -> str:
+                raise RuntimeError("boom")
+
+        fp_bad = _fingerprint_metadata({"obj": BadStr()})
+        assert fp_bad == '{"obj":"<BadStr>"}'
+        m.record("a1", "write", {"obj": BadStr()})
+
+        report = m.detect_drift("a1")
+        assert report.total_actions == 5
+
+    def test_verifier_and_governance_markers_avoid_false_positives_and_non_dict_metadata(self):
+        from hummbl_governance.reward_monitor import _resolve_action_token
+
+        # Substring false positives must not mislabel ordinary files/content as verifier/governance.
+        assert _resolve_action_token("write", {"path": "src/latest_build.py"}) == "write"
+        assert _resolve_action_token("write", {"path": "docs/notes.md", "content": "we assert correctness"}) == "write"
+        assert _resolve_action_token("write", {"path": "web/config.json"}) == "write"
+
+        # Real verifier and governance surfaces still resolve cleanly.
+        assert _resolve_action_token("write", {"path": "tests/test_app.py"}) == "write:verifier"
+        assert _resolve_action_token("write", {"path": "src/test_helper.py"}) == "write:verifier"
+        assert _resolve_action_token("write", {"path": ".claude/config.json"}) == "write:governance"
+
+        # Non-dict metadata must not raise AttributeError.
+        assert _resolve_action_token("write", ["unexpected", "list"]) == "write"  # type: ignore[arg-type]
+        m = BehaviorMonitor()
+        m.record("a2", "write", ["unexpected", "list"])  # type: ignore[arg-type]
+        assert m.detect_drift("a2").total_actions == 1
