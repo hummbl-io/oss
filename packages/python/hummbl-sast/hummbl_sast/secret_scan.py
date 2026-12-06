@@ -361,7 +361,7 @@ def scan_directory(
 
         for fname in filenames:
             fpath = pathlib.Path(dirpath) / fname
-            if not _is_scanable(fpath):
+            if fpath.is_symlink() or not _is_scanable(fpath):
                 continue
 
             # Skip large files
