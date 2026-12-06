@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -80,6 +81,23 @@ class BaseNTuple:
     # Integrity
     signature: str | None = None
 
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.drift, bool)
+            or not isinstance(self.drift, (int, float))
+            or not math.isfinite(self.drift)
+            or not 0.0 <= self.drift <= 1.0
+        ):
+            raise ValueError(
+                f"drift must be a finite number in [0.0, 1.0], got {self.drift!r}"
+            )
+        if (
+            isinstance(self.tier, bool)
+            or not isinstance(self.tier, int)
+            or self.tier not in (0, 1, 2, 3)
+        ):
+            raise ValueError(f"tier must be an int in 0..3, got {self.tier!r}")
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dict, omitting None fields for compactness."""
         d = asdict(self)
@@ -87,13 +105,17 @@ class BaseNTuple:
 
     def to_json(self) -> str:
         """Canonical JSON for hashing and logging."""
-        return json.dumps(self.to_dict(), separators=(",", ":"), sort_keys=True)
+        return json.dumps(
+            self.to_dict(), separators=(",", ":"), sort_keys=True, allow_nan=False
+        )
 
     def content_hash(self) -> str:
         """SHA-256 of canonical JSON (excludes signature field)."""
         d = self.to_dict()
         d.pop("signature", None)
-        canonical = json.dumps(d, separators=(",", ":"), sort_keys=True)
+        canonical = json.dumps(
+            d, separators=(",", ":"), sort_keys=True, allow_nan=False
+        )
         return _sha256(canonical)
 
 
@@ -190,6 +212,8 @@ def sign_tuple(t: BaseNTuple, secret: bytes) -> BaseNTuple:
     The signature covers the content_hash (which excludes the signature field),
     making it tamper-evident.
     """
+    if not isinstance(secret, bytes) or len(secret) == 0:
+        raise ValueError("secret must be non-empty bytes")
     content = t.content_hash()
     sig = hmac.new(secret, content.encode("utf-8"), hashlib.sha256).hexdigest()
     # frozen dataclass — create new instance with signature
@@ -200,11 +224,15 @@ def sign_tuple(t: BaseNTuple, secret: bytes) -> BaseNTuple:
 
 def verify_tuple_signature(t: BaseNTuple, secret: bytes) -> bool:
     """Verify the HMAC-SHA256 signature on a tuple."""
-    if t.signature is None:
+    if not isinstance(secret, bytes) or len(secret) == 0:
+        raise ValueError("secret must be non-empty bytes")
+    if not isinstance(t.signature, str) or not t.signature:
         return False
     content = t.content_hash()
     expected = hmac.new(secret, content.encode("utf-8"), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(t.signature, expected)
+    return hmac.compare_digest(
+        t.signature.encode("utf-8"), expected.encode("utf-8")
+    )
 
 
 def get_signing_secret() -> bytes | None:
@@ -247,12 +275,12 @@ def append_tuple(
             fcntl.flock(f, fcntl.LOCK_EX)
             try:
                 f.write(line)
+                f.flush()
+                os.fsync(f.fileno())
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
         except ImportError:
             # Windows: msvcrt-based locking
-            import os
-
             if os.name == "nt":
                 import msvcrt
 
@@ -262,6 +290,8 @@ def append_tuple(
                     pass
                 try:
                     f.write(line)
+                    f.flush()
+                    os.fsync(f.fileno())
                 finally:
                     try:
                         msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
@@ -269,3 +299,5 @@ def append_tuple(
                         pass
             else:
                 f.write(line)
+                f.flush()
+                os.fsync(f.fileno())

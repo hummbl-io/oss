@@ -83,17 +83,18 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 from hummbl_governance._receipt_key import resolve_receipt_key
 from hummbl_governance._types import RiskLevel
-from hummbl_governance.approval import ApprovalManager, ApprovalStatus
+from hummbl_governance.approval import ApprovalManager
 
 logger = logging.getLogger(__name__)
 
@@ -373,8 +374,8 @@ class HumanReviewGate:
         )
 
         with self._lock:
-            self._in_memory[gate_id] = receipt
             self._persist(receipt)
+            self._in_memory[gate_id] = receipt
 
         self._emit_audit("gate_opened", receipt)
         logger.info("HumanReviewGate opened gate_id=%s agent=%s subject=%s",
@@ -474,6 +475,8 @@ class HumanReviewGate:
             raise ValueError(
                 f"outcome must be 'APPROVED' or 'DENIED', got {outcome!r}"
             )
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+            raise ValueError("reviewer_id must be a non-empty string")
 
         with self._lock:
             current = self._in_memory.get(gate_id)
@@ -579,8 +582,8 @@ class HumanReviewGate:
                 timestamp_decided=now,
                 receipt_hmac=self._sign(gate_id, outcome, now),
             )
-            self._in_memory[gate_id] = updated
             self._persist(updated)
+            self._in_memory[gate_id] = updated
 
         self._emit_audit(f"gate_{outcome.lower()}", updated)
         logger.info("HumanReviewGate %s gate_id=%s reviewer=%s",
@@ -592,15 +595,24 @@ class HumanReviewGate:
         return hmac.new(self._hmac_key, msg, hashlib.sha256).hexdigest()
 
     def _persist(self, receipt: HumanReviewGateReceipt) -> None:
-        """Append receipt to the JSONL store (if configured)."""
+        """Durably append receipt to the JSONL store (if configured).
+
+        Flushes and fsyncs before returning; raises HumanReviewGateError on
+        I/O failure so callers never publish unpersisted gate transitions.
+        """
         if self._store_path is None:
             return
         line = json.dumps(receipt.to_dict(), separators=(",", ":")) + "\n"
         try:
             with open(self._store_path, "a", encoding="utf-8") as fh:
                 fh.write(line)
+                fh.flush()
+                os.fsync(fh.fileno())
         except OSError as exc:
             logger.error("HumanReviewGate store write failed: %s", exc)
+            raise HumanReviewGateError(
+                f"HumanReviewGate store write failed: {exc}"
+            ) from exc
 
     def _load_store(self) -> None:
         """Populate in-memory state from the JSONL store."""
@@ -614,10 +626,16 @@ class HumanReviewGate:
                         continue
                     try:
                         data = json.loads(line)
+                        if not isinstance(data, dict):
+                            logger.warning(
+                                "Skipping non-object gate record in %s",
+                                self._store_path,
+                            )
+                            continue
                         receipt = HumanReviewGateReceipt.from_dict(data)
                         # Keep only the latest state per gate_id.
                         self._in_memory[receipt.gate_id] = receipt
-                    except (json.JSONDecodeError, KeyError) as exc:
+                    except (json.JSONDecodeError, KeyError, TypeError) as exc:
                         logger.warning("Skipping malformed gate record: %s", exc)
         except OSError as exc:
             logger.warning("Could not load gate store %s: %s",

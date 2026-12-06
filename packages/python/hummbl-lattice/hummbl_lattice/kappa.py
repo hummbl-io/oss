@@ -37,6 +37,7 @@ CSV format::
 from __future__ import annotations
 
 import csv
+import math
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -48,18 +49,19 @@ THRESHOLD = 0.6
 
 def _interpret_kappa(k: float) -> str:
     """Landis & Koch (1977) interpretation."""
+    if isinstance(k, bool) or not isinstance(k, (int, float)) or not math.isfinite(k):
+        return "undefined"
     if k < 0:
         return "poor agreement"
-    elif k <= 0.20:
+    if k <= 0.20:
         return "slight agreement"
-    elif k <= 0.40:
+    if k <= 0.40:
         return "fair agreement"
-    elif k <= 0.60:
+    if k <= 0.60:
         return "moderate agreement"
-    elif k <= 0.80:
+    if k <= 0.80:
         return "substantial agreement"
-    else:
-        return "almost perfect agreement"
+    return "almost perfect agreement"
 
 
 @dataclass
@@ -169,14 +171,19 @@ class KappaCalculator:
         with open(filepath, "r", encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
+                raw_conf = (row.get("confidence") or "").strip()
+                try:
+                    confidence = int(raw_conf) if raw_conf else 3
+                except ValueError:
+                    confidence = 3
                 ratings.append({
                     "item_id": row["item_id"],
                     "rater_id": row["rater_id"],
                     "classification": row["classification"].strip().lower(),
-                    "confidence": int(row.get("confidence", 3)),
+                    "confidence": confidence,
                     "justification": row.get("justification", ""),
-                    "language": row.get("language", "en"),
-                    "item_language": row.get("item_language", "en"),
+                    "language": row.get("language") or "en",
+                    "item_language": row.get("item_language") or "en",
                 })
         return ratings
 
@@ -271,7 +278,7 @@ class KappaCalculator:
         for item_id, classes in items.items():
             n = len(classes)
             reasoning = sum(1 for c in classes if c == "reasoning_operator")
-            knowledge = n - reasoning
+            knowledge = sum(1 for c in classes if c == "domain_knowledge")
             majority = "reasoning_operator" if reasoning > knowledge else "domain_knowledge"
             agreement = max(reasoning, knowledge) / n
             results.append(ItemAgreement(
@@ -296,7 +303,7 @@ class KappaCalculator:
         item_majority: dict[str, str] = {}
         for item_id, classes in items.items():
             reasoning = sum(1 for c in classes if c == "reasoning_operator")
-            knowledge = len(classes) - reasoning
+            knowledge = sum(1 for c in classes if c == "domain_knowledge")
             item_majority[item_id] = "reasoning_operator" if reasoning > knowledge else "domain_knowledge"
 
         # Per-rater
