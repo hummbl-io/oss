@@ -37,6 +37,7 @@ Stdlib-only. Zero third-party dependencies.
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from typing import Any, Callable, Optional
@@ -87,13 +88,28 @@ class CircuitBreaker:
         recovery_timeout: float = 30.0,
         on_state_change: Optional[Callable[[CircuitBreakerState, CircuitBreakerState], None]] = None,
     ):
-        if failure_threshold < 1:
-            raise ValueError("failure_threshold must be >= 1")
-        if recovery_timeout < 0:
-            raise ValueError("recovery_timeout must be >= 0")
+        if (
+            isinstance(failure_threshold, bool)
+            or not isinstance(failure_threshold, int)
+            or failure_threshold < 1
+        ):
+            raise ValueError("failure_threshold must be an integer >= 1")
+        if (
+            isinstance(recovery_timeout, bool)
+            or not isinstance(recovery_timeout, (int, float))
+            or (isinstance(recovery_timeout, float) and not math.isfinite(recovery_timeout))
+            or recovery_timeout < 0
+        ):
+            raise ValueError("recovery_timeout must be a finite number >= 0")
+        try:
+            timeout_float = float(recovery_timeout)
+        except OverflowError as exc:
+            raise ValueError("recovery_timeout must be a finite number >= 0") from exc
+        if not math.isfinite(timeout_float):
+            raise ValueError("recovery_timeout must be a finite number >= 0")
 
         self._failure_threshold = failure_threshold
-        self._recovery_timeout = recovery_timeout
+        self._recovery_timeout = timeout_float
         self._on_state_change = on_state_change
 
         self._state = CircuitBreakerState.CLOSED

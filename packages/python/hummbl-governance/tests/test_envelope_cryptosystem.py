@@ -152,3 +152,33 @@ def test_stdlib_and_cryptography_backends_are_wire_compatible(monkeypatch) -> No
     monkeypatch.setattr(sc_module, "_HAS_CRYPTOGRAPHY", False)
     for p, env in zip(payloads, crypto_envelopes):
         assert crypto.decrypt_envelope(env) == p
+
+
+def test_rejects_identical_enc_and_mac_keys_and_non_bytes() -> None:
+    same = secrets.token_bytes(32)
+    with pytest.raises(ValueError, match="must be distinct"):
+        EnvelopeCryptosystem(same, same)
+
+    with pytest.raises(TypeError, match="Encryption key must be bytes"):
+        EnvelopeCryptosystem("a" * 32, secrets.token_bytes(32))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="MAC key must be bytes"):
+        EnvelopeCryptosystem(secrets.token_bytes(32), "b" * 32)  # type: ignore[arg-type]
+
+    crypto = EnvelopeCryptosystem(secrets.token_bytes(32), secrets.token_bytes(32))
+    with pytest.raises(TypeError, match="Plaintext must be bytes"):
+        crypto.encrypt_envelope("not-bytes")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="Signed envelope must be bytes"):
+        crypto.decrypt_envelope("not-bytes")  # type: ignore[arg-type]
+
+
+def test_decrypt_rejects_non_block_aligned_ciphertext() -> None:
+    import hashlib
+    import hmac as _hmac
+
+    enc_key = secrets.token_bytes(32)
+    mac_key = secrets.token_bytes(32)
+    crypto = EnvelopeCryptosystem(enc_key, mac_key)
+    body = secrets.token_bytes(16) + b"x" * 17  # 17B ciphertext (not multiple of 16)
+    mac = _hmac.new(mac_key, body, hashlib.sha256).digest()
+    with pytest.raises(ValueError, match="multiple of 16 bytes"):
+        crypto.decrypt_envelope(mac + body)

@@ -108,12 +108,21 @@ class LawEngine:
             return
         for file in self.atlas_dir.glob("SL-*.yaml"):
             try:
+                raw_text = file.read_text(encoding="utf-8")
+            except OSError as exc:
+                logger.warning("Failed to read scaling law file %s: %s", file, exc)
+                continue
+            try:
                 import yaml
-                data = yaml.safe_load(file.read_text())
+                try:
+                    data = yaml.safe_load(raw_text)
+                except yaml.YAMLError as exc:
+                    logger.warning("Failed to parse scaling law YAML %s: %s", file, exc)
+                    continue
             except ImportError:
                 # Fallback: parse YAML-ish manually for stdlib-only operation
-                data = self._parse_yamlish(file.read_text())
-            if data:
+                data = self._parse_yamlish(raw_text)
+            if isinstance(data, dict) and data:
                 # YAML uses 'id' and 'title'; map to our schema
                 law_id = data.get("id") or data.get("record_id") or data.get("law_id", file.stem)
                 name = data.get("title") or data.get("name", "")
@@ -211,9 +220,12 @@ class LawEngine:
         Returns list of violations.
         """
         violations: list[Violation] = []
+        if not isinstance(receipt, dict):
+            return violations
         agent_id = receipt.get("agent_id", "unknown")
         timestamp = receipt.get("timestamp", "")
-        payload = receipt.get("payload", {})
+        raw_payload = receipt.get("payload", {})
+        payload = raw_payload if isinstance(raw_payload, dict) else {}
 
         for law in self.laws.values():
             v = self._check_law(law, agent_id, timestamp, payload)
@@ -330,4 +342,6 @@ class LawEngine:
 
     def get_law(self, law_id: str) -> ScalingLaw | None:
         """Get a specific scaling law by ID."""
+        if not isinstance(law_id, str):
+            return None
         return self.laws.get(law_id)

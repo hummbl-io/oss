@@ -141,14 +141,29 @@ class DSARHandler:
 
             data_subject_id = record.data_subject_id
             
-            gate_entries = self._grep_jsonl(self._gate_store_path, data_subject_id)
-            contestation_entries = self._grep_jsonl(self._contestation_store_path, data_subject_id)
-            audit_entries = self._grep_audit_log(data_subject_id)
+            incomplete_sources: list[dict[str, Any]] = []
+            gate_entries = self._grep_jsonl(
+                self._gate_store_path,
+                data_subject_id,
+                source_name="gate_receipts",
+                incomplete_sources=incomplete_sources,
+            )
+            contestation_entries = self._grep_jsonl(
+                self._contestation_store_path,
+                data_subject_id,
+                source_name="contestation_records",
+                incomplete_sources=incomplete_sources,
+            )
+            audit_entries = self._grep_audit_log(
+                data_subject_id, incomplete_sources=incomplete_sources
+            )
 
             response_data = {
                 "dsar_id": dsar_id,
                 "data_subject_id": data_subject_id,
                 "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "coverage_complete": len(incomplete_sources) == 0,
+                "incomplete_sources": incomplete_sources,
                 "art15_disclosure": {
                     "confirmation_of_processing": True,
                     "purposes": ["governance", "agent-oversight"],
@@ -223,33 +238,108 @@ class DSARHandler:
             "accompanying documentation for more information."
         )
 
-    def _grep_jsonl(self, path: Path | None, data_subject_id: str) -> list[dict]:
+    @staticmethod
+    def _matches_subject(entry: Any, data_subject_id: str) -> bool:
+        """Exact structural subject match (prevents cross-subject prose/substring leaks)."""
+        if not isinstance(entry, dict):
+            return False
+        if entry.get("data_subject_id") == data_subject_id:
+            return True
+        tuple_data = entry.get("tuple_data")
+        if isinstance(tuple_data, dict) and tuple_data.get("data_subject_id") == data_subject_id:
+            return True
+        return False
+
+    def _grep_jsonl(
+        self,
+        path: Path | None,
+        data_subject_id: str,
+        *,
+        source_name: str = "unknown",
+        incomplete_sources: list[dict[str, Any]] | None = None,
+    ) -> list[dict]:
         results = []
-        if path and path.exists():
-            search_str = f'"data_subject_id":"{data_subject_id}"'
-            # Also try with space just in case
-            search_str2 = f'"data_subject_id": "{data_subject_id}"'
-            try:
-                with open(path, encoding="utf-8") as f:
-                    for line in f:
-                        if search_str in line or search_str2 in line:
-                            try:
-                                results.append(json.loads(line.strip()))
-                            except json.JSONDecodeError:
-                                pass
-            except OSError as e:
-                logger.warning(f"Failed to read {path}: {e}")
+        if path is None:
+            return results
+        if not path.exists():
+            logger.warning(f"Configured {source_name} store not found at {path}")
+            if incomplete_sources is not None:
+                incomplete_sources.append({
+                    "source": source_name,
+                    "line": None,
+                    "reason": "source_unavailable",
+                })
+            return results
+        try:
+            with open(path, "rb") as f:
+                for line_no, raw_line in enumerate(f, start=1):
+                    raw_stripped = raw_line.strip()
+                    if not raw_stripped:
+                        continue
+                    try:
+                        text_line = raw_stripped.decode("utf-8")
+                    except UnicodeDecodeError as e:
+                        logger.warning(f"Undecodable line {line_no} in {path}: {e}")
+                        if incomplete_sources is not None:
+                            incomplete_sources.append({
+                                "source": source_name,
+                                "line": line_no,
+                                "reason": "encoding_error",
+                            })
+                        continue
+                    try:
+                        entry = json.loads(text_line)
+                    except json.JSONDecodeError as e:
+                        logger.warning(f"Malformed JSON line {line_no} in {path}: {e}")
+                        if incomplete_sources is not None:
+                            incomplete_sources.append({
+                                "source": source_name,
+                                "line": line_no,
+                                "reason": "malformed_record",
+                            })
+                        continue
+                    if self._matches_subject(entry, data_subject_id):
+                        results.append(entry)
+        except OSError as e:
+            logger.warning(f"Failed to read {path}: {e}")
+            if incomplete_sources is not None:
+                incomplete_sources.append({
+                    "source": source_name,
+                    "line": None,
+                    "reason": "read_error",
+                })
         return results
 
-    def _grep_audit_log(self, data_subject_id: str) -> list[dict]:
+    def _grep_audit_log(
+        self,
+        data_subject_id: str,
+        *,
+        incomplete_sources: list[dict[str, Any]] | None = None,
+    ) -> list[dict]:
         results = []
         if self._audit_log:
             # We attempt to find the underlying jsonl file from AuditLog.
-            # If log exposes it, we grep it.
+            # If log exposes it, we scan deterministically in sorted order.
             if hasattr(self._audit_log, "_log_dir") and self._audit_log._log_dir:
                 log_dir = Path(self._audit_log._log_dir)
-                for file_path in log_dir.glob("audit_*.jsonl"):
-                    results.extend(self._grep_jsonl(file_path, data_subject_id))
+                if not log_dir.exists() or not log_dir.is_dir():
+                    logger.warning(f"Configured audit_log directory unavailable at {log_dir}")
+                    if incomplete_sources is not None:
+                        incomplete_sources.append({
+                            "source": "audit_log",
+                            "line": None,
+                            "reason": "source_unavailable",
+                        })
+                    return results
+                for file_path in sorted(log_dir.glob("audit_*.jsonl")):
+                    results.extend(
+                        self._grep_jsonl(
+                            file_path,
+                            data_subject_id,
+                            source_name="audit_log",
+                            incomplete_sources=incomplete_sources,
+                        )
+                    )
         return results
 
     def _persist(self, record: DSARRecord) -> None:

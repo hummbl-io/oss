@@ -18,13 +18,14 @@ import csv
 import json
 import logging
 import os
+import re
 import socket
 import sys
-import traceback
 import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,16 @@ def _resolve_host_tag() -> str:
 HTTP_TIMEOUT_SECONDS = 10
 HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 HTTP_USER_AGENT = "hummbl-bus-mcp/0.1.0 (+fleet coordination bus MCP client)"
+MAX_READ_LIMIT = 1000
+_SAFE_SENDER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_STANDALONE_HOST_TAG_RE = re.compile(r"(?<!\S)host=[^\s]+(?=\s|$)")
+
+
+def _normalize_limit(value: object, *, default: int) -> int:
+    """Validate and clamp a positive-or-zero integer limit."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return default
+    return max(0, min(value, MAX_READ_LIMIT))
 
 
 # ---------------------------------------------------------------------------
@@ -105,21 +116,29 @@ def _load_bridge_token(sender: str | None = None) -> str | None:
     """
     # Per-sender token file: check first so a restricted sender on a shared
     # host picks up its own credential even when BUS_BRIDGE_TOKEN is set.
-    if sender:
+    # Reject non-canonical sender identifiers so path traversal cannot read
+    # arbitrary files outside the token directory.
+    if isinstance(sender, str) and _SAFE_SENDER_RE.fullmatch(sender):
         env_sender_path = os.environ.get(
             f"BUS_SENDER_TOKEN_PATH_{sender.upper().replace('-', '_')}"
         )
-        sender_token_path = (
-            Path(env_sender_path)
-            if env_sender_path
-            else BUS_BRIDGE_TOKEN_PATH.parent / f"{sender}_token"
-        )
-        try:
-            token = sender_token_path.read_text(encoding="utf-8-sig").strip().lstrip("\ufeff")
-            if token:
-                return token
-        except OSError:
-            pass  # no per-sender file — fall through to default file / env var
+        if env_sender_path:
+            sender_token_path: Path | None = Path(env_sender_path)
+        else:
+            token_dir = BUS_BRIDGE_TOKEN_PATH.parent.resolve()
+            candidate = (token_dir / f"{sender}_token").resolve()
+            sender_token_path = candidate if candidate.parent == token_dir else None
+        if sender_token_path is not None:
+            try:
+                token = (
+                    sender_token_path.read_text(encoding="utf-8-sig")
+                    .strip()
+                    .lstrip("\ufeff")
+                )
+                if token:
+                    return token
+            except OSError:
+                pass  # no per-sender file — fall through to default file / env var
 
     # Default token file (Unix)
     try:
@@ -226,10 +245,12 @@ def read_bus(
     Primary path: HTTP bridge /bus/tail endpoint.
     Fallback: local TSV file (if BUS_FILE is set and exists).
     """
-    limit = max(limit, 0)
+    limit = _normalize_limit(limit, default=50)
+    if limit == 0:
+        return []
 
     # Primary path: bridge
-    fetch_n = max(limit, 50)  # fetch more than needed to allow client-side filtering
+    fetch_n = min(max(limit, 50), MAX_READ_LIMIT)  # fetch more than needed for client-side filtering
     ok, data = _bridge_get(f"/bus/tail?n={fetch_n}")
     if ok and isinstance(data, dict):
         rows = data.get("messages", [])
@@ -249,7 +270,7 @@ def read_bus(
                 "type": row.get("type", ""),
                 "message": row.get("message", "")[:500],
             })
-        return filtered[-limit:] if limit > 0 else filtered
+        return filtered[-limit:]
 
     # Fallback: local TSV file
     if not BUS_FILE.exists():
@@ -295,12 +316,14 @@ def search_bus(query: str, limit: int = 20) -> list[dict[str, str]]:
     Primary path: HTTP bridge /bus/search endpoint.
     Fallback: local TSV file (if BUS_FILE is set and exists).
     """
-    limit = max(limit, 0)
+    limit = _normalize_limit(limit, default=20)
+    if limit == 0:
+        return []
     query_lower = query.lower()
 
     # Primary path: bridge
-    from urllib.parse import quote
-    ok, data = _bridge_get(f"/bus/search?q={quote(query)}&n={max(limit, 50)}")
+    fetch_n = min(max(limit, 50), MAX_READ_LIMIT)
+    ok, data = _bridge_get(f"/bus/search?q={quote(query, safe='')}&n={fetch_n}")
     if ok and isinstance(data, dict):
         results = []
         for row in data.get("messages", []):
@@ -311,7 +334,7 @@ def search_bus(query: str, limit: int = 20) -> list[dict[str, str]]:
                 "type": row.get("type", ""),
                 "message": row.get("message", "")[:500],
             })
-        return results[-limit:] if limit > 0 else results
+        return results[-limit:]
 
     # Fallback: local TSV file
     results = []
@@ -581,41 +604,50 @@ TOOLS = [
 # Tool dispatch
 # ---------------------------------------------------------------------------
 def handle_tool(name: str, arguments: dict[str, object]) -> dict[str, object]:
+    if not isinstance(arguments, dict):
+        return {"error": "arguments must be an object"}
+
     if name == "bus_read":
         messages = read_bus(
-            limit=arguments.get("limit", 30),
-            agent=arguments.get("agent"),
-            msg_type=arguments.get("type"),
-            since=arguments.get("since"),
+            limit=_normalize_limit(arguments.get("limit", 30), default=30),
+            agent=arguments.get("agent") if isinstance(arguments.get("agent"), str) else None,
+            msg_type=arguments.get("type") if isinstance(arguments.get("type"), str) else None,
+            since=arguments.get("since") if isinstance(arguments.get("since"), str) else None,
         )
         return {"count": len(messages), "messages": messages}
 
     elif name == "bus_post":
         mtype = arguments.get("type")
         message = arguments.get("message")
-        if not mtype:
+        if not isinstance(mtype, str) or not mtype.strip():
             return {"error": "missing required argument: type"}
-        if not message:
+        if not isinstance(message, str) or not message:
             return {"error": "missing required argument: message"}
         try:
             from .authority import PRIVILEGED_OR_ELEVATED_TYPES
         except ImportError:
             from hummbl_bus.authority import PRIVILEGED_OR_ELEVATED_TYPES
 
-        if str(mtype).strip().upper() in PRIVILEGED_OR_ELEVATED_TYPES:
+        if mtype.strip().upper() in PRIVILEGED_OR_ELEVATED_TYPES:
             return {
                 "posted": False,
                 "type": mtype,
                 "error": "MCP bus_post cannot issue privileged message types",
             }
-        from_agent = os.environ.get("BUS_SENDER_ID", "").strip() or str(arguments.get("from_agent", "mcp-client")).strip() or "mcp-client"
-        to_agent = arguments.get("to", "all")
+        raw_from = arguments.get("from_agent", "mcp-client")
+        from_agent = (
+            os.environ.get("BUS_SENDER_ID", "").strip()
+            or (raw_from.strip() if isinstance(raw_from, str) else "")
+            or "mcp-client"
+        )
+        raw_to = arguments.get("to", "all")
+        to_agent = raw_to.strip() if isinstance(raw_to, str) and raw_to.strip() else "all"
 
         # Per bus-protocol.md §75, agent-originated posts must carry
         # host=<machine> in the message body. Auto-inject so callers don't
         # have to (and the bridge doesn't reject with HTTP 400 missing host=).
-        # Skip injection if the caller already supplied a host= tag.
-        if not message.lstrip().startswith("host="):
+        # Skip injection if the caller already supplied a standalone host= tag.
+        if not _STANDALONE_HOST_TAG_RE.search(message):
             message = f"host={_resolve_host_tag()} {message}"
 
         # Primary path: HTTP bridge to canonical bus (same as bus-global.py).
@@ -673,9 +705,9 @@ def handle_tool(name: str, arguments: dict[str, object]) -> dict[str, object]:
 
     elif name == "bus_search":
         query = arguments.get("query")
-        if not query:
+        if not isinstance(query, str) or not query:
             return {"error": "missing required argument: query"}
-        results = search_bus(query, arguments.get("limit", 20))
+        results = search_bus(query, _normalize_limit(arguments.get("limit", 20), default=20))
         return {"query": query, "count": len(results), "results": results}
 
     elif name == "bus_stats":
@@ -754,6 +786,9 @@ def main() -> None:
             elif method == "tools/call":
                 tool_name = params.get("name", "")
                 arguments = params.get("arguments", {})
+                if not isinstance(arguments, dict):
+                    send_error(msg_id, -32602, "Invalid params: arguments must be an object")
+                    continue
                 result = handle_tool(tool_name, arguments)
                 send_response(
                     msg_id,
@@ -771,7 +806,8 @@ def main() -> None:
             else:
                 send_error(msg_id, -32601, f"Method not found: {method}")
         except Exception as e:
-            send_error(msg_id, -32603, f"Internal error: {e}\n{traceback.format_exc()}")
+            logger.exception("Unhandled JSON-RPC error in bus MCP server")
+            send_error(msg_id, -32603, f"Internal error: {type(e).__name__}")
 
 
 if __name__ == "__main__":

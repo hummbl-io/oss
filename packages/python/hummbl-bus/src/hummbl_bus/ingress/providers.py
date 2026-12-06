@@ -40,6 +40,16 @@ from urllib.parse import parse_qs
 
 from .envelope import InboundEnvelope
 
+_MAX_ATTACHMENTS = 50
+
+
+def _const_eq(a: str, b: str) -> bool:
+    """Constant-time string compare safe for non-ASCII input."""
+    return hmac.compare_digest(
+        a.encode("utf-8", "surrogateescape"),
+        b.encode("utf-8", "surrogateescape"),
+    )
+
 
 def detect_provider(headers, raw: bytes) -> str:
     ctype = (headers.get("Content-Type") or "").split(";")[0].strip().lower()
@@ -100,13 +110,18 @@ def _libresms(params: dict[str, str], channel: str) -> InboundEnvelope | None:
     if not body and params.get("type", "").upper() != "MMS":
         return None
     # Attachment *metadata* only — base64 blobs stay off the bus.
+    try:
+        raw_count = int(params.get("attachment_count") or 0)
+    except ValueError:
+        raw_count = 0
+    count = max(0, min(raw_count, _MAX_ATTACHMENTS))
     attachments = [
         {
             "name": params.get(f"attachment_{i}_name"),
             "type": params.get(f"attachment_{i}_type"),
             "size": params.get(f"attachment_{i}_size"),
         }
-        for i in range(int(params.get("attachment_count") or 0))
+        for i in range(count)
     ]
     return InboundEnvelope(
         channel=channel,
@@ -332,14 +347,14 @@ def verify_twilio_signature(url: str, raw: bytes, signature_b64: str) -> bool:
     performed (the caller should keep bearer-token auth enabled).
     """
     token = os.environ.get("BUS_INGRESS_TWILIO_TOKEN", "")
-    if not token or not signature_b64:
+    if not token or not isinstance(signature_b64, str) or not signature_b64:
         return False
     params = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
     data = url + "".join(f"{k}{params[k]}" for k in sorted(params))
     expected = base64.b64encode(
         hmac.new(token.encode(), data.encode(), hashlib.sha1).digest()
     ).decode()
-    return hmac.compare_digest(expected, signature_b64)
+    return _const_eq(expected, signature_b64)
 
 
 def verify_slack_signature(
@@ -351,7 +366,13 @@ def verify_slack_signature(
     rejects replays older than ``max_age_seconds``.
     """
     secret = os.environ.get("BUS_INGRESS_SLACK_SECRET", "")
-    if not secret or not timestamp or not signature.startswith("v0="):
+    if (
+        not secret
+        or not isinstance(timestamp, str)
+        or not timestamp
+        or not isinstance(signature, str)
+        or not signature.startswith("v0=")
+    ):
         return False
     try:
         import time
@@ -362,7 +383,7 @@ def verify_slack_signature(
         return False
     base = f"v0:{timestamp}:{raw.decode('utf-8', 'replace')}".encode()
     expected = "v0=" + hmac.new(secret.encode(), base, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    return _const_eq(expected, signature)
 
 
 def _now_z() -> str:

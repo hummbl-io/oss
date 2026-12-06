@@ -79,7 +79,7 @@ def classify_join(observed: JoinInput) -> JoinResult:
 
     can_join = operator in OPERATORS
     may_join = join_status == "governed" and not illegal
-    missing_stop = not observed.stop_or_rollback
+    missing_stop = observed.stop_or_rollback is not True
     must_stop = join_status == "ungoverned" or missing_stop or bool(illegal)
     should_continue = can_join and may_join and not must_stop
 
@@ -96,21 +96,21 @@ def classify_join(observed: JoinInput) -> JoinResult:
 
 
 def _classify_operator(observed: JoinInput) -> tuple[JoinOperator, list[str]]:
-    raw = observed.operator.strip().upper()
+    raw = observed.operator.strip().upper() if isinstance(observed.operator, str) else ""
     reasons: list[str] = []
 
     if raw not in OPERATORS:
         return "SHARE", ["unknown_operator", "classified_conservatively"]
 
-    if raw == "CONSIL" and not observed.evidence_independent:
+    if raw == "CONSIL" and observed.evidence_independent is not True:
         reasons.append("independence_unproven")
         if _rank(observed.altitude) >= _rank("L3"):
             reasons.append("wilsonization")
 
-    if raw == "SUPERPOSE" and not observed.levels_named:
+    if raw == "SUPERPOSE" and observed.levels_named is not True:
         reasons.append("mashup")
 
-    if raw == "COMPOSE" and not observed.identities_separate:
+    if raw == "COMPOSE" and observed.identities_separate is not True:
         reasons.append("reduction_risk")
 
     if raw == "TRANSLATE" and observed.language in {"contract", "receipt", "t_term"}:
@@ -123,19 +123,27 @@ def _classify_operator(observed: JoinInput) -> tuple[JoinOperator, list[str]]:
 
 
 def _classify_altitude(observed: JoinInput) -> tuple[Altitude, list[str]]:
-    raw = observed.altitude.strip().upper()
+    raw = observed.altitude.strip().upper() if isinstance(observed.altitude, str) else ""
     if raw not in ALTITUDES:
         return "L0", ["unknown_altitude", "classified_conservatively"]
 
     reasons = [f"altitude:{raw.lower()}"]
-    claimed = (observed.claimed_altitude or raw).strip().upper()
+    claimed_src = (
+        observed.claimed_altitude
+        if isinstance(observed.claimed_altitude, str) and observed.claimed_altitude.strip()
+        else raw
+    )
+    claimed = claimed_src.strip().upper()
     if claimed in ALTITUDES and _rank(claimed) > _rank(raw):
         reasons.append("altitude_sneak")
 
+    op_raw = (
+        observed.operator.strip().upper() if isinstance(observed.operator, str) else ""
+    )
     if (
-        observed.operator.strip().upper() == "TRANSLATE"
+        op_raw == "TRANSLATE"
         and _rank(raw) >= _rank("L3")
-        and not observed.independent_review
+        and observed.independent_review is not True
     ):
         reasons.append("altitude_sneak")
 
@@ -149,7 +157,7 @@ def _classify_governance(observed: JoinInput) -> tuple[JoinStatus, list[str]]:
         "independent_review": observed.independent_review,
         "stop_or_rollback": observed.stop_or_rollback,
     }
-    missing = [name for name, present in controls.items() if not present]
+    missing = [name for name, present in controls.items() if present is not True]
     if not missing:
         return "governed", ["all_governance_gates_present"]
     if len(missing) < len(controls):
@@ -158,4 +166,6 @@ def _classify_governance(observed: JoinInput) -> tuple[JoinStatus, list[str]]:
 
 
 def _rank(altitude: str) -> int:
+    if not isinstance(altitude, str):
+        return 0
     return _ALTITUDE_RANK.get(altitude.strip().upper(), 0)
