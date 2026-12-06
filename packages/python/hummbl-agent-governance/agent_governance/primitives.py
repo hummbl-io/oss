@@ -169,8 +169,8 @@ class CircuitBreaker:
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: object,
+        _exc_val: BaseException | None,
+        _exc_tb: object,
     ) -> bool:
         with self._lock:
             if exc_type is not None and issubclass(exc_type, Exception):
@@ -227,13 +227,16 @@ class DelegationToken:
             signature=sig,
         )
 
-    def verify(self, secret_key: str, required_scope: str | None = None) -> bool:
-        if (
+    def _is_expired(self) -> bool:
+        return (
             isinstance(self.expires_at, bool)
             or not isinstance(self.expires_at, (int, float))
             or not math.isfinite(self.expires_at)
             or time.time() > self.expires_at
-        ):
+        )
+
+    def verify(self, secret_key: str, required_scope: str | None = None) -> bool:
+        if self._is_expired():
             logger.warning(f"DelegationToken '{self.token_id}' rejected: EXPIRED.")
             return False
         if not isinstance(self.signature, str) or not isinstance(secret_key, str) or not secret_key:
