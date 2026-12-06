@@ -33,9 +33,11 @@ locally for later ingestion.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -130,7 +132,9 @@ class CorpusAdapter:
             "kernel_output": kernel_output,
         }
         with open(queue_file, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            f.write(json.dumps(entry, ensure_ascii=False, allow_nan=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
 
         logger.debug("Receipt %s queued locally at %s", kernel_output.get("receipt_ref"), queue_file)
         return kernel_output.get("receipt_ref")
@@ -150,28 +154,38 @@ class CorpusAdapter:
             return []
 
         ingested: list[str] = []
-        new_queue_file = self.state_dir / "corpus_queue" / "pending.new.jsonl"
-
-        with open(queue_file, "r", encoding="utf-8") as f_in, open(
-            new_queue_file, "w", encoding="utf-8"
-        ) as f_out:
-            for line in f_in:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    entry = json.loads(line)
-                    kernel_output = entry["kernel_output"]
-                    packet_id = self._ingestor.ingest_kernel_output(kernel_output)
-                    if packet_id:
-                        ingested.append(packet_id)
-                except Exception:
-                    # Keep in queue if ingestion fails
-                    f_out.write(line + "\n")
-
-        # Atomically replace queue file
-        queue_file.unlink()
-        new_queue_file.rename(queue_file)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=queue_file.parent, prefix=".pending.", suffix=".tmp"
+        )
+        try:
+            with open(queue_file, "r", encoding="utf-8") as f_in, os.fdopen(
+                fd, "w", encoding="utf-8"
+            ) as f_out:
+                for line in f_in:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                        if not isinstance(entry, dict) or "kernel_output" not in entry:
+                            f_out.write(line + "\n")
+                            continue
+                        kernel_output = entry["kernel_output"]
+                        packet_id = self._ingestor.ingest_kernel_output(kernel_output)
+                        if packet_id:
+                            ingested.append(packet_id)
+                        else:
+                            f_out.write(line + "\n")
+                    except Exception:
+                        # Keep in queue if ingestion fails
+                        f_out.write(line + "\n")
+                f_out.flush()
+                os.fsync(f_out.fileno())
+            os.replace(tmp_name, queue_file)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 
         if ingested:
             logger.info("Flushed %d queued receipts to corpus", len(ingested))

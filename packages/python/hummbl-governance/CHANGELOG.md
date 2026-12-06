@@ -13,6 +13,28 @@ Proposed next release: **1.6.0**. This change is a breaking default and is
 not tagged or published from this PR.
 
 ### Security
+- **Kernel `operator_approval` bypasses fixed (affects 1.5.x; #632, #633, #634, #637, #638):**
+  `recovery_verifier` (K10), `doctrine_amendment` (D7), `canon_registry` (D5),
+  `authority_sweeper`, `agent_registry`, and `doctrine_engine` previously checked
+  truthiness (`if not operator_approval`), allowing truthy non-boolean values such as
+  `"false"` or `1` to bypass operator-approval gates. All approval gates now require
+  literal `True` (`is True`) and non-blank approver identifiers.
+- **Authority numeric-cap bypass fixed (affects 1.5.x; #642):**
+  `AuthorityEngine._check_structured_limit()` previously skipped non-numeric context
+  values and let `NaN` pass `"must not exceed <N> <metric>"` caps (`NaN > cap` is
+  `False`). Non-finite (`NaN`/`Inf`), boolean, and non-numeric values now fail closed.
+  `_check_charter()` also blocks path traversal in `role_id`.
+- **Doctrine D1/D4 containment hardening (#638, #647):**
+  `DoctrineEngine.validate_playground_context()` (D1) and
+  `validate_divergence_containment()` (D4) now normalize paths and block `../`
+  traversal, absolute paths, and case-insensitive convergent surface paths
+  (`fleet`, `rules`, `skills`, `agents`, `services`).
+- **Receipt, Merkle, and HMAC hardening (#636, #640, #643, #645, #647):**
+  `ReceiptEngine` blocks `agent_id` path traversal and flushes/fsyncs JSONL appends;
+  `coordination_bus` and `Receipt.verify_signature()` reject empty HMAC secrets;
+  `merkle_anchor` rejects negative/out-of-range/malformed-hex proofs and enforces
+  index exhaustion on unsized inclusion proofs; `AgentToken.token_value` and
+  `AgentCredential.token` use `repr=False` to prevent secret leakage in logs.
 - Cached governance MCP and REST kill-switch instances now re-verify existing
   signed state on every read, including external halts and operator releases.
   Missing or corrupt state fails closed; first startup requires explicit signed
@@ -46,6 +68,15 @@ not tagged or published from this PR.
   `AgentRegistry`. This path does not set `allow_unregistered_agents`.
 
 ### Changed
+- **Fixed BCa bootstrap `_norm_ppf` calculation (affects 1.5.x; #606):**
+  Corrected the Beasley-Springer-Moro normal quantile approximation in
+  `hummbl_governance.stats` (previously returned incorrect confidence-interval
+  bounds for BCa bootstrap estimates).
+- **Stricter numeric & JSON validation (#614, #617, #618):**
+  EAL canonical hashing now enforces `allow_nan=False` (records with `NaN` raise
+  `ValueError`); `BaseBenchmark` rejects float `iterations`/`bootstrap_samples`
+  and non-finite/bool custom metrics; `GovernanceLifecycle` fails closed on
+  invalid or non-finite cost estimates.
 - **ADR-025 O2 one-release shim:** `hummbl_governance.cognition` writes are
   deprecated. `append_entry` emits `DeprecationWarning` and, when
   `hummbl_cognition` is importable, delegates to

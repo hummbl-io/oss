@@ -40,6 +40,7 @@ Enforcement:
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, TypeVar
@@ -163,6 +164,8 @@ class MutationGate:
         Returns:
             Risk level string: LOW, MEDIUM, HIGH, or CRITICAL.
         """
+        if not isinstance(mutation_type, str):
+            return MutationLevel.HIGH
         return _MUTATION_RISK_MAP.get(mutation_type, MutationLevel.HIGH)
 
     def check(self, request: MutationRequest) -> GateResult:
@@ -368,6 +371,8 @@ class MutationGate:
         self.gate_log.parent.mkdir(parents=True, exist_ok=True)
         with open(self.gate_log, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         result.logged = True
 
     def list_decisions(
@@ -385,14 +390,21 @@ class MutationGate:
         if not self.gate_log.exists():
             return []
         decisions = []
-        for line in self.gate_log.read_text().strip().split("\n"):
-            if line:
+        for line in self.gate_log.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
                 entry = json.loads(line)
-                if agent_id is not None and entry.get("agent_id") != agent_id:
-                    continue
-                if permitted is not None and entry.get("permitted") != permitted:
-                    continue
-                decisions.append(entry)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if agent_id is not None and entry.get("agent_id") != agent_id:
+                continue
+            if permitted is not None and entry.get("permitted") != permitted:
+                continue
+            decisions.append(entry)
         return decisions
 
 
