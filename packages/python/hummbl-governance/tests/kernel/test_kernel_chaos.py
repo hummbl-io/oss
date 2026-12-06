@@ -274,8 +274,8 @@ class TestChaosSequenceEngine:
 
             # Fail-closed (K4, ruled 2026-12-05): a wrong-typed counters
             # entry is corruption — refuse to load rather than sanitize.
-with pytest.raises(KernelPanic):
-    SequenceEngine(Path(tmpdir))
+            with pytest.raises(KernelPanic):
+                SequenceEngine(Path(tmpdir))
 
 
 class TestChaosKernelIntegration:
