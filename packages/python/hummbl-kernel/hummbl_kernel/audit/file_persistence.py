@@ -11,7 +11,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 _SAFE_AUDIT_TRAIL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
@@ -28,7 +28,7 @@ class AuditTrailPersistence:
     Files are organized by mission_id in a dedicated audit_trails directory.
     """
 
-    def __init__(self, base_dir: str = "_state/audit_trails", signing_key: Optional[str] = None):
+    def __init__(self, base_dir: str = "_state/audit_trails", signing_key: str | None = None):
         """
         Initialize audit trail persistence.
 
@@ -72,7 +72,7 @@ class AuditTrailPersistence:
             hashlib.sha256,
         ).hexdigest()
 
-    def _sign_audit_trail(self, audit_trail: Dict[str, Any]) -> Dict[str, Any]:
+    def _sign_audit_trail(self, audit_trail: dict[str, Any]) -> dict[str, Any]:
         """Add HMAC signature to audit trail"""
         # Serialize without signature field
         audit_trail_copy = audit_trail.copy()
@@ -85,7 +85,7 @@ class AuditTrailPersistence:
         audit_trail["signature"] = signature
         return audit_trail
 
-    def _verify_signature(self, audit_trail: Dict[str, Any]) -> bool:
+    def _verify_signature(self, audit_trail: dict[str, Any]) -> bool:
         """Verify HMAC signature of audit trail"""
         if not isinstance(audit_trail, dict) or "signature" not in audit_trail:
             logger.warning("Audit trail missing signature")
@@ -110,7 +110,7 @@ class AuditTrailPersistence:
 
         return is_valid
 
-    def save_audit_trail(self, audit_trail: Dict[str, Any]) -> bool:
+    def save_audit_trail(self, audit_trail: dict[str, Any]) -> bool:
         """
         Save audit trail to disk with HMAC signature.
 
@@ -146,11 +146,11 @@ class AuditTrailPersistence:
             logger.info(f"Saved audit trail: {audit_trail_id}")
             return True
 
-        except Exception as e:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
             logger.error(f"Failed to save audit trail: {e}")
             return False
 
-    def load_audit_trail(self, audit_trail_id: str) -> Optional[Dict[str, Any]]:
+    def load_audit_trail(self, audit_trail_id: str) -> dict[str, Any] | None:
         """
         Load audit trail from disk with signature verification.
 
@@ -182,11 +182,11 @@ class AuditTrailPersistence:
             logger.info(f"Loaded audit trail: {audit_trail_id}")
             return audit_trail
 
-        except Exception as e:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
             logger.error(f"Failed to load audit trail: {e}")
             return None
 
-    def list_audit_trails(self, mission_id: Optional[str] = None) -> List[str]:
+    def list_audit_trails(self, mission_id: str | None = None) -> list[str]:
         """
         List audit trail IDs, optionally filtered by mission_id.
 
@@ -209,12 +209,12 @@ class AuditTrailPersistence:
                 if mission_id is None or audit_trail.get("mission_id") == mission_id:
                     audit_trail_ids.append(audit_trail.get("audit_trail_id"))
 
-            except Exception as e:
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
                 logger.warning(f"Failed to read audit trail file {file_path}: {e}")
 
         return audit_trail_ids
 
-    def get_audit_trail_stats(self) -> Dict[str, Any]:
+    def get_audit_trail_stats(self) -> dict[str, Any]:
         """
         Get statistics about stored audit trails.
 
@@ -223,7 +223,7 @@ class AuditTrailPersistence:
         """
         total_files = 0
         total_size_bytes = 0
-        mission_counts: Dict[str, int] = {}
+        mission_counts: dict[str, int] = {}
 
         for file_path in self.base_dir.glob("*.json"):
             try:
@@ -237,7 +237,7 @@ class AuditTrailPersistence:
                 mission_id = audit_trail.get("mission_id", "unknown")
                 mission_counts[mission_id] = mission_counts.get(mission_id, 0) + 1
 
-            except Exception as e:
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
                 logger.warning(f"Failed to read audit trail file {file_path}: {e}")
 
         return {
@@ -250,11 +250,11 @@ class AuditTrailPersistence:
 
 
 # Singleton instance for use across the application
-_persistence_instance: Optional[AuditTrailPersistence] = None
+_persistence_instance: AuditTrailPersistence | None = None
 
 
 def get_persistence(
-    base_dir: str = "_state/audit_trails", signing_key: Optional[str] = None
+    base_dir: str = "_state/audit_trails", signing_key: str | None = None
 ) -> AuditTrailPersistence:
     """
     Get singleton persistence instance.
