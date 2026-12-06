@@ -454,21 +454,8 @@ def crawl_all(providers_data, registry_entries, provider_filter=None, dry_run=Fa
 
 
 def _sanitize_error_for_log(error):
-    """Redact potentially sensitive values from error text before logging."""
-    text = str(error)
-    # Redact common secret-bearing key/value patterns.
-    text = re.sub(
-        r"(?i)\b(api[_\-\s]*key|password|passwd|token|secret|bearer)\b\s*[:=]\s*([^\s,;]+)",
-        r"\1=<redacted>",
-        text,
-    )
-    # Redact env var style credential identifiers (e.g. OPENAI_API_KEY).
-    text = re.sub(
-        r"\b[A-Z0-9_]*(API_KEY|TOKEN|PASSWORD|SECRET)[A-Z0-9_]*\b",
-        "<redacted>",
-        text,
-    )
-    return text
+    """Return a fixed, non-sensitive label; never the error's own text."""
+    return f"{type(error).__name__} (details withheld)"
 
 
 def _print_results(verified_ids, new_discovered, errors, final):
