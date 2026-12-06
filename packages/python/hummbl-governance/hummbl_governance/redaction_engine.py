@@ -23,6 +23,7 @@ log integrity.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -59,8 +60,10 @@ class RedactionEngine:
         redaction_key: bytes,
         additional_stores: list[Path] | None = None,
     ):
+        if not isinstance(redaction_key, (bytes, bytearray)) or not redaction_key:
+            raise ValueError("redaction_key must be non-empty bytes")
         self.audit_log_path = audit_log_path
-        self.redaction_key = redaction_key
+        self.redaction_key = bytes(redaction_key)
         self.additional_stores = additional_stores or []
         self._lock = threading.RLock()
         self._redactions: dict[str, RedactionReceipt] = {}
@@ -196,6 +199,9 @@ class RedactionEngine:
                 
             try:
                 data = json.loads(line)
+                if not isinstance(data, dict):
+                    lines_to_write.append(line)
+                    continue
                 modified = self._redact_dict(data, data_subject_id, pii_fields, preserve_for_legal_claims)
                 if modified:
                     affected += 1
@@ -219,6 +225,8 @@ class RedactionEngine:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     f.writelines(lines_to_write)
+                    f.flush()
+                    os.fsync(f.fileno())
                 os.replace(tmp_name, file_path)
             except Exception:
                 try:
@@ -292,7 +300,7 @@ class RedactionEngine:
                     "tuple_data": receipt.to_dict(),
                     "signature": receipt.receipt_hmac
                 }
-                f.write(json.dumps(entry, separators=(",", ":")) + "\n")
+                f.write(json.dumps(entry, separators=(",", ":"), allow_nan=False) + "\n")
                 f.flush()
                 os.fsync(f.fileno())
         except OSError as e:
