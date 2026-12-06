@@ -147,6 +147,8 @@ class DelegationTokenManager:
                         "Tokens will be invalid after process restart."
                     )
                     secret = os.urandom(32)
+            elif not isinstance(secret, bytes) or len(secret) == 0:
+                raise ValueError("secret must be non-empty bytes")
             self._secret = secret
             self._ed25519_private_key = None
             self._ed25519_public_key = None

@@ -46,12 +46,27 @@ Reference:
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable
+from typing import Any
+
+
+def _validate_nonneg_finite(value: Any, name: str) -> float:
+    """Validate that a numeric field is a non-negative finite number (not bool)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a non-negative finite number, got {value!r}")
+    try:
+        numeric = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} overflows float range: {value!r}") from exc
+    if not math.isfinite(numeric) or numeric < 0.0:
+        raise ValueError(f"{name} must be a non-negative finite number, got {value!r}")
+    return numeric
 
 
 class ContractPhase(Enum):
@@ -75,6 +90,19 @@ class Bid:
     capability: float = 1.0
     estimated_seconds: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.bidder, str) or not self.bidder.strip():
+            raise ValueError(f"bidder must be a non-empty string, got {self.bidder!r}")
+        object.__setattr__(self, "cost", _validate_nonneg_finite(self.cost, "cost"))
+        object.__setattr__(
+            self, "capability", _validate_nonneg_finite(self.capability, "capability")
+        )
+        object.__setattr__(
+            self,
+            "estimated_seconds",
+            _validate_nonneg_finite(self.estimated_seconds, "estimated_seconds"),
+        )
 
     @property
     def cost_capability_ratio(self) -> float:
@@ -144,6 +172,11 @@ class ContractNetManager:
         min_trust_tier: str = "low",
         default_strategy: str = "lowest_cost",
     ) -> None:
+        if default_strategy not in _STRATEGIES:
+            raise ValueError(
+                f"Unknown default_strategy {default_strategy!r}. "
+                f"Available: {', '.join(_STRATEGIES)}"
+            )
         self._announcements: dict[str, TaskAnnouncement] = {}
         self._min_trust_tier = min_trust_tier
         self._default_strategy = default_strategy
@@ -169,13 +202,14 @@ class ContractNetManager:
         Returns:
             announcement_id for submitting bids.
         """
+        deadline = _validate_nonneg_finite(deadline_seconds, "deadline_seconds")
         ann_id = str(uuid.uuid4())
         announcement = TaskAnnouncement(
             announcement_id=ann_id,
             announcer=announcer,
             task_id=task_id,
             requirements=requirements or {},
-            deadline_seconds=deadline_seconds,
+            deadline_seconds=deadline,
             phase=ContractPhase.ANNOUNCED,
             created_at=time.monotonic(),
             metadata=metadata or {},
@@ -196,6 +230,8 @@ class ContractNetManager:
             True if bid was accepted, False if announcement not found,
             expired, or not in bidding phase.
         """
+        if not isinstance(bid, Bid):
+            raise TypeError(f"bid must be a Bid instance, got {type(bid).__name__}")
         with self._lock:
             ann = self._announcements.get(announcement_id)
             if ann is None:

@@ -19,10 +19,9 @@ import os
 import pathlib
 import re
 import tomllib
-import urllib.request
 import urllib.error
-from dataclasses import dataclass, field
-from typing import Sequence
+import urllib.request
+from dataclasses import dataclass
 
 
 class DependencyAuditError(RuntimeError):
@@ -65,13 +64,18 @@ def parse_pyproject_toml(filepath: str | pathlib.Path) -> list[Dependency]:
         return []
 
     deps: list[Dependency] = []
-    project = data.get("project", {})
-    deps_list = project.get("dependencies", [])
+    project = data.get("project")
+    if not isinstance(project, dict):
+        return deps
+    raw_deps = project.get("dependencies")
+    deps_list: list[str] = [d for d in raw_deps if isinstance(d, str)] if isinstance(raw_deps, list) else []
 
     # Optional dependencies
-    optional = project.get("optional-dependencies", {})
-    for group in optional.values():
-        deps_list.extend(group)
+    optional = project.get("optional-dependencies")
+    if isinstance(optional, dict):
+        for group in optional.values():
+            if isinstance(group, list):
+                deps_list.extend(d for d in group if isinstance(d, str))
 
     for dep_str in deps_list:
         parsed = _parse_pep508(dep_str)
@@ -175,10 +179,17 @@ def parse_package_json(filepath: str | pathlib.Path) -> list[Dependency]:
     except (OSError, json.JSONDecodeError):
         return []
 
+    if not isinstance(data, dict):
+        return []
+
     deps: list[Dependency] = []
     for section in ("dependencies", "devDependencies", "peerDependencies"):
-        section_deps = data.get(section, {})
+        section_deps = data.get(section)
+        if not isinstance(section_deps, dict):
+            continue
         for name, version_spec in section_deps.items():
+            if not isinstance(name, str) or not isinstance(version_spec, str):
+                continue
             # npm version specs: "1.2.3", "^1.2.3", "~1.2.3", ">=1.0.0", "*"
             version = version_spec.lstrip("^~>=< ")
             if version == "*" or version == "latest":
@@ -212,14 +223,18 @@ def parse_go_mod(filepath: str | pathlib.Path) -> list[Dependency]:
             in_require_block = False
             continue
         if in_require_block:
-            parts = line.split()
+            if not line or line.startswith("//"):
+                continue
+            code_part = line.split("//", 1)[0].strip()
+            parts = code_part.split()
             if len(parts) >= 2:
                 deps.append(Dependency(
                     name=parts[0], version=parts[1].lstrip("v"),
                     ecosystem="Go", source_file=str(filepath),
                 ))
         elif line.startswith("require "):
-            parts = line[len("require "):].split()
+            code_part = line[len("require "):].split("//", 1)[0].strip()
+            parts = code_part.split()
             if len(parts) >= 2:
                 deps.append(Dependency(
                     name=parts[0], version=parts[1].lstrip("v"),
@@ -232,6 +247,7 @@ def parse_go_mod(filepath: str | pathlib.Path) -> list[Dependency]:
 # --- OSV.dev API client ---
 
 _OSV_URL = "https://api.osv.dev/v1/query"
+_MAX_OSV_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB safety cap
 
 
 def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) -> list[dict]:
@@ -265,8 +281,13 @@ def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) ->
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+            raw = resp.read(_MAX_OSV_RESPONSE_BYTES + 1)
+            if len(raw) > _MAX_OSV_RESPONSE_BYTES:
+                raise DependencyAuditError(
+                    f"OSV response exceeded {_MAX_OSV_RESPONSE_BYTES} byte cap for {ecosystem}:{name}@{version}"
+                )
+            data = json.loads(raw.decode("utf-8"))
     except (OSError, urllib.error.URLError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise DependencyAuditError(
             f"OSV lookup did not complete for {ecosystem}:{name}@{version}"

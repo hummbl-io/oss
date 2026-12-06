@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -355,13 +356,16 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 def cmd_state(args: argparse.Namespace) -> int:
     """Show current shared state."""
-    state_path = args.state
-    if state_path is None:
-        # Default path relative to ledger
-        ledger_path = args.ledger or "_state/cognition/ledger.jsonl"
-        state_path = str(Path(ledger_path).parent / "state.json")
+    from hummbl_cognition.ledger_writer import _resolve_ledger_path
 
-    path = Path(state_path)
+    state_path = args.state
+    if state_path is None and args.ledger is None:
+        state_path = os.environ.get("COGNITION_STATE") or None
+    path = (
+        Path(state_path)
+        if state_path is not None
+        else _resolve_ledger_path(args.ledger).parent / "state.json"
+    )
     if not path.exists():
         print("No shared state file found.")
         print(f"Expected at: {path}")

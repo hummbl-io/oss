@@ -108,6 +108,8 @@ def get_fm(fm_id: str) -> FailureModeRecord | None:
 
     Returns None if the ID is not in the registry.
     """
+    if not isinstance(fm_id, str):
+        return None
     return _load_fm_registry().get(fm_id)
 
 
@@ -121,6 +123,8 @@ def classify_subclass(subclass: str) -> list[str]:
         List of FM codes that apply to this subclass, e.g. ["FM15"].
         Empty list if the subclass has no mapping.
     """
+    if not isinstance(subclass, str):
+        return []
     return list(_load_mappings().get(subclass, []))
 
 

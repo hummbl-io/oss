@@ -156,10 +156,12 @@ class EvolutionLineage:
         drift_threshold: float = 0.3,
         allowed_modification_types: frozenset[str] | None = None,
     ) -> None:
-        if drift_threshold < 0:
-            raise ValueError("drift_threshold must be non-negative")
-        self._drift_threshold = drift_threshold
-        self._allowed_modification_types = allowed_modification_types or DEFAULT_ALLOWED_MODIFICATION_TYPES
+        self._drift_threshold = _validate_nonneg_finite(drift_threshold, "drift_threshold")
+        self._allowed_modification_types = (
+            DEFAULT_ALLOWED_MODIFICATION_TYPES
+            if allowed_modification_types is None
+            else frozenset(allowed_modification_types)
+        )
         self._variants: dict[str, VariantRecord] = {}
         self._modifications: dict[str, list[ModificationRecord]] = {}
         self._children: dict[str, list[str]] = {}
@@ -279,9 +281,11 @@ class EvolutionLineage:
         Returns:
             Drift reports ordered by generation, then variant ID.
         """
-        drift_threshold = self._drift_threshold if threshold is None else threshold
-        if drift_threshold < 0:
-            raise ValueError("threshold must be non-negative")
+        drift_threshold = (
+            self._drift_threshold
+            if threshold is None
+            else _validate_nonneg_finite(threshold, "threshold")
+        )
 
         with self._lock:
             variants = list(self._variants.values())
@@ -314,19 +318,35 @@ class EvolutionLineage:
             self._children.clear()
 
 
+def _validate_nonneg_finite(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"{name} must be a non-negative finite number")
+    try:
+        numeric = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be a non-negative finite number") from exc
+    if not math.isfinite(numeric) or numeric < 0:
+        raise ValueError(f"{name} must be a non-negative finite number")
+    return numeric
+
+
 def _validate_variant_shape(variant: VariantRecord) -> None:
     if not variant.id:
         raise ValueError("variant id is required")
     if variant.parent_id == variant.id:
         raise ValueError("variant cannot parent itself")
-    if variant.generation < 0:
-        raise ValueError("variant generation must be non-negative")
+    if isinstance(variant.generation, bool) or not isinstance(variant.generation, int) or variant.generation < 0:
+        raise ValueError("variant generation must be a non-negative integer")
     for key, value in variant.fitness.items():
         if not key:
             raise ValueError("fitness metric names cannot be empty")
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise ValueError(f"fitness metric must be numeric: {key}")
-        if not math.isfinite(value):
+        try:
+            is_finite = math.isfinite(value)
+        except OverflowError as exc:
+            raise ValueError(f"fitness metric must be finite: {key}") from exc
+        if not is_finite:
             raise ValueError(f"fitness metric must be finite: {key}")
 
 

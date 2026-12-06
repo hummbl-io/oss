@@ -23,6 +23,7 @@ import hmac
 import json
 import logging
 import os
+import re
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -38,6 +39,9 @@ from .providers import (
 )
 
 log = logging.getLogger("bus-ingress-webhook")
+
+MAX_REQUEST_BODY = 1_048_576
+_QUERY_SECRET_RE = re.compile(r"([?&](?:token|secret)=)[^&\s]*", re.IGNORECASE)
 
 
 def _now_z() -> str:
@@ -140,7 +144,18 @@ def make_handler(normalizer: Normalizer, channel_tokens: dict[str, str]):
                 self._json(401, {"detail": "unauthorized"})
                 return
 
-            length = int(self.headers.get("Content-Length", 0))
+            raw_len = self.headers.get("Content-Length", "0")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                self._json(400, {"detail": "invalid Content-Length"})
+                return
+            if length < 0:
+                self._json(400, {"detail": "invalid Content-Length"})
+                return
+            if length > MAX_REQUEST_BODY:
+                self._json(413, {"detail": "request body too large"})
+                return
             raw = self.rfile.read(length) if length else b""
 
             provider = detect_provider(self.headers, raw)
@@ -171,7 +186,7 @@ def make_handler(normalizer: Normalizer, channel_tokens: dict[str, str]):
                     probe = json.loads(raw)
                 except (json.JSONDecodeError, ValueError):
                     probe = {}
-                if probe.get("type") == "url_verification":
+                if isinstance(probe, dict) and probe.get("type") == "url_verification":
                     self._json(200, {"challenge": probe.get("challenge", "")})
                     return
 
@@ -189,7 +204,8 @@ def make_handler(normalizer: Normalizer, channel_tokens: dict[str, str]):
             self._handle_envs(channel, envs)
 
         def log_message(self, fmt, *args) -> None:  # quiet -> logging
-            log.info("%s %s", self.address_string(), fmt % args)
+            rendered = _QUERY_SECRET_RE.sub(r"\1REDACTED", fmt % args)
+            log.info("%s %s", self.address_string(), rendered)
 
     return _Handler
 

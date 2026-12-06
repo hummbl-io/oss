@@ -1,14 +1,73 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import sys
 import traceback
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 SERVER_NAME = "hummbl-mcp-voice"
 SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2024-11-05"
+REQUEST_TIMEOUT_SECONDS = 30
+MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
+_CALL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def _validate_call_id(call_id: object) -> str:
+    """Validate Vapi call_id to block authenticated API path traversal."""
+    if not call_id:
+        raise ValueError("call_id is required")
+    if not isinstance(call_id, str) or not _CALL_ID_RE.match(call_id):
+        raise ValueError("call_id must match ^[A-Za-z0-9_-]{1,128}$")
+    return call_id
+
+
+def _resolve_output_path(raw_output: object, default_name: str) -> Path:
+    """Confine download output_path strictly inside VAPI_OUTPUT_DIR (default cwd)."""
+    base_dir = Path(os.environ.get("VAPI_OUTPUT_DIR", os.getcwd())).resolve()
+    name = default_name if raw_output is None else raw_output
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("output_path must be a non-empty string")
+    if "\x00" in name:
+        raise ValueError("output_path must not contain NUL bytes")
+    candidate = Path(name)
+    target = (base_dir / candidate).resolve() if not candidate.is_absolute() else candidate.resolve()
+    try:
+        target.relative_to(base_dir)
+    except ValueError as exc:
+        raise ValueError(
+            f"output_path escapes allowed output directory {base_dir}"
+        ) from exc
+    if target.is_dir():
+        raise ValueError("output_path must not be a directory")
+    return target
+
+
+def _stream_to_file(response, target: Path) -> None:
+    """Stream HTTP response to target with a hard byte cap."""
+    written = 0
+    try:
+        with open(target, "wb") as f_out:
+            while True:
+                chunk = response.read(8192)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > MAX_DOWNLOAD_BYTES:
+                    raise ValueError(
+                        f"Download exceeded {MAX_DOWNLOAD_BYTES} byte limit"
+                    )
+                f_out.write(chunk)
+    except Exception:
+        if target.exists():
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        raise
 
 
 def get_api_key():
@@ -40,7 +99,7 @@ def tool_voice_dispatch_call(args: dict) -> dict:
     req.add_header("Content-Type", "application/json")
 
     try:
-        with urllib.request.urlopen(req) as response:  # nosec B310 - URL is a hardcoded https endpoint
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # nosec B310 - URL is a hardcoded https endpoint
             response_data = json.loads(response.read().decode("utf-8"))
             return {
                 "content": [
@@ -51,8 +110,8 @@ def tool_voice_dispatch_call(args: dict) -> dict:
                 ]
             }
     except urllib.error.HTTPError as e:
-        error_body = e.read().decode("utf-8")
-        raise RuntimeError(f"Voice dispatch failed ({e.code}): {error_body}")
+        error_body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Voice dispatch failed ({e.code}): {error_body}") from e
     except (OSError, ValueError) as e:
         raise RuntimeError(f"Voice dispatch request failed: {e}") from e
 
@@ -61,11 +120,10 @@ def tool_voice_retrieve_call_logs(args: dict) -> dict:
     """
     Downloads structured JSONL call logs for a specific call.
     """
-    call_id = args.get("call_id")
-    output_path = args.get("output_path", f"call_logs_{call_id}.jsonl.gz")
-
-    if not call_id:
-        raise ValueError("call_id is required")
+    call_id = _validate_call_id(args.get("call_id"))
+    output_path = _resolve_output_path(
+        args.get("output_path"), f"call_logs_{call_id}.jsonl.gz"
+    )
 
     api_key = get_api_key()
     url = f"https://api.vapi.ai/call/{call_id}/call-logs"
@@ -75,12 +133,8 @@ def tool_voice_retrieve_call_logs(args: dict) -> dict:
 
     try:
         # urllib follows 302 redirects by default
-        with urllib.request.urlopen(req) as response, open(output_path, "wb") as f_out:  # nosec B310 - URL is a hardcoded https endpoint
-            while True:
-                chunk = response.read(8192)
-                if not chunk:
-                    break
-                f_out.write(chunk)
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # nosec B310 - URL is a hardcoded https endpoint
+            _stream_to_file(response, output_path)
 
         return {
             "content": [
@@ -100,8 +154,8 @@ def tool_voice_retrieve_call_logs(args: dict) -> dict:
                     }
                 ]
             }
-        error_body = e.read().decode("utf-8")
-        raise RuntimeError(f"Failed to fetch call logs ({e.code}): {error_body}")
+        error_body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Failed to fetch call logs ({e.code}): {error_body}") from e
     except (OSError, ValueError) as e:
         raise RuntimeError(f"Log retrieval failed: {e}") from e
 
@@ -110,12 +164,11 @@ def tool_voice_download_recording(args: dict) -> dict:
     """
     Downloads the audio recording for a specific call.
     """
-    call_id = args.get("call_id")
+    call_id = _validate_call_id(args.get("call_id"))
     recording_type = args.get("recording_type", "stereo-recording")
-    output_path = args.get("output_path", f"recording_{call_id}.wav")
-
-    if not call_id:
-        raise ValueError("call_id is required")
+    output_path = _resolve_output_path(
+        args.get("output_path"), f"recording_{call_id}.wav"
+    )
 
     valid_types = [
         "mono-recording",
@@ -133,12 +186,8 @@ def tool_voice_download_recording(args: dict) -> dict:
     req.add_header("Authorization", f"Bearer {api_key}")
 
     try:
-        with urllib.request.urlopen(req) as response, open(output_path, "wb") as f_out:  # nosec B310 - URL is a hardcoded https endpoint
-            while True:
-                chunk = response.read(8192)
-                if not chunk:
-                    break
-                f_out.write(chunk)
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # nosec B310 - URL is a hardcoded https endpoint
+            _stream_to_file(response, output_path)
 
         return {
             "content": [
@@ -158,8 +207,8 @@ def tool_voice_download_recording(args: dict) -> dict:
                     }
                 ]
             }
-        error_body = e.read().decode("utf-8")
-        raise RuntimeError(f"Failed to fetch recording ({e.code}): {error_body}")
+        error_body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Failed to fetch recording ({e.code}): {error_body}") from e
     except (OSError, ValueError) as e:
         raise RuntimeError(f"Recording retrieval failed: {e}") from e
 
