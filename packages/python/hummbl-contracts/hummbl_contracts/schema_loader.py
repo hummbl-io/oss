@@ -49,10 +49,12 @@ def _resolve_schema_file(name: str) -> Path:
     """Resolve a logical schema name strictly within _SCHEMAS_DIR."""
     if not isinstance(name, str) or not name.strip():
         raise ValueError("Schema name must be a non-empty string")
-    if "\x00" in name or "\\" in name or name.startswith("/"):
+    if "\x00" in name or "\\" in name or name.startswith("/") or ":" in name:
         raise ValueError(f"Invalid schema name: {name!r}")
     if ".." in Path(name).parts:
         raise ValueError(f"Schema name must not contain path traversal: {name!r}")
+    if any(part in ("", ".") for part in name.split("/")):
+        raise ValueError(f"Invalid schema name: {name!r}")
 
     base = _SCHEMAS_DIR.resolve()
     for suffix in (".schema.json", ".json"):
