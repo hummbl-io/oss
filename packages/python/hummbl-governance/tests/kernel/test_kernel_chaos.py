@@ -272,8 +272,10 @@ class TestChaosSequenceEngine:
             # Write string instead of int
             engine.counters_file.write_text('{"agent": "not_a_number"}')
 
-            engine2 = SequenceEngine(Path(tmpdir))
-            assert engine2.current("agent") == 0
+            # Fail-closed (K4, ruled 2026-12-05): a wrong-typed counters
+            # entry is corruption — refuse to load rather than sanitize.
+            with pytest.raises(KernelPanic):
+                SequenceEngine(Path(tmpdir))
 
 
 class TestChaosKernelIntegration:
