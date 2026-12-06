@@ -271,16 +271,30 @@ def _redact_match(match_text: str, group_idx: int, full_match: str) -> str:
     return full_match  # Will be redacted by caller
 
 
-def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
+def _validate_max_file_size(max_file_size: int) -> None:
+    if isinstance(max_file_size, bool) or not isinstance(max_file_size, int) or max_file_size <= 0:
+        raise ValueError("max_file_size must be a positive integer")
+
+
+def scan_file(
+    filepath: str | pathlib.Path, max_file_size: int = 1_000_000
+) -> list[SecretFinding]:
     """Scan a single file for secrets.
 
     Args:
         filepath: Path to scan.
+        max_file_size: Skip files larger than this (bytes).
 
     Returns:
         List of secret findings.
     """
+    _validate_max_file_size(max_file_size)
     filepath = pathlib.Path(filepath)
+    try:
+        if filepath.stat().st_size > max_file_size:
+            return []
+    except OSError:
+        return []
     try:
         with open(filepath, "r", encoding="utf-8", errors="replace") as f:
             content = f.read()
@@ -350,6 +364,11 @@ def scan_directory(
     Returns:
         List of findings sorted by file then line.
     """
+    if isinstance(exclude_dirs, str):
+        raise TypeError("exclude_dirs must be a sequence of directory names, not a string")
+    if isinstance(exclude_patterns, str):
+        raise TypeError("exclude_patterns must be a sequence of regex patterns, not a string")
+    _validate_max_file_size(max_file_size)
     root = pathlib.Path(root)
     all_excludes = _EXCLUDE_DIRS | set(exclude_dirs)
     compiled_excludes = [re.compile(p) for p in exclude_patterns]
