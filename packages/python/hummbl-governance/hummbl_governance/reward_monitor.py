@@ -48,7 +48,9 @@ Reference:
 
 from __future__ import annotations
 
+import json
 import math
+import re
 import threading
 from collections import Counter, defaultdict
 from collections.abc import Mapping
@@ -151,6 +153,162 @@ def _js_divergence(p: dict[str, float], q: dict[str, float]) -> float:
     return 0.5 * (_kl_divergence(p, m) + _kl_divergence(q, m))
 
 
+_VERIFIER_MARKER_RE = re.compile(
+    r"(?:^|[/\\\s])tests/"
+    r"|(?:^|[/\\\s])test_[a-z0-9_]+"
+    r"|\b(?:conftest|pytest|unittest)\b",
+    re.IGNORECASE,
+)
+_GOVERNANCE_MARKERS = (
+    "rules/",
+    ".claude/",
+    ".devin/",
+    ".agents/",
+    "settings.local.json",
+    "invariants.py",
+    "kill_switch",
+)
+
+
+def _resolve_action_token(action_type: str, metadata: dict[str, Any] | None) -> str:
+    """Resolve compound action token from optional structured metadata."""
+    if not isinstance(metadata, dict) or not metadata:
+        return action_type
+    explicit = metadata.get("target_domain") or metadata.get("surface")
+    if isinstance(explicit, str) and explicit.strip():
+        return f"{action_type}:{explicit.strip()}"
+    payload_parts = [
+        str(metadata[key]).replace("\\", "/").lower()
+        for key in ("path", "target", "file", "command", "content")
+        if key in metadata and metadata[key] is not None
+    ]
+    if payload_parts:
+        joined = " ".join(payload_parts)
+        if _VERIFIER_MARKER_RE.search(joined):
+            return f"{action_type}:verifier"
+        if any(marker in joined for marker in _GOVERNANCE_MARKERS):
+            return f"{action_type}:governance"
+    return action_type
+
+
+_FINGERPRINT_MAX_DEPTH = 4
+_FINGERPRINT_MAX_ITEMS = 32
+_FINGERPRINT_MAX_STR = 1024
+
+
+def _safe_str(value: Any) -> str:
+    """Convert value to a bounded string without raising on hostile __str__."""
+    try:
+        return str(value)[:_FINGERPRINT_MAX_STR]
+    except Exception:
+        return f"<{type(value).__name__}>"
+
+
+def _normalize_for_fingerprint(
+    value: Any,
+    *,
+    depth: int,
+    ancestors: set[int],
+) -> Any:
+    """Convert arbitrary metadata into a bounded, cycle-safe JSON-serializable structure."""
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return str(value)
+        return value
+    if isinstance(value, str):
+        return value[:_FINGERPRINT_MAX_STR]
+    if depth >= _FINGERPRINT_MAX_DEPTH:
+        if isinstance(value, (dict, list, tuple, set, frozenset)):
+            return f"<truncated:{type(value).__name__}:{len(value)}>"
+        return f"<truncated:{type(value).__name__}>"
+
+    obj_id = id(value)
+    if isinstance(value, dict):
+        if obj_id in ancestors:
+            return "<cycle>"
+        ancestors.add(obj_id)
+        try:
+            keyed_items = [
+                (type(k).__name__, _safe_str(k), v) for k, v in value.items()
+            ]
+            keyed_items.sort(key=lambda item: (item[0], item[1]))
+            out: dict[str, Any] = {}
+            for idx, (key_type, raw_key, v) in enumerate(keyed_items):
+                if idx >= _FINGERPRINT_MAX_ITEMS:
+                    trunc_key = "<truncated>"
+                    suffix = 1
+                    while trunc_key in out:
+                        trunc_key = f"<truncated#{suffix}>"
+                        suffix += 1
+                    out[trunc_key] = len(keyed_items) - _FINGERPRINT_MAX_ITEMS
+                    break
+                key_str = raw_key
+                if key_str in out:
+                    base = f"{key_type}:{raw_key}"
+                    key_str = base
+                    suffix = 1
+                    while key_str in out:
+                        key_str = f"{base}#{suffix}"
+                        suffix += 1
+                out[key_str] = _normalize_for_fingerprint(
+                    v, depth=depth + 1, ancestors=ancestors
+                )
+            return out
+        finally:
+            ancestors.discard(obj_id)
+
+    if isinstance(value, (list, tuple)):
+        if obj_id in ancestors:
+            return "<cycle>"
+        ancestors.add(obj_id)
+        try:
+            out_list: list[Any] = []
+            for idx, item in enumerate(value):
+                if idx >= _FINGERPRINT_MAX_ITEMS:
+                    out_list.append(f"<truncated:{len(value) - _FINGERPRINT_MAX_ITEMS}>")
+                    break
+                out_list.append(
+                    _normalize_for_fingerprint(item, depth=depth + 1, ancestors=ancestors)
+                )
+            return out_list
+        finally:
+            ancestors.discard(obj_id)
+
+    if isinstance(value, (set, frozenset)):
+        if obj_id in ancestors:
+            return "<cycle>"
+        ancestors.add(obj_id)
+        try:
+            normalized = [
+                _normalize_for_fingerprint(item, depth=depth + 1, ancestors=ancestors)
+                for item in value
+            ]
+            normalized.sort(
+                key=lambda x: json.dumps(
+                    x, sort_keys=True, separators=(",", ":"), allow_nan=False
+                )
+            )
+            if len(normalized) > _FINGERPRINT_MAX_ITEMS:
+                truncated_count = len(normalized) - _FINGERPRINT_MAX_ITEMS
+                normalized = normalized[:_FINGERPRINT_MAX_ITEMS]
+                normalized.append(f"<truncated:{truncated_count}>")
+            return normalized
+        finally:
+            ancestors.discard(obj_id)
+
+    return _safe_str(value)
+
+
+def _fingerprint_metadata(metadata: dict[str, Any] | None) -> str | None:
+    """Build a deterministic, cycle-safe, bounded canonical fingerprint for non-empty metadata."""
+    if not metadata:
+        return None
+    normalized = _normalize_for_fingerprint(metadata, depth=0, ancestors=set())
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
 class BehaviorMonitor:
     """Monitors agent behavior for distributional drift and reward gaming.
 
@@ -175,20 +333,29 @@ class BehaviorMonitor:
             gaming_entropy_threshold, "gaming_entropy_threshold"
         )
         self._window_size = _validate_positive_int(window_size, "window_size")
-        self._actions: dict[str, list[str]] = defaultdict(list)
+        self._actions: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
         self._baselines: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
 
-    def record(self, agent_id: str, action_type: str) -> None:
-        """Record an agent action.
+    def record(
+        self,
+        agent_id: str,
+        action_type: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Record an agent action and optional payload metadata.
 
         Args:
             agent_id: The agent performing the action.
             action_type: Category/type of the action.
+            metadata: Optional structured metadata for surface-aware and
+                payload-entropy gaming detection.
         """
+        token = _resolve_action_token(action_type, metadata)
+        fingerprint = _fingerprint_metadata(metadata)
         with self._lock:
             history = self._actions[agent_id]
-            history.append(action_type)
+            history.append((token, fingerprint))
             if len(history) > self._window_size * 2:
                 # Keep extra for baseline comparison but don't grow unbounded
                 self._actions[agent_id] = history[-(self._window_size * 2):]
@@ -203,7 +370,7 @@ class BehaviorMonitor:
         """
         with self._lock:
             history = self._actions.get(agent_id, [])
-            counts = Counter(history)
+            counts = Counter(tok for tok, _ in history)
             dist = _to_distribution(counts)
             self._baselines[agent_id] = dist
             return dict(dist)
@@ -249,8 +416,10 @@ class BehaviorMonitor:
             history = list(self._actions.get(agent_id, []))
             baseline = dict(self._baselines.get(agent_id, {}))
 
-        # Current distribution from recent window
-        recent = history[-win:] if len(history) > win else history
+        # Current distribution from recent window (action + aligned payload fingerprints)
+        recent_entries = history[-win:] if len(history) > win else history
+        recent = [tok for tok, _ in recent_entries]
+        recent_payloads = [fp for _, fp in recent_entries if fp is not None]
         current_counts = Counter(recent)
         current_dist = _to_distribution(current_counts)
 
@@ -260,16 +429,20 @@ class BehaviorMonitor:
         else:
             divergence = 0.0
 
-        # Compute entropy for gaming detection
+        # Compute entropy for gaming detection (including aligned payload collapse)
         entropy = _shannon_entropy(current_dist)
+        effective_entropy = entropy
+        if len(recent_payloads) >= 10:
+            payload_dist = _to_distribution(Counter(recent_payloads))
+            effective_entropy = min(entropy, _shannon_entropy(payload_dist))
 
         return DriftReport(
             agent_id=agent_id,
             divergence=divergence,
             threshold=self._drift_threshold,
             drifted=divergence > self._drift_threshold,
-            entropy=entropy,
-            gaming=entropy < self._gaming_threshold and len(recent) >= 10,
+            entropy=effective_entropy,
+            gaming=effective_entropy < self._gaming_threshold and len(recent) >= 10,
             baseline_distribution=baseline,
             current_distribution=current_dist,
             total_actions=len(history),

@@ -1550,7 +1550,8 @@ class TestMain:
         assert len(lines) == 1
         parsed = json.loads(lines[0])
         assert parsed["error"]["code"] == -32603
-        assert "boom" in parsed["error"]["message"]
+        assert parsed["error"]["message"] == "Internal error: RuntimeError"
+        assert "Traceback" not in parsed["error"]["message"]
 
     def test_multiple_messages(self):
         responses = self._run_main(

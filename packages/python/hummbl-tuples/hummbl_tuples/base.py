@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import hmac
 import json
 import uuid
 from dataclasses import dataclass, field, fields
@@ -127,7 +128,35 @@ class TypedTuple:
             raise TypeError(
                 f"{type(self).__name__} does not support hash chaining (no previous_hash field)"
             )
-        return getattr(self, "previous_hash") == predecessor_hash
+        current = getattr(self, "previous_hash", None)
+        if current is None or predecessor_hash is None:
+            return current is None and predecessor_hash is None
+        if not isinstance(current, str) or not isinstance(predecessor_hash, str):
+            return False
+        return hmac.compare_digest(
+            current.encode("utf-8"), predecessor_hash.encode("utf-8")
+        )
+
+    @classmethod
+    def _flatten_payload(
+        cls: Type[T], data: Dict[str, Any], envelope_names: set[str]
+    ) -> Dict[str, Any]:
+        """Flatten nested tuple_data without allowing it to shadow envelope keys."""
+        flat: Dict[str, Any] = {}
+        if "tuple_data" in data:
+            raw_tuple_data = data["tuple_data"]
+            if not isinstance(raw_tuple_data, dict):
+                raise ValueError(
+                    f"{cls.__name__}.from_dict(): 'tuple_data' must be a dict, "
+                    f"got {type(raw_tuple_data).__name__}"
+                )
+            flat.update(
+                {k: v for k, v in raw_tuple_data.items() if k not in envelope_names}
+            )
+        for key in envelope_names:
+            if key in data:
+                flat[key] = data[key]
+        return flat
 
     @classmethod
     def from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
@@ -140,21 +169,23 @@ class TypedTuple:
         Raises ValueError with field-level detail if input is invalid.
         """
         if not isinstance(data, dict):
-            raise ValueError(f"{cls.__name__}.from_dict() expected dict, got {type(data).__name__}")
-        flat: Dict[str, Any] = {}
+            raise ValueError(
+                f"{cls.__name__}.from_dict() expected dict, got {type(data).__name__}"
+            )
         envelope_names = set(cls._envelope_fields())
-        for key, value in data.items():
-            if key == "tuple_data" and isinstance(value, dict):
-                flat.update(value)
-            elif key in envelope_names:
-                flat[key] = value
+        flat = cls._flatten_payload(data, envelope_names)
         # Only pass keys that correspond to declared fields.
         valid = {f.name for f in fields(cls)}
         kwargs = {k: v for k, v in flat.items() if k in valid}
         # Check for required fields without defaults.
         for f in fields(cls):
-            if f.default is f.default_factory is dataclasses.MISSING and f.name not in kwargs:
-                raise ValueError(f"{cls.__name__}.from_dict(): missing required field '{f.name}'")
+            if (
+                f.default is f.default_factory is dataclasses.MISSING
+                and f.name not in kwargs
+            ):
+                raise ValueError(
+                    f"{cls.__name__}.from_dict(): missing required field '{f.name}'"
+                )
         return cls(**kwargs)
 
 

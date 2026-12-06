@@ -23,6 +23,8 @@ The Kernel verifies scope and limit before permitting exercise.
 from __future__ import annotations
 
 import json
+import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -96,6 +98,13 @@ class AuthorityEngine:
         self, policy: dict[str, Any], role_id: str, authority: str, context: dict[str, Any]
     ) -> AuthorityCheck:
         """Check authority against the structured JSON policy."""
+        if not isinstance(role_id, str) or not role_id.strip():
+            return AuthorityCheck(
+                permitted=False,
+                reason=f"Invalid role_id: {role_id!r}",
+            )
+        if not isinstance(context, dict):
+            context = {}
         roles = policy.get("roles", {})
         role_def = roles.get(role_id)
         if role_def is None:
@@ -316,9 +325,15 @@ class AuthorityEngine:
         if m_cap:
             cap_val = float(m_cap.group(1))
             metric_key = self._normalize_key(m_cap.group(2))
-            if metric_key in context and isinstance(context[metric_key], (int, float)):
-                if float(context[metric_key]) > cap_val:
-                    return f"Numeric limit exceeded: {metric_key}={context[metric_key]} > {cap_val:g}"
+            if metric_key in context:
+                raw_val = context[metric_key]
+                if isinstance(raw_val, bool) or not isinstance(raw_val, (int, float)):
+                    return f"Invalid non-numeric metric for limit {metric_key}: {raw_val!r}"
+                fval = float(raw_val)
+                if not math.isfinite(fval):
+                    return f"Non-finite metric for limit {metric_key}: {raw_val!r}"
+                if fval > cap_val:
+                    return f"Numeric limit exceeded: {metric_key}={raw_val} > {cap_val:g}"
 
         # 2. Class-scoped prerequisite rules: "cannot authorize <CLASS> without <Y>"
         class_lower = authority_class.lower()
@@ -346,14 +361,34 @@ class AuthorityEngine:
         role_charters_dir: Path | None,
     ) -> AuthorityCheck:
         """Fallback: check authority against markdown charter files."""
-        charter_path = (role_charters_dir or Path("_internal/governance/ai-roles")) / f"{role_id}.md"
+        if (
+            not isinstance(role_id, str)
+            or not role_id.strip()
+            or "/" in role_id
+            or "\\" in role_id
+            or ".." in role_id
+            or "\x00" in role_id
+        ):
+            return AuthorityCheck(
+                permitted=False,
+                reason=f"Invalid role_id for charter lookup: {role_id!r}",
+            )
+        base_dir = (role_charters_dir or Path("_internal/governance/ai-roles")).resolve()
+        charter_path = (base_dir / f"{role_id}.md").resolve()
+        try:
+            charter_path.relative_to(base_dir)
+        except ValueError:
+            return AuthorityCheck(
+                permitted=False,
+                reason=f"Role charter path escapes charters directory: {role_id!r}",
+            )
         if not charter_path.exists():
             return AuthorityCheck(
                 permitted=False,
                 reason=f"Role charter not found: {role_id}",
             )
 
-        charter_text = charter_path.read_text()
+        charter_text = charter_path.read_text(encoding="utf-8")
         authority_section = self._extract_authority_section(charter_text, authority)
 
         if not authority_section:
@@ -434,17 +469,27 @@ class AuthorityEngine:
             "limit": check.limit,
             "receipt_id": receipt_id,
         }
+        self.exercise_log.parent.mkdir(parents=True, exist_ok=True)
         with open(self.exercise_log, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
 
     def list_exercises(self, agent_id: str | None = None) -> list[dict[str, Any]]:
         """List authority exercises, optionally filtered by agent."""
         if not self.exercise_log.exists():
             return []
         exercises = []
-        for line in self.exercise_log.read_text().strip().split("\n"):
-            if line:
+        for line in self.exercise_log.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
                 entry = json.loads(line)
-                if agent_id is None or entry.get("agent_id") == agent_id:
-                    exercises.append(entry)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if agent_id is None or entry.get("agent_id") == agent_id:
+                exercises.append(entry)
         return exercises

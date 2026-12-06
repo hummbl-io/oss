@@ -1096,117 +1096,127 @@ TOOLS = [
 # ---------------------------------------------------------------------------
 # Tool dispatch
 # ---------------------------------------------------------------------------
-def handle_tool(name, arguments):
-    """Dispatch a tool call to the appropriate handler."""
+_ASSESSMENT_DIMS = (
+    ("stakeholder_agreement", "Stakeholder Agreement"),
+    ("information_completeness", "Information Completeness"),
+    ("solution_finality", "Solution Finality"),
+    ("learning_during_solving", "Learning During Solving"),
+    ("time_pressure_irreversibility", "Time Pressure & Irreversibility"),
+)
 
-    if name == "classify_problem":
-        desc = arguments.get("problem_description", "")
-        if not desc.strip():
-            return {"error": "problem_description is required and must be non-empty"}
-        return _classify_problem_text(desc)
 
-    elif name == "recommend_models":
-        tier = arguments.get("tier")
-        desc = arguments.get("problem_description", "")
+def _is_int_in_range(value, lo, hi):
+    return not isinstance(value, bool) and isinstance(value, int) and lo <= value <= hi
 
-        if tier is not None:
-            if not (1 <= tier <= 5):
-                return {"error": f"tier must be 1-5, got {tier}"}
-        elif desc.strip():
-            classification = _classify_problem_text(desc)
-            tier = classification["tier"]
-        else:
-            return {"error": "Provide either tier (1-5) or problem_description"}
 
-        tier_info = TIER_DEFINITIONS[tier]
-        recommendations = _get_model_recommendations(tier)
-        total_models = sum(
-            len(t["recommended_models"]) for t in recommendations.values()
+def _tool_classify_problem(arguments):
+    desc = arguments.get("problem_description", "")
+    if not isinstance(desc, str) or not desc.strip():
+        return {"error": "problem_description is required and must be a non-empty string"}
+    return _classify_problem_text(desc)
+
+
+def _tool_recommend_models(arguments):
+    tier = arguments.get("tier")
+    desc = arguments.get("problem_description", "")
+    if desc is not None and not isinstance(desc, str):
+        return {"error": "problem_description must be a string"}
+    desc = desc or ""
+
+    if tier is not None:
+        if not _is_int_in_range(tier, 1, 5):
+            return {"error": f"tier must be an integer 1-5, got {tier!r}"}
+    elif desc.strip():
+        classification = _classify_problem_text(desc)
+        tier = classification["tier"]
+    else:
+        return {"error": "Provide either tier (1-5) or problem_description"}
+
+    tier_info = TIER_DEFINITIONS[tier]
+    recommendations = _get_model_recommendations(tier)
+    total_models = sum(
+        len(t["recommended_models"]) for t in recommendations.values()
+    )
+    result = {
+        "tier": tier,
+        "tier_name": tier_info["name"],
+        "recommended_base_n": tier_info["base_n"],
+        "total_recommended_models": total_models,
+        "transformations": recommendations,
+    }
+    if desc.strip() and arguments.get("tier") is None:
+        result["classified_from_description"] = True
+        result["classification_note"] = (
+            "Tier was inferred from problem description via keyword analysis."
         )
+    return result
 
-        result = {
-            "tier": tier,
-            "tier_name": tier_info["name"],
-            "recommended_base_n": tier_info["base_n"],
-            "total_recommended_models": total_models,
-            "transformations": recommendations,
-        }
 
-        if desc.strip() and arguments.get("tier") is None:
-            result["classified_from_description"] = True
-            result["classification_note"] = (
-                "Tier was inferred from problem description via keyword analysis."
-            )
+def _tool_tier_assessment(arguments):
+    scores = {}
+    for key, _label in _ASSESSMENT_DIMS:
+        if key not in arguments:
+            return {"error": f"Missing required dimension: {key}"}
+        val = arguments[key]
+        if not _is_int_in_range(val, 0, 6):
+            return {"error": f"{key} must be an integer 0-6, got {val!r}"}
+        scores[key] = val
 
-        return result
+    total = sum(scores.values())
+    tier = _score_to_tier(total)
+    learning_tier = _score_to_learning_tier(total)
+    tier_info = TIER_DEFINITIONS[tier]
+    learning_info = LEARNING_TIERS[learning_tier]
 
-    elif name == "tier_assessment":
-        scores = {
-            "stakeholder_agreement": arguments["stakeholder_agreement"],
-            "information_completeness": arguments["information_completeness"],
-            "solution_finality": arguments["solution_finality"],
-            "learning_during_solving": arguments["learning_during_solving"],
-            "time_pressure_irreversibility": arguments["time_pressure_irreversibility"],
-        }
-
-        # Validate ranges
-        for dim, val in scores.items():
-            if not (0 <= val <= 6):
-                return {"error": f"{dim} must be 0-6, got {val}"}
-
-        total = sum(scores.values())
-        tier = _score_to_tier(total)
-        learning_tier = _score_to_learning_tier(total)
-        tier_info = TIER_DEFINITIONS[tier]
-        learning_info = LEARNING_TIERS[learning_tier]
-
-        result = {
-            "total_score": total,
-            "max_score": 30,
-            "tier": tier,
-            "tier_name": tier_info["name"],
-            "tier_definition": tier_info["definition"],
-            "dimension_scores": {},
-            "recommended_base_n": tier_info["base_n"],
-            "recommended_approach": tier_info["approach"],
-            "learning_tier": {
-                "tier": learning_tier,
-                "name": learning_info["name"],
-                "base_n": learning_info["base_n"],
-                "models_known": learning_info["models_known"],
-                "description": learning_info["description"],
-            },
-        }
-
-        dim_names = [
-            ("stakeholder_agreement", "Stakeholder Agreement"),
-            ("information_completeness", "Information Completeness"),
-            ("solution_finality", "Solution Finality"),
-            ("learning_during_solving", "Learning During Solving"),
-            ("time_pressure_irreversibility", "Time Pressure & Irreversibility"),
-        ]
-        for key, label in dim_names:
-            dim_info = SCORING_DIMENSIONS[key]
-            result["dimension_scores"][key] = {
+    result = {
+        "total_score": total,
+        "max_score": 30,
+        "tier": tier,
+        "tier_name": tier_info["name"],
+        "tier_definition": tier_info["definition"],
+        "dimension_scores": {
+            key: {
                 "label": label,
                 "score": scores[key],
                 "max": 6,
-                "question": dim_info["question"],
+                "question": SCORING_DIMENSIONS[key]["question"],
             }
+            for key, label in _ASSESSMENT_DIMS
+        },
+        "recommended_base_n": tier_info["base_n"],
+        "recommended_approach": tier_info["approach"],
+        "learning_tier": {
+            "tier": learning_tier,
+            "name": learning_info["name"],
+            "base_n": learning_info["base_n"],
+            "models_known": learning_info["models_known"],
+            "description": learning_info["description"],
+        },
+    }
 
-        # Boundary warning
-        boundaries = {9: (1, 2), 14: (2, 3), 19: (3, 4), 24: (4, 5)}
-        for boundary, (low_tier, high_tier) in boundaries.items():
-            if abs(total - boundary) <= 1:
-                result["boundary_note"] = (
-                    f"Score {total} is near the Tier {low_tier}/{high_tier} "
-                    f"boundary ({boundary}). Consider context and domain-specific "
-                    f"factors for final classification."
-                )
-                break
+    boundaries = {9: (1, 2), 14: (2, 3), 19: (3, 4), 24: (4, 5)}
+    for boundary, (low_tier, high_tier) in boundaries.items():
+        if abs(total - boundary) <= 1:
+            result["boundary_note"] = (
+                f"Score {total} is near the Tier {low_tier}/{high_tier} "
+                f"boundary ({boundary}). Consider context and domain-specific "
+                f"factors for final classification."
+            )
+            break
 
-        return result
+    return result
 
+
+def handle_tool(name, arguments):
+    """Dispatch a tool call to the appropriate handler."""
+    if not isinstance(arguments, dict):
+        return {"error": "Tool arguments must be an object"}
+    if name == "classify_problem":
+        return _tool_classify_problem(arguments)
+    elif name == "recommend_models":
+        return _tool_recommend_models(arguments)
+    elif name == "tier_assessment":
+        return _tool_tier_assessment(arguments)
     elif name == "framework_overview":
         return {
             "framework": "HUMMBL Unified Tier Framework v1.0",
@@ -1361,6 +1371,13 @@ def main():
             elif method == "tools/call":
                 tool_name = params.get("name", "")
                 arguments = params.get("arguments", {})
+                if not isinstance(arguments, dict):
+                    send_error(
+                        msg_id,
+                        -32602,
+                        "Invalid params: arguments must be an object",
+                    )
+                    continue
                 result = handle_tool(tool_name, arguments)
                 send_response(
                     msg_id,
@@ -1381,10 +1398,12 @@ def main():
                 send_error(msg_id, -32601, f"Method not found: {method}")
 
         except Exception as e:
+            sys.stderr.write(f"[utf-mcp] Internal error: {e}\n{traceback.format_exc()}\n")
+            sys.stderr.flush()
             send_error(
                 msg_id,
                 -32603,
-                f"Internal error: {e}\n{traceback.format_exc()}",
+                f"Internal error: {type(e).__name__}",
             )
 
 

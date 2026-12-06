@@ -52,7 +52,6 @@ _TIER_0_TOOLS: frozenset[str] = frozenset(
         "tracer_stats",
         "idp_query_governance",
         # Observability reads
-        "fleet_status",
         "agent_timeline",
         "bus_anomalies",
         "coordination_health",
@@ -136,6 +135,8 @@ def classify(tool_name: str) -> int:
     (subsequent call in a chain). This function returns 2 for potential chain
     tools; the caller promotes to 3 if a previous_hash is available.
     """
+    if not isinstance(tool_name, str):
+        return 1
     if tool_name in _TIER_0_TOOLS:
         return 0
     if tool_name in _TIER_2_TOOLS:
@@ -150,16 +151,16 @@ def classify_with_context(
 ) -> int:
     """Classify with chain context — promotes Tier 2 to Tier 3 if chained."""
     tier = classify(tool_name)
-    if tier == 2 and previous_hash is not None:
+    if tier == 2 and isinstance(previous_hash, str) and previous_hash.strip():
         return 3
     return tier
 
 
 def is_read(tool_name: str) -> bool:
     """Return True if the tool is a read-only operation (Tier 0)."""
-    return tool_name in _TIER_0_TOOLS
+    return isinstance(tool_name, str) and tool_name in _TIER_0_TOOLS
 
 
 def is_governed(tool_name: str) -> bool:
     """Return True if the tool requires full governance (Tier 2+)."""
-    return tool_name in _TIER_2_TOOLS
+    return isinstance(tool_name, str) and tool_name in _TIER_2_TOOLS

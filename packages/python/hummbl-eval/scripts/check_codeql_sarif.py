@@ -7,6 +7,20 @@ from collections import Counter
 from pathlib import Path
 
 
+def _extract_sarif_runs(document: object, path: Path) -> list[dict[str, object]]:
+    if not isinstance(document, dict):
+        raise TypeError(f"SARIF document in {path} must be a JSON object")
+    runs = document.get("runs", [])
+    if not isinstance(runs, list):
+        raise TypeError(f"SARIF 'runs' in {path} must be a list")
+    validated: list[dict[str, object]] = []
+    for run in runs:
+        if not isinstance(run, dict):
+            raise TypeError(f"SARIF run entry in {path} must be a JSON object")
+        validated.append(run)
+    return validated
+
+
 def summarize_sarif(directory: Path) -> tuple[int, dict[str, int]]:
     sarif_paths = sorted(directory.rglob("*.sarif"))
     if not sarif_paths:
@@ -15,9 +29,16 @@ def summarize_sarif(directory: Path) -> tuple[int, dict[str, int]]:
     rule_counts: Counter[str] = Counter()
     for path in sarif_paths:
         document = json.loads(path.read_text(encoding="utf-8"))
-        for run in document.get("runs", []):
-            for result in run.get("results", []):
-                rule_counts[result.get("ruleId") or "unknown-rule"] += 1
+        for run in _extract_sarif_runs(document, path):
+            results = run.get("results", [])
+            if not isinstance(results, list):
+                raise TypeError(f"SARIF 'results' in {path} must be a list")
+            for result in results:
+                if not isinstance(result, dict):
+                    raise TypeError(f"SARIF result entry in {path} must be a JSON object")
+                raw_rule = result.get("ruleId")
+                rule_id = raw_rule if isinstance(raw_rule, str) and raw_rule else "unknown-rule"
+                rule_counts[rule_id] += 1
 
     return len(sarif_paths), dict(sorted(rule_counts.items()))
 

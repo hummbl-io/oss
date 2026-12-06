@@ -215,13 +215,19 @@ class EnvelopeCryptosystem:
 
     def __init__(self, key_256: bytes, mac_key_256: bytes):
         """Initialize the cryptosystem with distinct 32-byte encryption and MAC keys."""
+        if not isinstance(key_256, (bytes, bytearray)):
+            raise TypeError("Encryption key must be bytes.")
+        if not isinstance(mac_key_256, (bytes, bytearray)):
+            raise TypeError("MAC key must be bytes.")
         if len(key_256) != 32:
             raise ValueError("Encryption key must be exactly 32-bytes (256-bit).")
         if len(mac_key_256) != 32:
             raise ValueError("MAC key must be exactly 32-bytes (256-bit).")
+        if hmac.compare_digest(key_256, mac_key_256):
+            raise ValueError("Encryption key and MAC key must be distinct.")
 
-        self.key = key_256
-        self.mac_key = mac_key_256
+        self.key = bytes(key_256)
+        self.mac_key = bytes(mac_key_256)
 
     def encrypt_envelope(self, plaintext: bytes) -> bytes:
         """Securely encrypt plaintext and sign ciphertext using Encrypt-then-MAC.
@@ -229,8 +235,11 @@ class EnvelopeCryptosystem:
         Returns:
             bytes: HMAC-SHA256 (32B) + IV (16B) + AES-256-CBC Ciphertext
         """
+        if not isinstance(plaintext, (bytes, bytearray)):
+            raise TypeError("Plaintext must be bytes.")
+        plaintext_bytes = bytes(plaintext)
         iv = secrets.token_bytes(16)
-        padded_plaintext = _pkcs7_pad(plaintext)
+        padded_plaintext = _pkcs7_pad(plaintext_bytes)
 
         if _HAS_CRYPTOGRAPHY:
             cipher = Cipher(algorithms.AES(self.key), modes.CBC(iv))
@@ -245,17 +254,23 @@ class EnvelopeCryptosystem:
 
     def decrypt_envelope(self, signed_envelope: bytes) -> bytes:
         """Verify the signature and decrypt the envelope with timing-safe comparison."""
-        if len(signed_envelope) < 64:
+        if not isinstance(signed_envelope, (bytes, bytearray)):
+            raise TypeError("Signed envelope must be bytes.")
+        envelope_bytes = bytes(signed_envelope)
+        if len(envelope_bytes) < 64:
             raise ValueError("Envelope payload is too small.")
 
-        supplied_mac = signed_envelope[:32]
-        envelope_body = signed_envelope[32:]
+        supplied_mac = envelope_bytes[:32]
+        envelope_body = envelope_bytes[32:]
         iv = envelope_body[:16]
         ciphertext = envelope_body[16:]
 
         computed_mac = hmac.new(self.mac_key, envelope_body, hashlib.sha256).digest()
         if not hmac.compare_digest(supplied_mac, computed_mac):
             raise PermissionError("Decryption Failure: Integrity validation failed.")
+
+        if len(ciphertext) % 16 != 0:
+            raise ValueError("Ciphertext length must be a multiple of 16 bytes.")
 
         if _HAS_CRYPTOGRAPHY:
             cipher = Cipher(algorithms.AES(self.key), modes.CBC(iv))

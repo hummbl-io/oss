@@ -44,6 +44,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 import uuid
@@ -60,6 +61,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_RETENTION_DAYS = 180
 ROTATION_SIZE_BYTES = 10 * 1024 * 1024  # 10MB
+_SAFE_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # Error codes
 E_AUDIT_INCOMPLETE = "E_AUDIT_INCOMPLETE"
@@ -110,6 +112,12 @@ class AuditLog:
         file_prefix: str = "governance",
         hmac_key: bytes | None = None,
     ):
+        if (
+            not isinstance(file_prefix, str)
+            or not _SAFE_PREFIX_RE.fullmatch(file_prefix)
+            or ".." in file_prefix
+        ):
+            raise ValueError(f"Invalid file_prefix: {file_prefix!r}")
         self._base_dir = Path(base_dir)
         self._retention_days = retention_days
         self._enable_async = enable_async
@@ -242,8 +250,13 @@ class AuditLog:
         )
 
         if self._hmac_key is not None and signature is not None:
+            if not isinstance(signature, str):
+                return False, E_AUDIT_SIGNATURE_INVALID
             expected = self._compute_signature(entry)
-            if not hmac.compare_digest(expected, signature):
+            if not hmac.compare_digest(
+                expected.encode("utf-8", errors="surrogateescape"),
+                signature.encode("utf-8", errors="surrogateescape"),
+            ):
                 return False, E_AUDIT_SIGNATURE_INVALID
 
         if self._enable_async:
@@ -298,6 +311,10 @@ class AuditLog:
                         self._current_file.chmod(0o600)
                     except OSError:
                         pass
+                with self._index_lock:
+                    if self._entry_index is not None:
+                        for entry in self._buffer:
+                            self._entry_index[entry.entry_id] = entry
                 self._buffer.clear()
                 return True, None
             except (IOError, OSError):
@@ -413,22 +430,41 @@ class AuditLog:
             except (IOError, OSError):
                 continue
 
+    def _extract_file_date(self, filepath: Path) -> datetime | None:
+        """Parse UTC date from ``<prefix>-YYYY-MM-DD.jsonl[.gz]`` filenames."""
+        name = filepath.name
+        prefix = f"{self._file_prefix}-"
+        if not name.startswith(prefix):
+            return None
+        rest = name[len(prefix) :]
+        for suffix in (".jsonl.gz", ".jsonl"):
+            if rest.endswith(suffix):
+                date_part = rest[: -len(suffix)]
+                try:
+                    return datetime.strptime(date_part, "%Y-%m-%d").replace(
+                        tzinfo=timezone.utc
+                    )
+                except ValueError:
+                    return None
+        return None
+
     def enforce_retention(self) -> int:
         """Enforce retention policy. Returns number of files deleted."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=self._retention_days)
         deleted = 0
         for filepath in self._base_dir.glob(f"{self._file_prefix}-*.jsonl*"):
-            try:
-                date_str = filepath.stem.split("-")[1:4]
-                file_date = datetime(
-                    int(date_str[0]), int(date_str[1]), int(date_str[2]),
-                    tzinfo=timezone.utc,
-                )
-                if file_date < cutoff:
+            file_date = self._extract_file_date(filepath)
+            if file_date is None:
+                continue
+            if file_date < cutoff:
+                try:
                     filepath.unlink()
                     deleted += 1
-            except (ValueError, IndexError):
-                continue
+                except OSError:
+                    continue
+        if deleted > 0:
+            with self._index_lock:
+                self._entry_index = None
         return deleted
 
     def explain(self, entry_id: str) -> list[AuditEntry]:
@@ -543,10 +579,13 @@ class AuditLog:
             for entry in log.query_by_intent("intent-1"):
                 assert log.verify_entry(entry), f"tampered: {entry.entry_id}"
         """
-        if self._hmac_key is None or entry.signature is None:
+        if self._hmac_key is None or not isinstance(entry.signature, str):
             return False
         expected = self._compute_signature(entry)
-        return hmac.compare_digest(expected, entry.signature)
+        return hmac.compare_digest(
+            expected.encode("utf-8", errors="surrogateescape"),
+            entry.signature.encode("utf-8", errors="surrogateescape"),
+        )
 
     def close(self) -> None:
         """Close file handles and flush buffers."""
