@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import stat
 import tempfile
 import threading
 from dataclasses import dataclass, field
@@ -118,6 +119,8 @@ class IdentityEngine:
 
     def _atomic_write_lines(self, path: Path, lines: list[str]) -> None:
         """Atomically write JSONL lines with fsync + os.replace."""
+        if path.exists() and not (path.stat().st_mode & stat.S_IWUSR):
+            raise PermissionError(f"refusing to overwrite read-only file: {path}")
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
         try:
