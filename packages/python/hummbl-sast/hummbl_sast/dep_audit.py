@@ -18,10 +18,11 @@ import json
 import os
 import pathlib
 import re
-import tomllib
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+
+import tomllib
 
 
 class DependencyAuditError(RuntimeError):
@@ -67,15 +68,7 @@ def parse_pyproject_toml(filepath: str | pathlib.Path) -> list[Dependency]:
     project = data.get("project")
     if not isinstance(project, dict):
         return deps
-    raw_deps = project.get("dependencies")
-    deps_list: list[str] = [d for d in raw_deps if isinstance(d, str)] if isinstance(raw_deps, list) else []
-
-    # Optional dependencies
-    optional = project.get("optional-dependencies")
-    if isinstance(optional, dict):
-        for group in optional.values():
-            if isinstance(group, list):
-                deps_list.extend(d for d in group if isinstance(d, str))
+    deps_list = _collect_dep_strings(project)
 
     for dep_str in deps_list:
         parsed = _parse_pep508(dep_str)
@@ -87,6 +80,21 @@ def parse_pyproject_toml(filepath: str | pathlib.Path) -> list[Dependency]:
             ))
 
     return deps
+
+
+def _collect_dep_strings(project: dict) -> list[str]:
+    """Collect dependency strings from a pyproject [project] table."""
+    raw_deps = project.get("dependencies")
+    deps_list: list[str] = [d for d in raw_deps if isinstance(d, str)] if isinstance(raw_deps, list) else []
+
+    # Optional dependencies
+    optional = project.get("optional-dependencies")
+    if isinstance(optional, dict):
+        for group in optional.values():
+            if isinstance(group, list):
+                deps_list.extend(d for d in group if isinstance(d, str))
+
+    return deps_list
 
 
 def _parse_pep508(dep_str: str) -> tuple[str, str] | None:
@@ -152,7 +160,7 @@ def parse_requirements_txt(filepath: str | pathlib.Path) -> list[Dependency]:
     for i, line in enumerate(lines, 1):
         line = line.strip()
         # Skip comments, empty lines, options
-        if not line or line.startswith("#") or line.startswith("-"):
+        if not line or line.startswith(("#", "-")):
             continue
         # Strip inline comments
         line = line.split("#")[0].strip()
@@ -302,6 +310,37 @@ def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) ->
 
 
 
+def _severity_from_cvss(score_str: str) -> str | None:
+    """Map a CVSS vector string to a severity label, or None."""
+    # Try to parse CVSS v3 vector for severity
+    if "HIGH" in score_str.upper() or "CRITICAL" in score_str.upper():
+        return "HIGH"
+    if "MEDIUM" in score_str.upper():
+        return "MEDIUM"
+    if "LOW" in score_str.upper():
+        return "LOW"
+    # Try CVSS score number
+    m = re.search(r"CVSS:3.[01]/AV:[^/]+/AC:[^/]+/PR:[^/]+/UI:[^/]+/S:[^/]+/C:([HML])", score_str)
+    if m:
+        c = m.group(1)
+        return {"H": "HIGH", "M": "MEDIUM", "L": "LOW"}.get(c, "UNKNOWN")
+    return None
+
+
+def _severity_from_database_specific(db_specific: dict) -> str | None:
+    """Map a database_specific severity value to a label, or None."""
+    if not isinstance(db_specific.get("severity"), str):
+        return None
+    sev = db_specific["severity"].upper()
+    if sev in ("CRITICAL", "HIGH"):
+        return "HIGH"
+    if sev == "MEDIUM":
+        return "MEDIUM"
+    if sev == "LOW":
+        return "LOW"
+    return sev
+
+
 def _extract_severity(vuln: dict) -> str:
     """Extract severity from an OSV vulnerability entry."""
     # Check severity field (newer format)
@@ -312,32 +351,31 @@ def _extract_severity(vuln: dict) -> str:
         score_str = sev.get("score") or ""
         # CVSS vector string — extract base severity
         if "CVSS" in score_str:
-            # Try to parse CVSS v3 vector for severity
-            if "HIGH" in score_str.upper() or "CRITICAL" in score_str.upper():
-                return "HIGH"
-            if "MEDIUM" in score_str.upper():
-                return "MEDIUM"
-            if "LOW" in score_str.upper():
-                return "LOW"
-            # Try CVSS score number
-            m = re.search(r"CVSS:3.[01]/AV:[^/]+/AC:[^/]+/PR:[^/]+/UI:[^/]+/S:[^/]+/C:([HML])", score_str)
-            if m:
-                c = m.group(1)
-                return {"H": "HIGH", "M": "MEDIUM", "L": "LOW"}.get(c, "UNKNOWN")
+            result = _severity_from_cvss(score_str)
+            if result is not None:
+                return result
 
     # Check database_specific for severity (GitHub Advisory format)
     db_specific = vuln.get("database_specific") or {}
-    if isinstance(db_specific.get("severity"), str):
-        sev = db_specific["severity"].upper()
-        if sev in ("CRITICAL", "HIGH"):
-            return "HIGH"
-        if sev == "MEDIUM":
-            return "MEDIUM"
-        if sev == "LOW":
-            return "LOW"
-        return sev
+    result = _severity_from_database_specific(db_specific)
+    if result is not None:
+        return result
 
     return "UNKNOWN"
+
+
+def _fixed_versions_for_affected(affected: dict, ecosystem: str) -> list[str]:
+    """Fixed versions from one OSV 'affected' entry for an ecosystem."""
+    if (affected.get("package") or {}).get("ecosystem") != ecosystem:
+        return []
+    fixed: list[str] = []
+    for rng in affected.get("ranges") or []:
+        if not isinstance(rng, dict):
+            continue
+        for event in rng.get("events") or []:
+            if isinstance(event, dict) and isinstance(event.get("fixed"), str):
+                fixed.append(event["fixed"])
+    return fixed
 
 
 def _extract_fixed_versions(vuln: dict, ecosystem: str) -> str:
@@ -346,14 +384,7 @@ def _extract_fixed_versions(vuln: dict, ecosystem: str) -> str:
     for affected in vuln.get("affected") or []:
         if not isinstance(affected, dict):
             continue
-        if (affected.get("package") or {}).get("ecosystem") != ecosystem:
-            continue
-        for rng in affected.get("ranges") or []:
-            if not isinstance(rng, dict):
-                continue
-            for event in rng.get("events") or []:
-                if isinstance(event, dict) and isinstance(event.get("fixed"), str):
-                    fixed.append(event["fixed"])
+        fixed.extend(_fixed_versions_for_affected(affected, ecosystem))
 
     return ", ".join(sorted(set(fixed))) if fixed else "No fix available"
 
@@ -502,7 +533,7 @@ def format_report(findings: list[VulnFinding], root: str = "") -> str:
 
     for pkg in sorted(by_pkg):
         pkg_findings = by_pkg[pkg]
-        versions = sorted(set(f.dep.version for f in pkg_findings))
+        versions = sorted({f.dep.version for f in pkg_findings})
         lines.append(f"--- {pkg} ({', '.join(versions)}) ---")
         for f in sorted(pkg_findings, key=lambda x: x.vuln_id):
             lines.append(f"  [{f.severity}] {f.vuln_id}")

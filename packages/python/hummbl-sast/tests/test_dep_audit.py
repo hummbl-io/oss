@@ -2,17 +2,17 @@
 import pathlib
 import tempfile
 import textwrap
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from hummbl_sast.dep_audit import (
-    parse_pyproject_toml,
-    parse_requirements_txt,
-    parse_package_json,
-    parse_go_mod,
+    Dependency,
     _parse_pep508,
     audit_dependency,
-    Dependency,
     find_dep_files,
+    parse_go_mod,
+    parse_package_json,
+    parse_pyproject_toml,
+    parse_requirements_txt,
 )
 
 
@@ -199,7 +199,11 @@ def test_audit_dependency_handles_null_and_malformed_osv_fields():
 def test_query_osv_rejects_oversized_response():
     """OSV responses exceeding _MAX_OSV_RESPONSE_BYTES raise DependencyAuditError."""
     import pytest
-    from hummbl_sast.dep_audit import DependencyAuditError, _MAX_OSV_RESPONSE_BYTES, query_osv
+    from hummbl_sast.dep_audit import (
+        _MAX_OSV_RESPONSE_BYTES,
+        DependencyAuditError,
+        query_osv,
+    )
 
     class _HugeResp:
         def __enter__(self):
@@ -208,12 +212,14 @@ def test_query_osv_rejects_oversized_response():
         def __exit__(self, *_args):
             return False
 
-        def read(self, n=-1):
+        def read(self, _n=-1):
             return b"x" * (_MAX_OSV_RESPONSE_BYTES + 1)
 
-    with patch("urllib.request.urlopen", return_value=_HugeResp()):
-        with pytest.raises(DependencyAuditError, match="exceeded"):
-            query_osv("pkg", "1.0.0", "PyPI")
+    with (
+        patch("urllib.request.urlopen", return_value=_HugeResp()),
+        pytest.raises(DependencyAuditError, match="exceeded"),
+    ):
+        query_osv("pkg", "1.0.0", "PyPI")
 
 
 def test_parse_pyproject_toml_handles_malformed_tables(tmp_path):
