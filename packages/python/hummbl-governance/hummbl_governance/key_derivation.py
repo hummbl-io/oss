@@ -42,6 +42,12 @@ def hkdf_extract(salt: bytes, ikm: bytes) -> bytes:
     bytes
         32-byte pseudo-random key (PRK).
     """
+    if not isinstance(salt, (bytes, bytearray)):
+        raise TypeError("salt must be bytes")
+    if not isinstance(ikm, (bytes, bytearray)):
+        raise TypeError("ikm must be bytes")
+    if not ikm:
+        raise ValueError("ikm must be non-empty bytes")
     if not salt:
         salt = b"\x00" * _HASH_LEN
     return hmac.new(salt, ikm, _HASH).digest()
@@ -64,6 +70,16 @@ def hkdf_expand(prk: bytes, info: bytes, length: int = _HASH_LEN) -> bytes:
     bytes
         ``length`` bytes of derived key material.
     """
+    if not isinstance(prk, (bytes, bytearray)):
+        raise TypeError("prk must be bytes")
+    if not isinstance(info, (bytes, bytearray)):
+        raise TypeError("info must be bytes")
+    if len(prk) < _HASH_LEN:
+        raise ValueError(
+            f"PRK length must be at least {_HASH_LEN} bytes per RFC 5869, got {len(prk)}"
+        )
+    if isinstance(length, bool) or not isinstance(length, int) or length < 0:
+        raise ValueError(f"length must be a non-negative integer, got {length!r}")
     if length > 255 * _HASH_LEN:
         raise ValueError(
             f"Cannot expand to {length} bytes; max is {255 * _HASH_LEN} for SHA-256"

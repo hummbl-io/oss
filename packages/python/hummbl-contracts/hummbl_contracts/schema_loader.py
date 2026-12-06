@@ -45,6 +45,29 @@ def list_schemas() -> list[str]:
     return schemas
 
 
+def _resolve_schema_file(name: str) -> Path:
+    """Resolve a logical schema name strictly within _SCHEMAS_DIR."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Schema name must be a non-empty string")
+    if "\x00" in name or "\\" in name or name.startswith("/"):
+        raise ValueError(f"Invalid schema name: {name!r}")
+    if ".." in Path(name).parts:
+        raise ValueError(f"Schema name must not contain path traversal: {name!r}")
+
+    base = _SCHEMAS_DIR.resolve()
+    for suffix in (".schema.json", ".json"):
+        candidate = (base / f"{name}{suffix}").resolve()
+        try:
+            candidate.relative_to(base)
+        except ValueError as exc:
+            raise ValueError(
+                f"Schema name escapes schemas directory: {name!r}"
+            ) from exc
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"Schema not found: {name!r}")
+
+
 def load_schema(name: str) -> dict[str, Any]:
     """Load a schema by logical name.
 
@@ -56,18 +79,16 @@ def load_schema(name: str) -> dict[str, Any]:
         Parsed JSON Schema dict.
 
     Raises:
+        ValueError: If *name* is invalid or attempts path traversal.
         FileNotFoundError: If the schema file does not exist.
     """
-    # Try with .schema.json first, then .json
-    path = _SCHEMAS_DIR / f"{name}.schema.json"
-    if not path.exists():
-        path = _SCHEMAS_DIR / f"{name}.json"
-    if not path.exists():
+    try:
+        path = _resolve_schema_file(name)
+    except FileNotFoundError as exc:
         available = list_schemas()
         raise FileNotFoundError(
-            f"Schema not found: {name!r}. "
-            f"Available schemas: {available}"
-        )
+            f"Schema not found: {name!r}. Available schemas: {available}"
+        ) from exc
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -75,11 +96,7 @@ def schema_path(name: str) -> Path:
     """Return the filesystem path for a schema by logical name.
 
     Raises:
+        ValueError: If *name* is invalid or attempts path traversal.
         FileNotFoundError: If the schema file does not exist.
     """
-    path = _SCHEMAS_DIR / f"{name}.schema.json"
-    if not path.exists():
-        path = _SCHEMAS_DIR / f"{name}.json"
-    if not path.exists():
-        raise FileNotFoundError(f"Schema not found: {name!r}")
-    return path
+    return _resolve_schema_file(name)

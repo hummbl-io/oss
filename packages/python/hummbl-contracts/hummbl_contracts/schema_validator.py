@@ -13,10 +13,10 @@ Supported keywords:
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
-
 
 # JSON Schema type name -> Python type(s)
 _TYPE_MAP: dict[str, tuple[type, ...]] = {
@@ -77,6 +77,10 @@ def _check_num(inst: Any, sch: dict[str, Any], p: str) -> list[str]:
     """Validate number keywords: minimum, maximum."""
     # bool is a subclass of int in Python, but JSON Schema treats bool != number
     if isinstance(inst, bool) or not isinstance(inst, (int, float)):
+        return []
+    if isinstance(inst, float) and not math.isfinite(inst):
+        if "minimum" in sch or "maximum" in sch:
+            return [f"{p}: non-finite float {inst!r} is not a valid JSON number"]
         return []
     errs: list[str] = []
     if "minimum" in sch and inst < sch["minimum"]:
@@ -162,6 +166,8 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "") -> list[str]
         if isinstance(instance, bool):
             if "boolean" not in type_names:
                 return [f"{path}: expected type {type_name!r}, got bool"]
+        elif isinstance(instance, float) and not math.isfinite(instance):
+            return [f"{path}: non-finite float {instance!r} is not a valid JSON number"]
         elif isinstance(instance, float) and instance.is_integer() and "integer" in type_names:
             pass  # float with zero fractional part is a valid integer in JSON Schema
         else:

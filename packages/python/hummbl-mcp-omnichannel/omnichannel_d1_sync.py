@@ -1,44 +1,67 @@
-import os
-import time
 import json
 import logging
-import urllib.request
+import os
+import time
 import urllib.error
+import urllib.request
+
 from state import GovernanceState
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("omnichannel-d1-sync")
 
-CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN")
-ACCOUNT_ID = "9e594f1cde6d3f71abb954efa5c717b4"
-DATABASE_ID = "1b946dd8-a70e-45d6-b699-cbdbf8df2cfb"
+REQUEST_TIMEOUT_SECONDS = 15
 
 
-def run_d1_query(sql: str, params: list = None):
-    url = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/d1/database/{DATABASE_ID}/query"
+def _get_d1_config() -> tuple[str, str, str]:
+    """Read Cloudflare D1 credentials from environment (fail closed if missing)."""
+    token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    database_id = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "").strip()
+    missing = [
+        name
+        for name, val in (
+            ("CLOUDFLARE_API_TOKEN", token),
+            ("CLOUDFLARE_ACCOUNT_ID", account_id),
+            ("CLOUDFLARE_D1_DATABASE_ID", database_id),
+        )
+        if not val
+    ]
+    if missing:
+        raise ValueError(
+            f"Missing required Cloudflare D1 environment variables: {', '.join(missing)}"
+        )
+    return token, account_id, database_id
+
+
+def run_d1_query(sql: str, params: list | None = None):
+    token, account_id, database_id = _get_d1_config()
+    url = (
+        f"https://api.cloudflare.com/client/v4/accounts/{account_id}"
+        f"/d1/database/{database_id}/query"
+    )
     payload = json.dumps({"sql": sql, "params": params or []}).encode("utf-8")
 
     req = urllib.request.Request(url, data=payload, method="POST")
-    req.add_header("Authorization", f"Bearer {CLOUDFLARE_API_TOKEN}")
+    req.add_header("Authorization", f"Bearer {token}")
     req.add_header("Content-Type", "application/json")
 
     try:
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # nosec B310 - fixed Cloudflare API host
             data = json.loads(response.read().decode("utf-8"))
             if not data.get("success"):
                 raise RuntimeError(f"D1 query failed: {data.get('errors')}")
             return data["result"][0].get("results", [])
     except urllib.error.HTTPError as e:
-        error_body = e.read().decode("utf-8")
-        raise RuntimeError(f"D1 API HTTP Error ({e.code}): {error_body}")
+        error_body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"D1 API HTTP Error ({e.code}): {error_body}") from e
     except Exception as e:
-        raise RuntimeError(f"D1 API request failed: {str(e)}")
+        raise RuntimeError(f"D1 API request failed: {e}") from e
 
 
 def sync_drafts(gov_state: GovernanceState):
     logger.info("Fetching new drafts from D1...")
     try:
-        # Fetch drafts from D1
         results = run_d1_query("SELECT * FROM drafts WHERE status='draft'")
 
         if not results:
@@ -51,29 +74,25 @@ def sync_drafts(gov_state: GovernanceState):
             urgency = row["urgency"]
             content = row["content"]
 
-            logger.info(f"Syncing draft {draft_id} from D1...")
-
-            # Create in local SQLite
+            logger.info("Syncing draft %s from D1...", draft_id)
             gov_state.create_draft(target=target, urgency=urgency, content=content)
-
-            # Mark as synced in D1 so we don't fetch it again
             run_d1_query("UPDATE drafts SET status='synced' WHERE id = ?", [draft_id])
-            logger.info(f"Draft {draft_id} successfully synced and marked in D1.")
+            logger.info("Draft %s successfully synced and marked in D1.", draft_id)
 
-    except Exception as e:
-        logger.error(f"Error syncing from D1: {e}")
+    except Exception as e:  # noqa: BLE001 - sync loop boundary: log and retry next tick
+        logger.error("Error syncing from D1: %s", e)
 
 
 def main():
-    if not CLOUDFLARE_API_TOKEN:
-        logger.error(
-            "CLOUDFLARE_API_TOKEN environment variable is missing. Cannot sync D1."
-        )
+    try:
+        _token, account_id, _database_id = _get_d1_config()
+    except ValueError as exc:
+        logger.error("%s. Cannot sync D1.", exc)
         return
 
     gov_state = GovernanceState()
     logger.info(
-        f"Starting D1 to SQLite continuous sync loop for account {ACCOUNT_ID}..."
+        "Starting D1 to SQLite continuous sync loop for account %s...", account_id
     )
 
     while True:
