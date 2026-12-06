@@ -188,7 +188,7 @@ def validate_review_required(proposal: dict[str, Any]) -> None:
         or any(not isinstance(rid, str) or not rid.strip() for rid in reviewer_ids)
     ):
         raise ValueError(
-            "Canon promotion rejected: at least one non-empty reviewer_id is required"
+            "Canon promotion rejected: at least one reviewer_id is required (each reviewer_id must be non-empty)"
         )
 
 
