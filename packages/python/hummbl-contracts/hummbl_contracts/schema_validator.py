@@ -79,9 +79,7 @@ def _check_num(inst: Any, sch: dict[str, Any], p: str) -> list[str]:
     if isinstance(inst, bool) or not isinstance(inst, (int, float)):
         return []
     if isinstance(inst, float) and not math.isfinite(inst):
-        if "minimum" in sch or "maximum" in sch:
-            return [f"{p}: non-finite float {inst!r} is not a valid JSON number"]
-        return []
+        return [f"{p}: non-finite float {inst!r} is not a valid JSON number"]
     errs: list[str] = []
     if "minimum" in sch and inst < sch["minimum"]:
         errs.append(f"{p}: {inst} < minimum {sch['minimum']}")
@@ -162,6 +160,9 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "") -> list[str]
     if "type" in schema:
         type_name = schema["type"]
         type_names = set(type_name) if isinstance(type_name, list) else {type_name}
+        unknown_types = sorted(t for t in type_names if t not in _TYPE_MAP)
+        if unknown_types:
+            return [f"{path}: unknown schema type(s) {unknown_types!r}"]
         # bool is a subclass of int in Python, but JSON Schema treats them as distinct
         if isinstance(instance, bool):
             if "boolean" not in type_names:
@@ -172,7 +173,7 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "") -> list[str]
             pass  # float with zero fractional part is a valid integer in JSON Schema
         else:
             expected = tuple(t for name in type_names for t in _TYPE_MAP.get(name, ()))
-            if expected and not isinstance(instance, expected):
+            if not expected or not isinstance(instance, expected):
                 return [f"{path}: expected type {type_name!r}, got {type(instance).__name__}"]
 
     errors: list[str] = []
