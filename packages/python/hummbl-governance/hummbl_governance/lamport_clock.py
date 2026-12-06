@@ -36,8 +36,14 @@ class LamportClock:
     """
 
     def __init__(self, initial: int = 0, agent_id: str = "", max_delta: int = 1000):
-        if initial < 0:
-            raise ValueError("Initial clock value cannot be negative.")
+        if isinstance(initial, bool) or not isinstance(initial, int) or initial < 0:
+            raise ValueError("Initial clock value must be a non-negative integer.")
+        if (
+            isinstance(max_delta, bool)
+            or not isinstance(max_delta, int)
+            or max_delta < 0
+        ):
+            raise ValueError("max_delta must be a non-negative integer.")
         self._time = initial
         self._agent_id = agent_id
         self._max_delta = max_delta
@@ -69,8 +75,12 @@ class LamportClock:
         Used when receiving a message from another agent.
         Hardened to prevent massive clock jumps.
         """
-        if remote_timestamp < 0:
-            raise ValueError("Remote timestamp cannot be negative.")
+        if (
+            isinstance(remote_timestamp, bool)
+            or not isinstance(remote_timestamp, int)
+            or remote_timestamp < 0
+        ):
+            raise ValueError("Remote timestamp must be a non-negative integer.")
 
         with self._lock:
             # v0.5.0 hardening: cap the delta

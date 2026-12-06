@@ -370,6 +370,8 @@ def verify_inclusion_proof(
         return proof_idx == len(proof) and computed == root_hash
 
     # Original behavior (correct for power-of-2 trees).
+    if isinstance(leaf_index, bool) or not isinstance(leaf_index, int) or leaf_index < 0:
+        return False
     for sibling in proof:
         if idx % 2 == 0:
             # Leaf is a left child: sibling is on the right
@@ -378,7 +380,8 @@ def verify_inclusion_proof(
             # Leaf is a right child: sibling is on the left
             computed = _interior_hash(sibling, computed)
         idx = idx // 2
-    return computed == root_hash
+    # Require full index exhaustion so high bits of leaf_index cannot be ignored.
+    return idx == 0 and computed == root_hash
 
 
 # ---------------------------------------------------------------------------

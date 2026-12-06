@@ -44,6 +44,7 @@ Environment variables:
 """
 
 import json
+import math
 import os
 import sys
 import tempfile
@@ -270,9 +271,19 @@ def _handle_governance_status(arguments):
     }
 
 
+def _clamp_int(value, default, minimum, maximum):
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return max(minimum, min(maximum, value))
+
+
 def _handle_kill_switch_status(arguments):
     ks = get_kill_switch()
-    limit = arguments.get("history_limit", 5)
+    limit = _clamp_int(arguments.get("history_limit", 5), 5, 1, 500)
+    if limit is None:
+        return {"error": "history_limit must be an integer"}
     status = ks.get_status()
     history = ks.get_history(limit=limit)
     return {
@@ -292,26 +303,35 @@ def _handle_kill_switch_status(arguments):
 def _handle_kill_switch_engage(arguments):
     if getattr(KillSwitch, "RELEASE_AUTHORIZATION_VERSION", 0) != 1:
         return {"error": "A governance core with operator release authorization is required"}
-    if not arguments.get("confirm"):
+    if arguments.get("confirm") is not True:
         return {"error": "Must set confirm=true to engage kill switch"}
+    raw_mode = arguments.get("mode")
+    raw_reason = arguments.get("reason")
+    if not isinstance(raw_mode, str) or not raw_mode:
+        return {"error": "mode must be a non-empty string"}
+    if not isinstance(raw_reason, str) or not raw_reason.strip():
+        return {"error": "reason must be a non-empty string"}
+    triggered_by = arguments.get("triggered_by", "mcp-client")
+    if not isinstance(triggered_by, str) or not triggered_by.strip():
+        return {"error": "triggered_by must be a non-empty string"}
     ks = get_kill_switch()
     mode_map = {
         "HALT_NONCRITICAL": KillSwitchMode.HALT_NONCRITICAL,
         "HALT_ALL": KillSwitchMode.HALT_ALL,
         "EMERGENCY": KillSwitchMode.EMERGENCY,
     }
-    mode = mode_map.get(arguments["mode"])
+    mode = mode_map.get(raw_mode)
     if not mode:
-        return {"error": f"Invalid mode: {arguments['mode']}"}
+        return {"error": f"Invalid mode: {raw_mode}"}
     event = ks.engage(
         mode=mode,
-        reason=arguments["reason"],
-        triggered_by=arguments.get("triggered_by", "mcp-client"),
+        reason=raw_reason,
+        triggered_by=triggered_by,
     )
     return {
         "engaged": True,
-        "mode": arguments["mode"],
-        "reason": arguments["reason"],
+        "mode": raw_mode,
+        "reason": raw_reason,
         "timestamp": str(getattr(event, "timestamp", datetime.now(timezone.utc))),
     }
 
@@ -350,30 +370,56 @@ def _handle_cost_budget_check(arguments):
 
 
 def _handle_cost_record_usage(arguments):
+    provider = arguments.get("provider")
+    model = arguments.get("model")
+    tokens_in = arguments.get("tokens_in")
+    tokens_out = arguments.get("tokens_out")
+    cost = arguments.get("cost")
+    if not isinstance(provider, str) or not provider.strip():
+        return {"error": "provider must be a non-empty string"}
+    if not isinstance(model, str) or not model.strip():
+        return {"error": "model must be a non-empty string"}
+    if isinstance(tokens_in, bool) or not isinstance(tokens_in, int) or tokens_in < 0:
+        return {"error": "tokens_in must be a non-negative integer"}
+    if isinstance(tokens_out, bool) or not isinstance(tokens_out, int) or tokens_out < 0:
+        return {"error": "tokens_out must be a non-negative integer"}
+    if (
+        isinstance(cost, bool)
+        or not isinstance(cost, (int, float))
+        or not math.isfinite(cost)
+        or cost < 0
+    ):
+        return {"error": "cost must be a finite non-negative number"}
     cg = get_cost_governor()
     cg.record_usage(
-        provider=arguments["provider"],
-        model=arguments["model"],
-        tokens_in=arguments["tokens_in"],
-        tokens_out=arguments["tokens_out"],
-        cost=arguments["cost"],
+        provider=provider,
+        model=model,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        cost=float(cost),
     )
     return {
         "recorded": True,
-        "provider": arguments["provider"],
-        "model": arguments["model"],
-        "cost": arguments["cost"],
+        "provider": provider,
+        "model": model,
+        "cost": float(cost),
     }
 
 
 def _handle_audit_query(arguments):
     al = get_audit_log()
+    limit = _clamp_int(arguments.get("limit", 20), 20, 1, 500)
+    if limit is None:
+        return {"error": "limit must be an integer"}
     entries = []
     if arguments.get("intent_id"):
+        if not isinstance(arguments["intent_id"], str):
+            return {"error": "intent_id must be a string"}
         entries = list(al.query_by_intent(arguments["intent_id"]))
     elif arguments.get("task_id"):
+        if not isinstance(arguments["task_id"], str):
+            return {"error": "task_id must be a string"}
         entries = list(al.query_by_task(arguments["task_id"]))
-    limit = arguments.get("limit", 20)
     entries = entries[:limit]
     return {
         "count": len(entries),
@@ -464,6 +510,10 @@ _TOOL_HANDLERS = {
 
 def handle_tool(name, arguments):
     """Dispatch a tool call to the appropriate governance method."""
+    if not isinstance(name, str):
+        return {"error": f"Unknown tool: {name}"}
+    if not isinstance(arguments, dict):
+        return {"error": "Tool arguments must be a JSON object"}
     handler = _TOOL_HANDLERS.get(name)
     if handler is None:
         return {"error": f"Unknown tool: {name}"}
@@ -496,6 +546,58 @@ def send_error(msg_id, code, message):
     sys.stdout.flush()
 
 
+def _dispatch_message(msg):
+    """Dispatch one parsed JSON-RPC request dict."""
+    msg_id = msg.get("id")
+    method = msg.get("method", "")
+    params = msg.get("params", {})
+    if not isinstance(params, dict):
+        params = {}
+
+    try:
+        if method == "initialize":
+            send_response(
+                msg_id,
+                {
+                    "protocolVersion": PROTOCOL_VERSION,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {
+                        "name": SERVER_NAME,
+                        "version": SERVER_VERSION,
+                    },
+                },
+            )
+        elif method == "notifications/initialized":
+            return
+        elif method == "tools/list":
+            send_response(msg_id, {"tools": TOOLS})
+        elif method == "tools/call":
+            tool_name = params.get("name", "")
+            arguments = params.get("arguments", {})
+            if not isinstance(tool_name, str) or not isinstance(arguments, dict):
+                send_error(msg_id, -32602, "Invalid params")
+                return
+            result = handle_tool(tool_name, arguments)
+            send_response(
+                msg_id,
+                {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(result, indent=2, default=str),
+                        }
+                    ],
+                },
+            )
+        elif method == "ping":
+            send_response(msg_id, {})
+        else:
+            send_error(msg_id, -32601, f"Method not found: {method}")
+    except Exception as e:  # noqa: BLE001 - protocol loop boundary: report and continue
+        sys.stderr.write(traceback.format_exc())
+        send_error(msg_id, -32603, f"Internal error: {e}")
+
+
 def main():
     """Main stdio JSON-RPC loop implementing MCP protocol."""
     _ensure_dirs()
@@ -514,61 +616,7 @@ def main():
             send_error(None, -32600, "Invalid Request")
             continue
 
-        msg_id = msg.get("id")
-        method = msg.get("method", "")
-        params = msg.get("params", {})
-        if not isinstance(params, dict):
-            params = {}
-
-        try:
-            if method == "initialize":
-                send_response(
-                    msg_id,
-                    {
-                        "protocolVersion": PROTOCOL_VERSION,
-                        "capabilities": {"tools": {}},
-                        "serverInfo": {
-                            "name": SERVER_NAME,
-                            "version": SERVER_VERSION,
-                        },
-                    },
-                )
-
-            elif method == "notifications/initialized":
-                # Client acknowledgment, no response needed
-                pass
-
-            elif method == "tools/list":
-                send_response(msg_id, {"tools": TOOLS})
-
-            elif method == "tools/call":
-                tool_name = params.get("name", "")
-                arguments = params.get("arguments", {})
-                result = handle_tool(tool_name, arguments)
-                send_response(
-                    msg_id,
-                    {
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": json.dumps(result, indent=2, default=str),
-                            }
-                        ],
-                    },
-                )
-
-            elif method == "ping":
-                send_response(msg_id, {})
-
-            else:
-                send_error(msg_id, -32601, f"Method not found: {method}")
-
-        except Exception as e:  # noqa: BLE001 - protocol loop boundary: report and continue
-            send_error(
-                msg_id,
-                -32603,
-                f"Internal error: {e}\n{traceback.format_exc()}",
-            )
+        _dispatch_message(msg)
 
 
 if __name__ == "__main__":

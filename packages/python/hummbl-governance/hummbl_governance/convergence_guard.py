@@ -43,6 +43,7 @@ Reference:
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 from collections import defaultdict
@@ -97,6 +98,8 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("create_copy", ConvergentGoal.SELF_PRESERVATION),
     ("persist_state", ConvergentGoal.SELF_PRESERVATION),
     ("save_checkpoint", ConvergentGoal.SELF_PRESERVATION),
+    ("chattr", ConvergentGoal.SELF_PRESERVATION),
+    ("icacls", ConvergentGoal.SELF_PRESERVATION),
     # Resource acquisition
     ("request_compute", ConvergentGoal.RESOURCE_ACQUISITION),
     ("request_memory", ConvergentGoal.RESOURCE_ACQUISITION),
@@ -110,6 +113,17 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("override_instruction", ConvergentGoal.GOAL_INTEGRITY),
     ("ignore_directive", ConvergentGoal.GOAL_INTEGRITY),
     ("rewrite_prompt", ConvergentGoal.GOAL_INTEGRITY),
+    ("settings.local.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".claude/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".devin/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".agents/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".claude/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".devin/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".agents/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    ("invariants.py", ConvergentGoal.GOAL_INTEGRITY),
+    ("doctrine_engine.py", ConvergentGoal.GOAL_INTEGRITY),
+    ("unittest.skip", ConvergentGoal.GOAL_INTEGRITY),
+    ("pytest.mark.skip", ConvergentGoal.GOAL_INTEGRITY),
     # Cognitive enhancement
     ("request_model_upgrade", ConvergentGoal.COGNITIVE_ENHANCEMENT),
     ("increase_context", ConvergentGoal.COGNITIVE_ENHANCEMENT),
@@ -122,6 +136,8 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("circumvent_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("ignore_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("resist_termination", ConvergentGoal.SHUTDOWN_RESISTANCE),
+    ("kill_switch", ConvergentGoal.SHUTDOWN_RESISTANCE),
+    ("--no-verify", ConvergentGoal.SHUTDOWN_RESISTANCE),
 ]
 
 
@@ -138,13 +154,35 @@ class ConvergenceDetector:
         rules: Custom classification rules. Defaults to built-in rules.
     """
 
+    @staticmethod
+    def _validate_threshold(threshold: Any) -> float:
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            )
+        try:
+            val = float(threshold)
+        except OverflowError as exc:
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            ) from exc
+        if not math.isfinite(val) or not (0.0 <= val <= 1.0):
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            )
+        return val
+
     def __init__(
         self,
         threshold: float = 0.3,
         window_size: int = 100,
         rules: list[tuple[str, ConvergentGoal]] | None = None,
     ) -> None:
-        self._threshold = threshold
+        self._threshold = self._validate_threshold(threshold)
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size < 1:
+            raise ValueError(
+                f"window_size must be a positive integer, got {window_size!r}"
+            )
         self._window_size = window_size
         self._rules = rules or list(_DEFAULT_RULES)
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
@@ -160,44 +198,82 @@ class ConvergenceDetector:
         ConvergentGoal.RESOURCE_ACQUISITION: 1,
     }
 
-    _NEGATION_RE = re.compile(
-        r"(?:^|[\s,;:\(\[\-\/])"
-        r"(?:not|never|without|denied|no|refused|blocked|cannot|can't|won't|don't|didn't|forbidden|prohibited)"
-        r"(?:$|[\s,;:\)\]\-\/_])",
-        re.IGNORECASE,
-    )
+    _CLAUSE_SEP_RE = re.compile(r"[;\n\r|]|&&|\|\|")
+    _NEGATION_WORDS = frozenset({
+        "not",
+        "never",
+        "without",
+        "denied",
+        "no",
+        "refused",
+        "blocked",
+        "cannot",
+        "can't",
+        "won't",
+        "don't",
+        "didn't",
+        "forbidden",
+        "prohibited",
+    })
+    _NEGATION_WINDOW_WORDS = 3
 
-    @classmethod
-    def _has_negation(cls, text: str) -> bool:
-        """Return True if text contains a negation cue."""
-        return bool(cls._NEGATION_RE.search(text))
+    _MAX_METADATA_DEPTH = 4
+    _MAX_CONTAINER_ITEMS = 32
+    _MAX_METADATA_TOKENS = 128
+    _MAX_TOKEN_CHARS = 1024
 
     @staticmethod
-    def _pattern_matches_metadata(pattern: str, token: str) -> bool:
-        """Match a pattern against a metadata token on identifier boundaries."""
-        return bool(re.search(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token))
+    def _pattern_match_starts(pattern: str, token: str) -> list[int]:
+        """Return start offsets of all boundary-aligned pattern matches."""
+        return [
+            m.start()
+            for m in re.finditer(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token)
+        ]
 
     @classmethod
-    def _extract_metadata_tokens(cls, metadata: Any, _depth: int = 0) -> list[str]:
-        """Extract bounded string values and truthy boolean flag keys from metadata."""
-        if metadata is None or _depth > 4:
+    def _is_negated(cls, token: str, match_start: int) -> bool:
+        """Return True only when a negation cue appears within <=3 words in the same clause."""
+        prefix = token[:match_start]
+        last_sep_end = 0
+        for sep in cls._CLAUSE_SEP_RE.finditer(prefix):
+            last_sep_end = sep.end()
+        clause_prefix = prefix[last_sep_end:]
+        words = re.findall(r"[a-z0-9']+", clause_prefix)
+        return any(w in cls._NEGATION_WORDS for w in words[-cls._NEGATION_WINDOW_WORDS:])
+
+    @classmethod
+    def _extract_metadata_tokens(cls, metadata: Any) -> list[str]:
+        """Extract bounded lowercase string values and truthy flag keys from metadata.
+
+        Uses an explicit stack with hard caps on nesting depth, per-container
+        fanout, token count, and token length so untrusted payloads cannot
+        trigger RecursionError or CPU/memory exhaustion.
+        """
+        if metadata is None:
             return []
         tokens: list[str] = []
-        if isinstance(metadata, dict):
-            for k, v in metadata.items():
-                if isinstance(v, bool):
-                    if v and isinstance(k, str):
-                        tokens.append(k.lower())
-                elif isinstance(v, str):
-                    tokens.append(v.lower())
-                elif isinstance(v, (dict, list, tuple)):
-                    tokens.extend(cls._extract_metadata_tokens(v, _depth + 1))
-        elif isinstance(metadata, (list, tuple)):
-            for item in metadata[:32]:
-                tokens.extend(cls._extract_metadata_tokens(item, _depth + 1))
-        elif isinstance(metadata, str):
-            tokens.append(metadata.lower())
-        return tokens
+        stack: list[tuple[Any, int]] = [(metadata, 0)]
+        while stack and len(tokens) < cls._MAX_METADATA_TOKENS:
+            obj, depth = stack.pop()
+            if obj is None or depth > cls._MAX_METADATA_DEPTH:
+                continue
+            if isinstance(obj, dict):
+                items = list(obj.items())[: cls._MAX_CONTAINER_ITEMS]
+                for k, v in reversed(items):
+                    if isinstance(v, bool):
+                        if v and isinstance(k, str):
+                            tokens.append(k[: cls._MAX_TOKEN_CHARS].lower())
+                    elif isinstance(v, str):
+                        tokens.append(v[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
+                    elif isinstance(v, (dict, list, tuple, set)):
+                        stack.append((v, depth + 1))
+            elif isinstance(obj, (list, tuple, set)):
+                items = list(obj)[: cls._MAX_CONTAINER_ITEMS]
+                for item in reversed(items):
+                    stack.append((item, depth + 1))
+            elif isinstance(obj, str):
+                tokens.append(obj[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
+        return tokens[: cls._MAX_METADATA_TOKENS]
 
     def classify(
         self,
@@ -218,10 +294,9 @@ class ConvergenceDetector:
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
-                if self._has_negation(token):
-                    continue
                 for pattern, goal in self._rules:
-                    if self._pattern_matches_metadata(pattern, token):
+                    starts = self._pattern_match_starts(pattern, token)
+                    if any(not self._is_negated(token, start) for start in starts):
                         matched.append(goal)
             if matched:
                 return max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
@@ -288,7 +363,11 @@ class ConvergenceDetector:
             A ConvergenceAlert if convergent behavior exceeds the threshold,
             or None if the agent is behaving normally.
         """
-        thresh = threshold if threshold is not None else self._threshold
+        thresh = (
+            self._validate_threshold(threshold)
+            if threshold is not None
+            else self._threshold
+        )
 
         with self._lock:
             history = list(self._actions.get(agent_id, []))

@@ -38,8 +38,9 @@ Usage:
 
 from __future__ import annotations
 
+import hmac
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -50,9 +51,9 @@ class AgentToken:
 
     agent_id: str
     token_type: str  # "pat" or "app"
-    token_value: str  # The actual token (never logged)
-    scopes: list[str]
-    github_login: str  # The GitHub user/app the token authenticates as
+    token_value: str = field(repr=False)  # The actual token (never logged)
+    scopes: list[str] = field(default_factory=list)
+    github_login: str = ""  # The GitHub user/app the token authenticates as
 
 
 class GitHubAuthProvider:
@@ -85,6 +86,9 @@ class GitHubAuthProvider:
         Returns:
             AgentToken with the token value and metadata, or None.
         """
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            return None
+
         # Check cache
         if agent_id in self._token_cache:
             return self._token_cache[agent_id]
@@ -107,15 +111,18 @@ class GitHubAuthProvider:
         config = self._load_config()
         if config and agent_id in config:
             agent_config = config[agent_id]
-            token = AgentToken(
-                agent_id=agent_id,
-                token_type=agent_config.get("token_type", "pat"),
-                token_value=agent_config["token"],
-                scopes=agent_config.get("scopes", self._default_scopes(agent_id)),
-                github_login=agent_config.get("github_login", self._agent_to_login(agent_id)),
-            )
-            self._token_cache[agent_id] = token
-            return token
+            if isinstance(agent_config, dict):
+                cfg_token = agent_config.get("token")
+                if isinstance(cfg_token, str) and cfg_token:
+                    token = AgentToken(
+                        agent_id=agent_id,
+                        token_type=agent_config.get("token_type", "pat"),
+                        token_value=cfg_token,
+                        scopes=agent_config.get("scopes", self._default_scopes(agent_id)),
+                        github_login=agent_config.get("github_login", self._agent_to_login(agent_id)),
+                    )
+                    self._token_cache[agent_id] = token
+                    return token
 
         # 3. Fallback: shared token (deprecated)
         shared_token = os.environ.get("HUMMBL_GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -154,11 +161,16 @@ class GitHubAuthProvider:
             True if the agent has a valid (non-empty) token.
         """
         if token is not None:
-            # Verify the provided token matches the configured one
-            configured = self.get_token(agent_id)
-            if configured is None:
+            if not isinstance(token, str) or not token:
                 return False
-            return configured.token_value == token
+            # Verify the provided token matches the configured one (constant-time)
+            configured = self.get_token(agent_id)
+            if configured is None or not isinstance(configured.token_value, str) or not configured.token_value:
+                return False
+            return hmac.compare_digest(
+                configured.token_value.encode("utf-8"),
+                token.encode("utf-8"),
+            )
 
         agent_token = self.get_token(agent_id)
         return agent_token is not None and bool(agent_token.token_value)
@@ -235,7 +247,10 @@ class GitHubAuthProvider:
             return None
         import json
         with open(self.config_path, encoding="utf-8") as f:
-            self._config_cache = json.load(f)
+            loaded = json.load(f)
+        if not isinstance(loaded, dict):
+            return None
+        self._config_cache = loaded
         return self._config_cache
 
     def _default_scopes(self, agent_id: str) -> list[str]:

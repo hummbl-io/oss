@@ -22,7 +22,6 @@ import json
 import logging
 import os
 import sys
-import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -317,17 +316,48 @@ TOOLS = [
 ]
 
 
+def _clamp_int(
+    value: Any, *, default: int, minimum: int = 0, maximum: int = 500
+) -> int:
+    """Validate and clamp an integer argument, falling back to default on bad types."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return default
+    return max(minimum, min(value, maximum))
+
+
+def _load_ledger_dicts() -> list[dict[str, Any]]:
+    """Load valid JSON object lines from LEDGER_FILE, skipping corrupt/non-dict lines."""
+    entries: list[dict[str, Any]] = []
+    if not LEDGER_FILE.exists():
+        return entries
+    with open(LEDGER_FILE, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict):
+                entries.append(obj)
+    return entries
+
+
 # ---------------------------------------------------------------------------
 # Tool dispatch
 # ---------------------------------------------------------------------------
 def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     global _index_dirty
+    if not isinstance(arguments, dict):
+        return {"error": "Invalid arguments: expected an object"}
+
     if name == "ledger_search":
         query_text = arguments.get("query")
-        if not query_text:
+        if not isinstance(query_text, str) or not query_text:
             return {"error": "Missing required argument: query"}
         indexer = get_indexer()
-        limit = arguments.get("limit", 10)
+        limit = _clamp_int(arguments.get("limit", 10), default=10, minimum=1, maximum=200)
         try:
             # BM25Index.search returns list[dict] with keys {id, score, meta}.
             # The kwarg is `limit`, not `k` (the old `k=` call was stale post-
@@ -358,11 +388,13 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             kwargs["scope"] = arguments["scope"]
         if arguments.get("tags"):
             kwargs["tags"] = arguments["tags"]
-        limit = arguments.get("limit", 20)
+        limit = _clamp_int(arguments.get("limit", 20), default=20, minimum=0, maximum=500)
         try:
-            entries = list(query_entries(ledger_path=str(LEDGER_FILE), **kwargs))[
-                :limit
-            ]
+            entries = (
+                list(query_entries(ledger_path=str(LEDGER_FILE), **kwargs))[:limit]
+                if limit > 0
+                else []
+            )
             return {
                 "count": len(entries),
                 "entries": [
@@ -438,16 +470,7 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
     elif name == "ledger_stats":
         try:
-            entries = []
-            if LEDGER_FILE.exists():
-                with open(LEDGER_FILE, encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line:
-                            try:
-                                entries.append(json.loads(line))
-                            except json.JSONDecodeError:
-                                pass
+            entries = _load_ledger_dicts()
 
             agents = {}
             types = {}
@@ -480,10 +503,12 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             return {"error": f"Stats failed: {e}"}
 
     elif name == "boot_context":
+        max_entries = _clamp_int(
+            arguments.get("max_entries", 15), default=15, minimum=0, maximum=200
+        )
         try:
             from hummbl_cognition.boot_context import build_boot_context
 
-            max_entries = arguments.get("max_entries", 15)
             # build_boot_context takes `cognition_dir` (positional), not
             # `ledger_path`/`index_path`. The function resolves both files
             # from that directory. Old handler signature was stale post-
@@ -496,18 +521,8 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             return {"boot_context": context}
         except ImportError:
             # Fallback: return recent entries
-            entries = []
-            if LEDGER_FILE.exists():
-                with open(LEDGER_FILE, encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line:
-                            try:
-                                entries.append(json.loads(line))
-                            except json.JSONDecodeError:
-                                pass
-            limit = arguments.get("max_entries", 15)
-            recent = entries[-limit:]
+            entries = _load_ledger_dicts()
+            recent = entries[-max_entries:] if max_entries > 0 else []
             return {
                 "count": len(recent),
                 "entries": [
@@ -523,10 +538,14 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
     elif name == "memory_search":
         query_text = arguments.get("query")
-        if not query_text:
+        if not isinstance(query_text, str) or not query_text:
             return {"error": "Missing required argument: query"}
         sources_arg = arguments.get("sources")
         if sources_arg is not None:
+            if not isinstance(sources_arg, list) or not all(
+                isinstance(s, str) for s in sources_arg
+            ):
+                return {"error": "Invalid 'sources': expected a list of source names"}
             allowed = {
                 "ledger", "bus", "briefings", "findings", "session",
                 "memory_md", "bibliography", "closeouts", "handoffs", "aar",
@@ -537,6 +556,10 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     "error": f"Invalid source(s): {', '.join(map(str, bad))}. "
                     f"Allowed: {', '.join(sorted(allowed))}"
                 }
+        token_budget = _clamp_int(
+            arguments.get("token_budget", 2000), default=2000, minimum=100, maximum=100_000
+        )
+        limit = _clamp_int(arguments.get("limit", 20), default=20, minimum=1, maximum=200)
         try:
             from hummbl_cognition.retriever import OpenBrainRetriever
 
@@ -551,13 +574,13 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             retriever._index_loaded = True
             results = retriever.search(
                 query_text,
-                token_budget=arguments.get("token_budget", 2000),
+                token_budget=token_budget,
                 scope=arguments.get("scope"),
                 entry_type=arguments.get("entry_type"),
                 since=arguments.get("since"),
                 sources=sources_arg,
                 agent=arguments.get("agent", "mcp-client"),
-                limit=arguments.get("limit", 20),
+                limit=limit,
             )
             return {
                 "query": query_text,
@@ -579,18 +602,15 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             idx.avg_doc_length = 0.0
             idx.entry_count = 0
 
-            entries = []
-            if LEDGER_FILE.exists():
-                with open(LEDGER_FILE, encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line:
-                            try:
-                                entries.append(json.loads(line))
-                            except json.JSONDecodeError:
-                                pass
+            entries = _load_ledger_dicts()
             for i, e in enumerate(entries):
-                text = f"{e.get('title', '')} {e.get('content', '')} {' '.join(e.get('tags', []))}"
+                raw_tags = e.get("tags", [])
+                tags_str = (
+                    " ".join(str(t) for t in raw_tags)
+                    if isinstance(raw_tags, list)
+                    else ""
+                )
+                text = f"{e.get('title', '')} {e.get('content', '')} {tags_str}"
                 idx.add_document(str(i), text)
             idx.save()
             global _indexer
@@ -665,6 +685,9 @@ def main() -> None:
             elif method == "tools/call":
                 tool_name = params.get("name", "")
                 arguments = params.get("arguments", {})
+                if not isinstance(arguments, dict):
+                    send_error(msg_id, -32602, "Invalid params: arguments must be an object")
+                    continue
                 result = handle_tool(tool_name, arguments)
                 send_response(
                     msg_id,
@@ -682,7 +705,8 @@ def main() -> None:
             else:
                 send_error(msg_id, -32601, f"Method not found: {method}")
         except Exception as e:  # noqa: BLE001 - protocol loop boundary: report as JSON-RPC internal error
-            send_error(msg_id, -32603, f"Internal error: {e}\n{traceback.format_exc()}")
+            logger.exception("Unhandled JSON-RPC error in cognitive-ledger MCP server")
+            send_error(msg_id, -32603, f"Internal error: {type(e).__name__}")
 
 
 if __name__ == "__main__":  # pragma: no cover

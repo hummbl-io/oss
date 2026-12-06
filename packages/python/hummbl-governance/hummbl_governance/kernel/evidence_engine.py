@@ -51,11 +51,17 @@ class EvidenceGrade:
         return "C"
 
     def is_acceptable(self) -> bool:
-        """Check if grade is acceptable (not all C)."""
-        return self.average() != "C" or any(
-            getattr(self, dim) != "C"
-            for dim in ["credibility", "recency", "methodology", "reproducibility", "relevance"]
+        """Check if grade is acceptable (valid A/B/C dimensions and not all C)."""
+        dims = (
+            self.credibility,
+            self.recency,
+            self.methodology,
+            self.reproducibility,
+            self.relevance,
         )
+        if any(not isinstance(val, str) or val not in {"A", "B", "C"} for val in dims):
+            return False
+        return any(val in {"A", "B"} for val in dims)
 
 
 class EvidenceEngine:
@@ -108,7 +114,10 @@ class EvidenceEngine:
         - Empty or unsourced claims default to relevance='C', making all-C
           rejection reachable and active.
         """
-        nonempty_sources = [s.strip() for s in sources if isinstance(s, str) and s.strip()]
+        if isinstance(sources, (list, tuple, set, frozenset)):
+            nonempty_sources = [s.strip() for s in sources if isinstance(s, str) and s.strip()]
+        else:
+            nonempty_sources = []
         clean_claim = claim.strip() if isinstance(claim, str) else ""
         clean_methodology = methodology.strip() if isinstance(methodology, str) else ""
 
@@ -166,20 +175,30 @@ class EvidenceEngine:
         Returns (acceptable, [reasons]).
         """
         reasons: list[str] = []
+        if not isinstance(payload, dict):
+            return False, ["Receipt payload must be a dict"]
+
         claims = payload.get("claims", [])
-        if not claims:
+        if claims is None or claims == []:
             # No explicit claims = acceptable (payload may be raw data)
             return True, reasons
+        if not isinstance(claims, list):
+            return False, ["Receipt 'claims' field must be a list"]
 
         for claim in claims:
+            if not isinstance(claim, dict):
+                reasons.append("Claim entry must be a dict")
+                continue
+            raw_text = claim.get("text", "")
             grade = self.grade(
-                claim.get("text", ""),
+                raw_text,
                 claim.get("sources", []),
                 claim.get("methodology", ""),
             )
             if not grade.is_acceptable():
+                preview = raw_text[:50] if isinstance(raw_text, str) else repr(raw_text)[:50]
                 reasons.append(
-                    f"Claim '{claim.get('text', '')[:50]}...' has unacceptable evidence grade (all C)"
+                    f"Claim '{preview}...' has unacceptable evidence grade (all C)"
                 )
 
         return len(reasons) == 0, reasons

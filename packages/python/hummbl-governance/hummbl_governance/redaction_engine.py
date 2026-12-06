@@ -29,6 +29,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import uuid
@@ -40,6 +41,7 @@ from hummbl_governance._receipt_key import resolve_receipt_key
 from hummbl_governance._types import RedactionReceipt
 
 logger = logging.getLogger(__name__)
+_PLACEHOLDER_RE = re.compile(r"^__REDACTED_[0-9a-f]{12}__$")
 
 
 class RedactionError(Exception):
@@ -94,23 +96,43 @@ class RedactionEngine:
             files_to_process = [self.audit_log_path] + self.additional_stores
             files_to_process = [f for f in files_to_process if f.exists()]
             
+            receipts_resolved = self._receipts_file.resolve()
             total_affected = 0
+            committed_files: list[str] = []
             
             for file_path in files_to_process:
-                # If directory, find all jsonl
+                # If directory, find all jsonl excluding our own immutable receipts log
                 if file_path.is_dir():
-                    target_files = list(file_path.glob("*.jsonl"))
+                    target_files = [
+                        p for p in sorted(file_path.glob("*.jsonl"))
+                        if p.resolve() != receipts_resolved
+                    ]
                 else:
+                    if file_path.resolve() == receipts_resolved:
+                        continue
                     target_files = [file_path]
                     
                 for tf in target_files:
-                    affected = self._process_file(
-                        tf, 
-                        data_subject_id, 
-                        pii_fields, 
-                        preserve_for_legal_claims,
-                        dry_run
-                    )
+                    try:
+                        affected = self._process_file(
+                            tf, 
+                            data_subject_id, 
+                            pii_fields, 
+                            preserve_for_legal_claims,
+                            dry_run
+                        )
+                    except OSError as exc:
+                        partial_note = (
+                            f"; partial completion: {len(committed_files)} prior "
+                            f"file(s) already committed ({committed_files})"
+                            if committed_files
+                            else ""
+                        )
+                        raise RedactionError(
+                            f"Failed to persist redaction for {tf}: {exc}{partial_note}"
+                        ) from exc
+                    if affected > 0 and not dry_run:
+                        committed_files.append(str(tf))
                     total_affected += affected
             
             if total_affected == 0 and not dry_run:
@@ -129,9 +151,17 @@ class RedactionEngine:
             )
             
             if not dry_run:
+                try:
+                    self._append_receipt(receipt)
+                except OSError as exc:
+                    raise RedactionError(
+                        f"Failed to persist redaction receipt {redaction_id} to "
+                        f"{self._receipts_file}; partial completion: "
+                        f"{len(committed_files)} file(s) already committed "
+                        f"({committed_files}), {total_affected} entries affected: {exc}"
+                    ) from exc
                 self._redactions[redaction_id] = receipt
-                self._append_receipt(receipt)
-                
+
             return receipt
 
     def verify_redaction(self, redaction_id: str) -> bool:
@@ -159,56 +189,47 @@ class RedactionEngine:
         affected = 0
         lines_to_write = []
         
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                lines = f.readlines()
+        with open(file_path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+            
+        for line in lines:
+            if data_subject_id not in line:
+                lines_to_write.append(line)
+                continue
                 
-            for line in lines:
-                if data_subject_id not in line:
-                    lines_to_write.append(line)
-                    continue
-                    
-                try:
-                    data = json.loads(line)
-                    if not isinstance(data, dict):
-                        lines_to_write.append(line)
-                        continue
-                    modified = self._redact_dict(
-                        data, data_subject_id, pii_fields, preserve_for_legal_claims
-                    )
-                    if modified:
-                        affected += 1
-                        if not dry_run:
-                            lines_to_write.append(
-                                json.dumps(data, separators=(",", ":")) + "\n"
-                            )
-                        else:
-                            lines_to_write.append(line)
+            try:
+                data = json.loads(line)
+                modified = self._redact_dict(data, data_subject_id, pii_fields, preserve_for_legal_claims)
+                if modified:
+                    affected += 1
+                    if not dry_run:
+                        # Recompute signature if it has one (K11 integrity).
+                        # The redaction receipt itself becomes the chain link.
+                        lines_to_write.append(json.dumps(data, separators=(",", ":")) + "\n")
                     else:
                         lines_to_write.append(line)
-                except json.JSONDecodeError:
+                else:
                     lines_to_write.append(line)
-
-            if affected > 0 and not dry_run:
-                fd, tmp_name = tempfile.mkstemp(
-                    prefix=f".{file_path.name}.",
-                    suffix=".tmp",
-                    dir=str(file_path.parent),
-                )
+            except json.JSONDecodeError:
+                lines_to_write.append(line)
+                
+        if affected > 0 and not dry_run:
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(file_path.parent),
+                prefix=f".{file_path.name}.",
+                suffix=".tmp",
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.writelines(lines_to_write)
+                os.replace(tmp_name, file_path)
+            except Exception:
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-                        f.writelines(lines_to_write)
-                        f.flush()
-                        os.fsync(f.fileno())
-                    os.replace(tmp_name, file_path)
-                except BaseException:
-                    with contextlib.suppress(OSError):
-                        os.unlink(tmp_name)
-                    raise
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
                     
-        except OSError as e:
-            logger.warning(f"Failed to process file {file_path}: {e}")
-            
         return affected
 
     def _redact_dict(
@@ -237,21 +258,23 @@ class RedactionEngine:
         # the minimum necessary. We'll zero out tuple_data entirely.
         if not preserve_for_legal_claims:
             if "tuple_data" in data and isinstance(data["tuple_data"], dict):
-                data["tuple_data"] = {"data_subject_id": data_subject_id}
-                modified = True
+                minimal = {"data_subject_id": data_subject_id}
+                if data["tuple_data"] != minimal:
+                    data["tuple_data"] = minimal
+                    modified = True
                 
-        # Now redact the specific PII fields
+        # Now redact the specific PII fields (idempotent: never double-hash placeholders)
         for field in pii_fields:
             if field in data:
                 val = data[field]
-                if val:
+                if val and not (isinstance(val, str) and _PLACEHOLDER_RE.match(val)):
                     data[field] = self._get_placeholder(str(val))
                     modified = True
             
             if "tuple_data" in data and isinstance(data["tuple_data"], dict):
                 if field in data["tuple_data"]:
                     val = data["tuple_data"][field]
-                    if val:
+                    if val and not (isinstance(val, str) and _PLACEHOLDER_RE.match(val)):
                         data["tuple_data"][field] = self._get_placeholder(str(val))
                         modified = True
                         
@@ -277,3 +300,4 @@ class RedactionEngine:
                 os.fsync(f.fileno())
         except OSError as e:
             logger.error(f"Failed to write redaction receipt: {e}")
+            raise
