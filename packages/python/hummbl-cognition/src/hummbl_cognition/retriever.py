@@ -385,7 +385,10 @@ class OpenBrainRetriever:
         """Load or build the index."""
         if self._index_loaded:
             return
-        index_path = self.primary_state_dir / "cognition" / "index.json"
+        cognition_dir = self.primary_state_dir
+        if cognition_dir.name.casefold() != "cognition":
+            cognition_dir = cognition_dir / "cognition"
+        index_path = cognition_dir / "index.json"
         if not self.index.load(index_path):
             if index_path.exists():
                 # An existing-but-unloadable index is corrupted or transiently

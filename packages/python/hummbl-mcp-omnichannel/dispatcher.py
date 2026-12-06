@@ -1,8 +1,31 @@
 import json
-import time
-import subprocess
 import os
+import subprocess
+import time
+
 from state import GovernanceState
+
+
+def _is_mcp_tool_error(response: dict) -> bool:
+    """Return True if a JSON-RPC MCP tool response signals an error."""
+    if "error" in response:
+        return True
+    result = response.get("result")
+    if not isinstance(result, dict):
+        return True
+    if result.get("isError") is True:
+        return True
+    content = result.get("content")
+    if isinstance(content, list) and content and isinstance(content[0], dict):
+        text = content[0].get("text")
+        if isinstance(text, str):
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, dict) and "error" in parsed:
+                    return True
+            except json.JSONDecodeError:
+                pass
+    return False
 
 
 def dispatch_to_signal(target: str, content: str) -> bool:
@@ -14,6 +37,7 @@ def dispatch_to_signal(target: str, content: str) -> bool:
         os.path.join(os.path.dirname(os.path.dirname(__file__)), "signal"),
         "hummbl-mcp-signal",
     ]
+    proc = None
     try:
         proc = subprocess.Popen(
             cmd,
@@ -21,9 +45,10 @@ def dispatch_to_signal(target: str, content: str) -> bool:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
 
-        # We need to wrap the call in JSON-RPC
         req_id = "1"
         payload = {
             "jsonrpc": "2.0",
@@ -35,9 +60,15 @@ def dispatch_to_signal(target: str, content: str) -> bool:
             },
         }
 
-        stdout_data, stderr_data = proc.communicate(
-            input=json.dumps(payload) + "\n", timeout=30
-        )
+        try:
+            stdout_data, stderr_data = proc.communicate(
+                input=json.dumps(payload) + "\n", timeout=30
+            )
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            print("[Dispatcher] Signal MCP server timed out after 30s")
+            return False
 
         if proc.returncode != 0:
             print(f"[Dispatcher] Signal MCP server crashed: {stderr_data}")
@@ -46,18 +77,19 @@ def dispatch_to_signal(target: str, content: str) -> bool:
         for line in stdout_data.strip().split("\n"):
             try:
                 response = json.loads(line)
-                if response.get("id") == req_id:
-                    if "error" in response:
-                        print(
-                            f"[Dispatcher] Signal dispatch failed: {response['error']}"
-                        )
+                if isinstance(response, dict) and response.get("id") == req_id:
+                    if _is_mcp_tool_error(response):
+                        print(f"[Dispatcher] Signal dispatch failed: {response}")
                         return False
                     return True
             except json.JSONDecodeError:
                 continue
 
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - dispatch boundary: report failure cleanly
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
         print(f"[Dispatcher] Signal MCP dispatch failed: {e}")
         return False
 
@@ -106,7 +138,7 @@ def run_dispatch_loop():
                         print(f"Mock dispatching to Discord: {target}")
                         gov.update_status(msg_id, "dispatched", platform="discord")
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - dispatch loop boundary: log and continue
             print(f"Dispatcher error: {e}")
 
         time.sleep(5)

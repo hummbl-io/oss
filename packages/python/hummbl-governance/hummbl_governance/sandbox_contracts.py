@@ -24,8 +24,9 @@ record the effective controls in a lifecycle receipt.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from importlib.resources import files
 from typing import Any
@@ -128,10 +129,15 @@ def validate_sandbox_contract(
 
 
 def _validate_utc_timestamp(field: str, value: str) -> datetime:
+    if not isinstance(value, str) or not value:
+        raise SandboxContractError(f"{field} must be a valid UTC timestamp")
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise SandboxContractError(f"{field} must be a valid UTC timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() != timedelta(0):
+        raise SandboxContractError(f"{field} must be a UTC timestamp with timezone offset +00:00 or Z")
+    return parsed
 
 
 def _validate_profile_semantics(profile: dict[str, Any]) -> None:
@@ -181,8 +187,8 @@ def _validate_lease_semantics(lease: dict[str, Any]) -> None:
 
     if expires_at <= issued_at:
         raise SandboxContractError("expires_at must be after issued_at")
-    actual_ttl = int((expires_at - issued_at).total_seconds())
-    if actual_ttl != lease["ttl_seconds"]:
+    actual_ttl = (expires_at - issued_at).total_seconds()
+    if actual_ttl != float(lease["ttl_seconds"]):
         raise SandboxContractError("ttl_seconds must equal expires_at minus issued_at")
     if lease["renewal_count"] > lease["max_renewals"]:
         raise SandboxContractError("renewal_count must not exceed max_renewals")
@@ -222,7 +228,11 @@ def _validate_receipt_semantics(receipt: dict[str, Any]) -> None:
         raise SandboxContractError("denied or failed receipt requires violation_code")
 
     expected_digest = sandbox_receipt_digest(receipt)
-    if receipt["receipt_digest"] != expected_digest:
+    actual_digest = receipt["receipt_digest"]
+    if not isinstance(actual_digest, str) or not hmac.compare_digest(
+        actual_digest.encode("utf-8"),
+        expected_digest.encode("utf-8"),
+    ):
         raise SandboxContractError("receipt_digest does not match receipt contents")
 
 

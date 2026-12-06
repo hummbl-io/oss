@@ -100,10 +100,10 @@ class SoulInjector:
             lines.append("**Delegation required**: yes — must hold DCT for consequential actions")
         allowed = gov.get("allowed_tools", [])
         if isinstance(allowed, list) and allowed:
-            lines.append(f"**Allowed tools**: {', '.join(allowed)}")
+            lines.append(f"**Allowed tools**: {', '.join(str(x) for x in allowed)}")
         prohibited = gov.get("prohibited_actions", [])
         if isinstance(prohibited, list) and prohibited:
-            lines.append(f"**Prohibited actions**: {', '.join(prohibited)}")
+            lines.append(f"**Prohibited actions**: {', '.join(str(x) for x in prohibited)}")
         lines.append("")
         return "\n".join(lines)
 
@@ -118,26 +118,59 @@ class SoulInjector:
         fm = self._parse_yaml(parts[1].strip("\n"))
         return fm, parts[2].strip("\n")
 
-    def _resolve(self, path: Path, frontmatter: dict[str, Any]) -> dict[str, Any]:
+    @staticmethod
+    def _resolve_ref_path(base_dir: Path, ref: object) -> Path | None:
+        """Resolve an extends/mixin reference strictly inside *base_dir*."""
+        if not isinstance(ref, str) or not ref.strip():
+            raise ValueError(f"Invalid SOUL composition reference: {ref!r}")
+        cleaned = ref.strip()
+        if "/" in cleaned or "\\" in cleaned or ".." in cleaned or "\x00" in cleaned:
+            raise ValueError(f"Unsafe SOUL composition reference (path traversal): {ref!r}")
+        resolved_base = base_dir.resolve()
+        for candidate in (base_dir / f"{cleaned}.soul.md", base_dir / f"{cleaned}.md"):
+            if candidate.exists():
+                resolved_candidate = candidate.resolve()
+                if not resolved_candidate.is_relative_to(resolved_base):
+                    raise ValueError(
+                        f"SOUL composition reference escapes _base directory: {ref!r}"
+                    )
+                return resolved_candidate
+        return None
+
+    def _resolve(
+        self,
+        path: Path,
+        frontmatter: dict[str, Any],
+        *,
+        _visited: frozenset[Path] | None = None,
+    ) -> dict[str, Any]:
         """Resolve composition (extends + mixins) with deep merge."""
+        current = path.resolve()
+        visited = frozenset({current}) if _visited is None else _visited | {current}
         comp = frontmatter.get("composition", {})
         if not isinstance(comp, dict) or not comp:
             return frontmatter
         base_dir = path.parent.parent / "_base" if path.parent.name != "_base" else path.parent
+        refs: list[object] = []
+        extends = comp.get("extends")
+        if extends is not None and extends != "":
+            refs.append(extends)
+        mixins = comp.get("mixins")
+        if mixins is not None:
+            if not isinstance(mixins, list):
+                raise ValueError(f"SOUL composition 'mixins' must be a list, got {type(mixins).__name__}")
+            refs.extend(mixins)
         merged: dict[str, Any] = {}
-        extends = comp.get("extends", "")
-        if extends:
-            for ext in [base_dir / f"{extends}.soul.md", base_dir / f"{extends}.md"]:
-                if ext.exists():
-                    parent_fm, _ = self._parse_soul(ext)
-                    merged = self._deep_merge(merged, self._resolve(ext, parent_fm))
-                    break
-        for mixin in comp.get("mixins", []):
-            for ext in [base_dir / f"{mixin}.soul.md", base_dir / f"{mixin}.md"]:
-                if ext.exists():
-                    mixin_fm, _ = self._parse_soul(ext)
-                    merged = self._deep_merge(merged, self._resolve(ext, mixin_fm))
-                    break
+        for ref in refs:
+            target = self._resolve_ref_path(base_dir, ref)
+            if target is None:
+                continue
+            if target in visited:
+                raise ValueError(f"Circular SOUL composition detected involving {target.name}")
+            ref_fm, _ = self._parse_soul(target)
+            merged = self._deep_merge(
+                merged, self._resolve(target, ref_fm, _visited=visited)
+            )
         return self._deep_merge(merged, frontmatter)
 
     def _deep_merge(self, base: dict, overlay: dict) -> dict:
