@@ -18,11 +18,45 @@ equates identities across ecosystems.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from urllib.parse import quote, unquote
 
 # Ecosystems where name and namespace are case-insensitive.
 _CASE_INSENSITIVE_TYPES = frozenset({"pypi", "github", "composer", "nuget"})
+_PURL_TYPE_RE = re.compile(r"^[a-z][a-z0-9.+-]*$")
+
+
+def _has_control_chars(text: str) -> bool:
+    return any(ord(ch) < 32 or ch == "\x7f" for ch in text)
+
+
+def _normalize_subpath(raw_subpath: str) -> str | None:
+    """Validate and normalize a PURL subpath per the PURL spec (no '.'/'..' traversal)."""
+    decoded = unquote(raw_subpath)
+    if not decoded:
+        return None
+    if "\\" in decoded or _has_control_chars(decoded):
+        raise ValueError("PURL subpath contains invalid characters")
+    segments: list[str] = []
+    for part in decoded.split("/"):
+        if not part:
+            continue
+        if part in (".", ".."):
+            raise ValueError("PURL subpath must not contain '.' or '..' traversal segments")
+        segments.append(part)
+    return "/".join(segments) if segments else None
+
+
+def _validate_component(value: str, *, label: str, allow_slashes: bool = False) -> None:
+    if _has_control_chars(value):
+        raise ValueError(f"PURL {label} contains control characters")
+    if allow_slashes:
+        parts = value.split("/")
+        if any(p in (".", "..") for p in parts):
+            raise ValueError(f"PURL {label} must not contain '.' or '..' segments")
+    elif value in (".", ".."):
+        raise ValueError(f"PURL {label} must not be '.' or '..'")
 
 
 @dataclass(frozen=True)
@@ -82,8 +116,8 @@ def parse(purl_str: str) -> PURL:
     # Split off subpath
     subpath = None
     if "#" in body:
-        body, subpath = body.split("#", 1)
-        subpath = unquote(subpath) if subpath else None
+        body, raw_subpath = body.split("#", 1)
+        subpath = _normalize_subpath(raw_subpath) if raw_subpath else None
 
     # Split off qualifiers
     qualifiers: dict[str, str] = {}
@@ -124,10 +158,15 @@ def parse(purl_str: str) -> PURL:
 
     name = unquote(name)
 
-    if not ptype:
-        raise ValueError("PURL type is empty")
+    if not ptype or not _PURL_TYPE_RE.fullmatch(ptype):
+        raise ValueError(f"Invalid PURL type: {ptype!r}")
     if not name:
         raise ValueError("PURL name is empty")
+    _validate_component(name, label="name")
+    if namespace:
+        _validate_component(namespace, label="namespace", allow_slashes=True)
+    if version is not None and _has_control_chars(version):
+        raise ValueError("PURL version contains control characters")
 
     # Normalize case for case-insensitive ecosystems
     if ptype in _CASE_INSENSITIVE_TYPES:

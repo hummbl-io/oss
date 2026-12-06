@@ -37,6 +37,8 @@ import hashlib
 import hmac
 import json
 import logging
+import os
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -87,6 +89,28 @@ def _compute_hmac(record_id: str, generated_at: str, role: str, controller_name:
     """Compute HMAC-SHA256 over canonical record fields."""
     msg = f"{record_id}:{generated_at}:{role}:{controller_name}"
     return hmac.new(resolve_receipt_key(), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    """Atomically write UTF-8 text to *path* with fsync before replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +260,7 @@ class RecordsOfProcessing:
         Raises:
             ValueError: If ``role`` is not ``'controller'`` or ``'processor'``.
         """
-        if role not in _VALID_ROLES:
+        if not isinstance(role, str) or role not in _VALID_ROLES:
             raise ValueError(
                 f"Invalid role {role!r}. Must be 'controller' or 'processor'."
             )
@@ -303,6 +327,10 @@ class RecordsOfProcessing:
         """
         with self._lock:
             output_path = Path(output_path)
+            if not isinstance(format, str):
+                raise ValueError(
+                    f"Unsupported export format {format!r}. Use 'json' or 'markdown'."
+                )
             fmt = format.lower()
             if fmt == "json":
                 self._export_json(record, output_path)
@@ -333,10 +361,7 @@ class RecordsOfProcessing:
             "receipt_hmac": record.receipt_hmac,
             "sme_exempt": record.sme_exempt,
         }
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
+        _atomic_write_text(path, json.dumps(data, indent=2, ensure_ascii=False))
 
     def _export_markdown(self, record: Art30Record, path: Path) -> None:
         lines = [
@@ -394,8 +419,7 @@ class RecordsOfProcessing:
             f"*{record.boundary_disclaimer}*",
         ]
 
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(lines), encoding="utf-8")
+        _atomic_write_text(path, "\n".join(lines))
 
     def check_sme_exemption(
         self, employee_count: int, days: int = 90
@@ -419,6 +443,14 @@ class RecordsOfProcessing:
             - ``reason`` (str): Human-readable explanation.
             - ``conditions_met`` (list[str]): Blocking conditions (empty if fully exempt).
         """
+        if (
+            isinstance(employee_count, bool)
+            or not isinstance(employee_count, int)
+            or employee_count < 0
+        ):
+            raise ValueError(
+                f"employee_count must be a non-negative integer, got {employee_count!r}."
+            )
         with self._lock:
             conditions_met: list = []
 
