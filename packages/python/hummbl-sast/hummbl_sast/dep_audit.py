@@ -305,9 +305,11 @@ def query_osv(name: str, version: str, ecosystem: str, timeout: float = 10.0) ->
 def _extract_severity(vuln: dict) -> str:
     """Extract severity from an OSV vulnerability entry."""
     # Check severity field (newer format)
-    severity_list = vuln.get("severity", [])
+    severity_list = vuln.get("severity") or []
     for sev in severity_list:
-        score_str = sev.get("score", "")
+        if not isinstance(sev, dict):
+            continue
+        score_str = sev.get("score") or ""
         # CVSS vector string — extract base severity
         if "CVSS" in score_str:
             # Try to parse CVSS v3 vector for severity
@@ -324,8 +326,8 @@ def _extract_severity(vuln: dict) -> str:
                 return {"H": "HIGH", "M": "MEDIUM", "L": "LOW"}.get(c, "UNKNOWN")
 
     # Check database_specific for severity (GitHub Advisory format)
-    db_specific = vuln.get("database_specific", {})
-    if "severity" in db_specific:
+    db_specific = vuln.get("database_specific") or {}
+    if isinstance(db_specific.get("severity"), str):
         sev = db_specific["severity"].upper()
         if sev in ("CRITICAL", "HIGH"):
             return "HIGH"
@@ -341,12 +343,16 @@ def _extract_severity(vuln: dict) -> str:
 def _extract_fixed_versions(vuln: dict, ecosystem: str) -> str:
     """Extract fixed version info from an OSV vulnerability entry."""
     fixed: list[str] = []
-    for affected in vuln.get("affected", []):
-        if affected.get("package", {}).get("ecosystem") != ecosystem:
+    for affected in vuln.get("affected") or []:
+        if not isinstance(affected, dict):
             continue
-        for rng in affected.get("ranges", []):
-            for event in rng.get("events", []):
-                if "fixed" in event:
+        if (affected.get("package") or {}).get("ecosystem") != ecosystem:
+            continue
+        for rng in affected.get("ranges") or []:
+            if not isinstance(rng, dict):
+                continue
+            for event in rng.get("events") or []:
+                if isinstance(event, dict) and isinstance(event.get("fixed"), str):
                     fixed.append(event["fixed"])
 
     return ", ".join(sorted(set(fixed))) if fixed else "No fix available"
@@ -354,9 +360,9 @@ def _extract_fixed_versions(vuln: dict, ecosystem: str) -> str:
 
 def _extract_url(vuln: dict) -> str:
     """Extract a reference URL from an OSV vulnerability entry."""
-    for ref in vuln.get("references", []):
-        if ref.get("type") in ("ADVISORY", "WEB", "PACKAGE"):
-            return ref.get("url", "")
+    for ref in vuln.get("references") or []:
+        if isinstance(ref, dict) and ref.get("type") in ("ADVISORY", "WEB", "PACKAGE"):
+            return ref.get("url") or ""
     return ""
 
 
@@ -376,9 +382,9 @@ def audit_dependency(dep: Dependency, timeout: float = 10.0) -> list[VulnFinding
     for vuln in vulns:
         findings.append(VulnFinding(
             dep=dep,
-            vuln_id=vuln.get("id", "UNKNOWN"),
+            vuln_id=vuln.get("id") or "UNKNOWN",
             severity=_extract_severity(vuln),
-            summary=vuln.get("summary", "No summary available")[:120],
+            summary=(vuln.get("summary") or "No summary available")[:120],
             fixed_versions=_extract_fixed_versions(vuln, dep.ecosystem),
             url=_extract_url(vuln),
         ))

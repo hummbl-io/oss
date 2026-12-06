@@ -173,3 +173,51 @@ def test_audit_dependency_no_version_skipped():
     with patch("hummbl_sast.dep_audit.query_osv", return_value=[]):
         findings = audit_dependency(dep)
         assert len(findings) == 0
+
+
+def test_audit_dependency_handles_null_and_malformed_osv_fields():
+    """Null or non-dict nested fields in OSV responses must not crash."""
+    dep = Dependency(name="pkg", version="1.0.0", ecosystem="PyPI", source_file="test")
+    malformed_vuln = {
+        "id": None,
+        "summary": None,
+        "severity": None,
+        "database_specific": None,
+        "affected": [None, {"package": None, "ranges": [None, {"events": [None, {"fixed": None}]}]}],
+        "references": [None, {"type": "ADVISORY", "url": None}],
+    }
+    with patch("hummbl_sast.dep_audit.query_osv", return_value=[malformed_vuln]):
+        findings = audit_dependency(dep)
+    assert len(findings) == 1
+    assert findings[0].vuln_id == "UNKNOWN"
+    assert findings[0].severity == "UNKNOWN"
+    assert findings[0].summary == "No summary available"
+    assert findings[0].fixed_versions == "No fix available"
+    assert findings[0].url == ""
+
+
+def test_query_osv_rejects_oversized_response():
+    """OSV responses exceeding _MAX_OSV_RESPONSE_BYTES raise DependencyAuditError."""
+    import pytest
+    from hummbl_sast.dep_audit import DependencyAuditError, _MAX_OSV_RESPONSE_BYTES, query_osv
+
+    class _HugeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, n=-1):
+            return b"x" * (_MAX_OSV_RESPONSE_BYTES + 1)
+
+    with patch("urllib.request.urlopen", return_value=_HugeResp()):
+        with pytest.raises(DependencyAuditError, match="exceeded"):
+            query_osv("pkg", "1.0.0", "PyPI")
+
+
+def test_parse_pyproject_toml_handles_malformed_tables(tmp_path):
+    """Non-dict project/optional-dependencies tables must not crash parser."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text('project = "not-a-table"\n', encoding="utf-8")
+    assert parse_pyproject_toml(p) == []
