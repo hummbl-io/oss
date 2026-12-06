@@ -115,11 +115,32 @@ def fetch_json(url, api_key=None, timeout=15):
         return {"_error": f"HTTP {e.code}: {e.reason}"}
     except urllib.error.URLError as e:
         return {"_error": f"URL error: {e.reason}"}
-    except Exception as e:
+    except (OSError, ValueError, TypeError) as e:
         return {"_error": str(e)}
 
 
 # -- provider-specific model list parsers --------------------------------
+
+def _extract_model_ids(items):
+    models = []
+    for item in items:
+        if isinstance(item, dict) and "id" in item:
+            models.append(item["id"])
+        elif isinstance(item, str):
+            models.append(item)
+    return models
+
+
+def _extract_google_model_names(items):
+    models = []
+    for item in items:
+        if isinstance(item, dict):
+            name = item.get("name", item.get("id", ""))
+            # Strip "models/" prefix
+            name = name.replace("models/", "")
+            models.append(name)
+    return models
+
 
 def parse_models_response(provider_id, data):
     """Parse the /models response into a list of model slugs.
@@ -132,34 +153,15 @@ def parse_models_response(provider_id, data):
 
     # OpenAI-compatible: {"data": [{"id": "model-slug", ...}, ...]}
     if isinstance(data, dict) and "data" in data:
-        models = []
-        for item in data["data"]:
-            if isinstance(item, dict) and "id" in item:
-                models.append(item["id"])
-            elif isinstance(item, str):
-                models.append(item)
-        return models, None
+        return _extract_model_ids(data["data"]), None
 
     # Some providers return a bare list
     if isinstance(data, list):
-        models = []
-        for item in data:
-            if isinstance(item, dict) and "id" in item:
-                models.append(item["id"])
-            elif isinstance(item, str):
-                models.append(item)
-        return models, None
+        return _extract_model_ids(data), None
 
     # Google AI Studio: {"models": [{"name": "models/gemini-...", ...}, ...]}
     if isinstance(data, dict) and "models" in data:
-        models = []
-        for item in data["models"]:
-            if isinstance(item, dict):
-                name = item.get("name", item.get("id", ""))
-                # Strip "models/" prefix
-                name = name.replace("models/", "")
-                models.append(name)
-        return models, None
+        return _extract_google_model_names(data["models"]), None
 
     return [], f"Unknown response shape: {list(data.keys()) if isinstance(data, dict) else type(data)}"
 
@@ -183,10 +185,7 @@ def is_free_model(provider, model_slug):
         return True  # conservative — verify via API metadata
     elif rule == "free_tier_models":
         return True  # Ollama — would need to check against free tier list
-    elif rule == "n/a":
-        return False
-    else:
-        return True
+    return rule != "n/a"
 
 
 # -- matching logic ------------------------------------------------------
@@ -215,31 +214,35 @@ def match_to_registry(live_slug, provider_id, registry_entries):
             return entry
 
     # 3. Keyword match: family + size + variant all present in the live slug
+    return _keyword_match(live_slug, provider_id, registry_entries)
+
+
+def _keyword_match(live_slug, provider_id, registry_entries):
     live_family = infer_family_from_slug(live_slug)
     live_size = infer_size_from_slug(live_slug)
     live_variant = infer_variant_from_slug(live_slug)
 
-    if live_family and live_size > 0:
-        candidates = []
-        for entry in registry_entries:
-            if entry["provider"] != provider_id:
-                continue
-            if entry["family"] != live_family:
-                continue
-            if entry["size_b"] != live_size:
-                continue
-            # Variant doesn't need to match exactly — the closest is fine
-            score = 0
-            if entry["variant"] == live_variant:
-                score += 3
-            elif entry["variant"] in ("instruct", "chat", "base"):
-                score += 1
-            candidates.append((score, entry))
+    if not (live_family and live_size > 0):
+        return None
+    candidates = []
+    for entry in registry_entries:
+        if entry["provider"] != provider_id:
+            continue
+        if entry["family"] != live_family:
+            continue
+        if entry["size_b"] != live_size:
+            continue
+        # Variant doesn't need to match exactly — the closest is fine
+        score = 0
+        if entry["variant"] == live_variant:
+            score += 3
+        elif entry["variant"] in ("instruct", "chat", "base"):
+            score += 1
+        candidates.append((score, entry))
 
-        if candidates:
-            candidates.sort(key=lambda x: -x[0])
-            return candidates[0][1]
-
+    if candidates:
+        candidates.sort(key=lambda x: -x[0])
+        return candidates[0][1]
     return None
 
 
@@ -299,25 +302,25 @@ def infer_size_from_slug(slug):
     return 0
 
 
+_VARIANT_KEYWORDS = [
+    (("vision", "vl", "pixtral"), "vision"),
+    (("reasoning", "r1", "qwq", "thinking"), "reasoning"),
+    (("coder", "codestral", "code"), "code"),
+    (("instruct",), "instruct"),
+    (("chat",), "chat"),
+    (("flash",), "flash"),
+    (("lite",), "flash-lite"),
+]
+
+
 def infer_variant_from_slug(slug):
     """Best-effort variant inference from a model slug."""
     slug_lower = slug.lower()
     if "embed" in slug_lower:
         return "embed"
-    if any(v in slug_lower for v in ["vision", "vl", "pixtral"]):
-        return "vision"
-    if any(v in slug_lower for v in ["reasoning", "r1", "qwq", "thinking"]):
-        return "reasoning"
-    if any(v in slug_lower for v in ["coder", "codestral", "code"]):
-        return "code"
-    if "instruct" in slug_lower:
-        return "instruct"
-    if "chat" in slug_lower:
-        return "chat"
-    if "flash" in slug_lower:
-        return "flash"
-    if "lite" in slug_lower:
-        return "flash-lite"
+    for keywords, variant in _VARIANT_KEYWORDS:
+        if any(v in slug_lower for v in keywords):
+            return variant
     return "base"
 
 
@@ -367,57 +370,68 @@ def crawl_provider(provider, registry_entries, dry_run=False):
             verified_ids.add(match["id"])
         else:
             # Discover new model not in curated taxonomy
-            family_id = infer_family_from_slug(slug)
-            size = infer_size_from_slug(slug)
-            variant = infer_variant_from_slug(slug)
-
-            if family_id:
-                entry_id = f"{family_id}-{int(size) if size else 'unk'}b-{variant}-{provider['id']}"
-                label_suffix = ""
-                if entry_id in seen_ids:
-                    # Disambiguate with the unique slug tail (deterministic)
-                    tail = slug.split("/")[-1].lower().replace("_", "-")
-                    entry_id = f"{entry_id}-{tail}"
-                    label_suffix = f" [{tail}]"
-                    n = 2
-                    while entry_id in seen_ids:
-                        entry_id = f"{entry_id.rsplit('-', 1)[0]}-{n}"
-                        n += 1
-                seen_ids.add(entry_id)
-                entry = {
-                    "id": entry_id,
-                    "label": f"{family_id.title()} {int(size) if size else '?'}B {variant.title()}{label_suffix} ({provider['name']})",
-                    "family": family_id,
-                    "family_name": family_id.title(),
-                    "vendor": family_id,
-                    "license": "unknown",
-                    "size_b": size,
-                    "variant": variant,
-                    "variant_desc": f"Discovered from {provider['name']} /models endpoint",
-                    "provider": provider["id"],
-                    "provider_name": provider["name"],
-                    "api_compat": provider["api_compat"],
-                    "endpoint": f"{provider['api_base']}/chat/completions" if provider["api_compat"] == "openai" else provider["api_base"],
-                    "model_slug": slug,
-                    "api_key_env": provider["api_key_env"],
-                    "api_key_url": provider["api_key_url"],
-                    "free_tier_type": provider["free_tier"]["type"],
-                    "free_tier_rate_limit": provider["free_tier"]["rate_limit"],
-                    "requires_cc": provider["free_tier"]["requires_cc"],
-                    "multimodal": variant == "vision",
-                    "function_calling": provider["features"]["function_calling"],
-                    "search_grounding": provider["features"]["search_grounding"],
-                    "streaming": provider["features"]["streaming"],
-                    "reasoning": variant == "reasoning",
-                    "code_specialized": variant == "code",
-                    "context_window": 128_000,
-                    "cost_note": f"Free tier — {provider['free_tier']['rate_limit']}",
-                    "source": "crawler",
-                    "verified": True,
-                }
+            entry = _discovered_entry(slug, provider, seen_ids)
+            if entry:
                 discovered.append(entry)
 
     return verified_ids, discovered, None
+
+
+def _discovered_entry(slug, provider, seen_ids):
+    """Build a registry entry for a live model absent from the taxonomy.
+
+    Returns None when the slug's family cannot be inferred. Mutates
+    seen_ids with the new entry id (including disambiguation suffixes).
+    """
+    family_id = infer_family_from_slug(slug)
+    if not family_id:
+        return None
+    size = infer_size_from_slug(slug)
+    variant = infer_variant_from_slug(slug)
+
+    entry_id = f"{family_id}-{int(size) if size else 'unk'}b-{variant}-{provider['id']}"
+    label_suffix = ""
+    if entry_id in seen_ids:
+        # Disambiguate with the unique slug tail (deterministic)
+        tail = slug.split("/")[-1].lower().replace("_", "-")
+        entry_id = f"{entry_id}-{tail}"
+        label_suffix = f" [{tail}]"
+        n = 2
+        while entry_id in seen_ids:
+            entry_id = f"{entry_id.rsplit('-', 1)[0]}-{n}"
+            n += 1
+    seen_ids.add(entry_id)
+    return {
+        "id": entry_id,
+        "label": f"{family_id.title()} {int(size) if size else '?'}B {variant.title()}{label_suffix} ({provider['name']})",
+        "family": family_id,
+        "family_name": family_id.title(),
+        "vendor": family_id,
+        "license": "unknown",
+        "size_b": size,
+        "variant": variant,
+        "variant_desc": f"Discovered from {provider['name']} /models endpoint",
+        "provider": provider["id"],
+        "provider_name": provider["name"],
+        "api_compat": provider["api_compat"],
+        "endpoint": f"{provider['api_base']}/chat/completions" if provider["api_compat"] == "openai" else provider["api_base"],
+        "model_slug": slug,
+        "api_key_env": provider["api_key_env"],
+        "api_key_url": provider["api_key_url"],
+        "free_tier_type": provider["free_tier"]["type"],
+        "free_tier_rate_limit": provider["free_tier"]["rate_limit"],
+        "requires_cc": provider["free_tier"]["requires_cc"],
+        "multimodal": variant == "vision",
+        "function_calling": provider["features"]["function_calling"],
+        "search_grounding": provider["features"]["search_grounding"],
+        "streaming": provider["features"]["streaming"],
+        "reasoning": variant == "reasoning",
+        "code_specialized": variant == "code",
+        "context_window": 128_000,
+        "cost_note": f"Free tier — {provider['free_tier']['rate_limit']}",
+        "source": "crawler",
+        "verified": True,
+    }
 
 
 def crawl_all(providers_data, registry_entries, provider_filter=None, dry_run=False):
@@ -457,6 +471,32 @@ def _sanitize_error_for_log(error):
     return text
 
 
+def _print_results(verified_ids, new_discovered, errors, final):
+    print("\n--- Results ---")
+    print(f"  Verified:    {len(verified_ids)} entries")
+    print(f"  Discovered:  {len(new_discovered)} new entries")
+    print(f"  Errors:      {len(errors)} providers")
+    if errors:
+        for pid, err in errors:
+            print(f"    {pid}: {_sanitize_error_for_log(err)}")
+    print(f"  Total:       {len(final)} entries")
+
+
+def _print_stats(final):
+    print("\n--- Statistics ---")
+    verified = sum(1 for e in final if e.get("verified"))
+    by_source = {}
+    by_provider = {}
+    for e in final:
+        by_source[e.get("source", "curated")] = by_source.get(e.get("source", "curated"), 0) + 1
+        by_provider[e["provider"]] = by_provider.get(e["provider"], 0) + 1
+    print(f"  Verified:  {verified}/{len(final)} ({100*verified//len(final) if final else 0}%)")
+    print(f"  By source: {by_source}")
+    print("  Top providers:")
+    for p, c in sorted(by_provider.items(), key=lambda x: -x[1])[:10]:
+        print(f"    {p:25s}  {c}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Crawl live provider /models endpoints")
     ap.add_argument("--provider", help="Crawl only this provider id")
@@ -488,32 +528,14 @@ def main():
     new_discovered = [e for e in discovered if e["id"] not in existing_ids]
     final = registry + new_discovered
 
-    print("\n--- Results ---")
-    print(f"  Verified:    {len(verified_ids)} entries")
-    print(f"  Discovered:  {len(new_discovered)} new entries")
-    print(f"  Errors:      {len(errors)} providers")
-    if errors:
-        for pid, err in errors:
-            print(f"    {pid}: {_sanitize_error_for_log(err)}")
-    print(f"  Total:       {len(final)} entries")
+    _print_results(verified_ids, new_discovered, errors, final)
 
     if not args.no_save and not args.dry_run:
         save_registry(final)
         print(f"\n  Saved to: {REGISTRY_DIR / 'registry.json'}")
 
     if args.stats:
-        print("\n--- Statistics ---")
-        verified = sum(1 for e in final if e.get("verified"))
-        by_source = {}
-        by_provider = {}
-        for e in final:
-            by_source[e.get("source", "curated")] = by_source.get(e.get("source", "curated"), 0) + 1
-            by_provider[e["provider"]] = by_provider.get(e["provider"], 0) + 1
-        print(f"  Verified:  {verified}/{len(final)} ({100*verified//len(final) if final else 0}%)")
-        print(f"  By source: {by_source}")
-        print("  Top providers:")
-        for p, c in sorted(by_provider.items(), key=lambda x: -x[1])[:10]:
-            print(f"    {p:25s}  {c}")
+        _print_stats(final)
 
 
 if __name__ == "__main__":
