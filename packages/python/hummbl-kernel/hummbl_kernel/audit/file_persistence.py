@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -135,13 +136,25 @@ class AuditTrailPersistence:
             # Sign the audit trail
             signed_trail = self._sign_audit_trail(audit_trail)
 
-            # Atomic UTF-8 write with fsync
-            tmp_path = file_path.with_suffix(".json.tmp")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(signed_trail, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_path, file_path)
+            # Atomic UTF-8 write with fsync. mkstemp gives an unpredictable
+            # O_EXCL name so a planted symlink at a predictable .tmp path
+            # cannot redirect the write outside base_dir.
+            tmp_fd, tmp_name = tempfile.mkstemp(
+                dir=file_path.parent, prefix=file_path.name + ".", suffix=".tmp"
+            )
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+                    json.dump(signed_trail, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_path, file_path)
+            except BaseException:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
 
             logger.info(f"Saved audit trail: {audit_trail_id}")
             return True
