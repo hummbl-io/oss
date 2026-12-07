@@ -7,6 +7,21 @@ that runs inside your Python environment.
 That sentence is the public definition. It is the same sentence as
 [hummbl.io](https://hummbl.io). Do not invent a second one in this README,
 package blurbs, or agent briefs.
+
+## Start here: hummbl-bus
+
+**The flagship.** `hummbl-bus` is HUMMBL's secure append-only TSV coordination bus — the layer our own agent fleet runs on, published so yours can too.
+
+```bash
+pip install hummbl-bus
+```
+
+- **Quickstart & examples:** [`packages/python/hummbl-bus/`](packages/python/hummbl-bus/) — its README, worked examples, and provenance record.
+- **The numbers, dated:** hummbl-bus was downloaded **3,303 times in the 30 days to 7 Dec 2026** (PyPI, machine-adoption measure — most installs are automated; we publish the figure and its nature together). This repo is followed by **1** stargazer today; the weekly series that tracks both lives in the open.
+- **Running it in production?** Watch this repo — bus releases land monthly, and release notes are the announcements.
+
+Everything below is the library the bus ships with: governance primitives, Base120, and 49 packages in one governed monorepo.
+
 **HUMMBL** = **H**ighly **U**seful **M**ental **M**odel **B**ase **L**anguage.
 Base120 (120 mental models across 6 transformation families) is the substrate
 those governance primitives sit on. It is not a competing product story.
@@ -30,7 +45,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 |---------|------|------|--------|
 | `hummbl-governance` | 1.5.1 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.5.1 — current tree includes the proposed 1.6.0 fail-closed `authorize` change (not tagged); see `docs/operations/RELEASE.md` |
 | `base120` | 3.1.0 | [PyPI](https://pypi.org/project/base120/) | Live — 120 reasoning operators for structured thinking |
-| `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus |
+| `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus · ★ flagship (see Start here) |
 | `hummbl-cognition` | 0.1.0 | [PyPI](https://pypi.org/project/hummbl-cognition/) | Live — Cognitive Ledger Protocol and Open Brain server |
 | `hummbl-tuples` | 0.2.2 | [PyPI](https://pypi.org/project/hummbl-tuples/) | Live — HUMMBL Typed Tuples governance model |
 | `hummbl-bif` | 1.0.1 | [PyPI](https://pypi.org/project/hummbl-bif/) | Live — Batch Ingestion Framework |
@@ -97,6 +112,7 @@ Do not document `pip install arbiter`, `agent-governance`, or
 on PyPI (`#79`). Other live wheels from this tree (`hummbl-bus`,
 `hummbl-cognition`, and the rest of the Live column) may be installed by
 name; they are not the two names used on the public landing page.
+The README's flagship is `hummbl-bus` (see Start here, above); the landing-page pair named here is unchanged.
 ## Research data
 
 [HUMMBL Bibliography — public edition](https://github.com/hummbl-io/hummbl-bibliography-public)
