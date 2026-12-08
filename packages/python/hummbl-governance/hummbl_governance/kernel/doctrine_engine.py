@@ -139,13 +139,23 @@ class DoctrineEngine:
         Raises KernelPanic on D1 violation if strict=True would be implied,
         but here returns a ValidationResult for inspection.
         """
-        write_paths = write_paths or []
+        if isinstance(write_paths, (str, bytes)):
+            write_paths = [write_paths]  # type: ignore[list-item]
+        else:
+            write_paths = write_paths or []
         read_paths = read_paths or []
 
-        # Check for fleet writes
+        # Check for fleet writes (paths normalized first, so ../ and ./
+        # traversal cannot escape the playground prefix check)
+        def _norm(path: Any) -> str:
+            return posixpath.normpath(path.replace("\\", "/")) if isinstance(path, str) else ""
+
         fleet_writes = [
             p for p in write_paths
-            if not p.startswith("playground/") and not p.startswith("/tmp/")  # nosec B108 — path prefix check, not a hardcoded temp dir
+            if _norm(p) != "playground"
+            and not _norm(p).startswith("playground/")
+            and _norm(p) != "/tmp"
+            and not _norm(p).startswith("/tmp/")  # nosec B108 — normalized prefix check
         ]
         if fleet_writes:
             return ValidationResult(
@@ -386,7 +396,7 @@ class DoctrineEngine:
 
         # Validate signature if present
         signature = operator_receipt.get("signature", "")
-        if not signature:
+        if not isinstance(signature, str) or not signature.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.NO_AUTO_PROMOTION,
@@ -399,7 +409,8 @@ class DoctrineEngine:
             blocking_contests = [
                 c for c in open_contests
                 if isinstance(c, dict)
-                and c.get("contest_status", "") in blocking_statuses
+                and isinstance(c.get("contest_status"), str)
+                and c.get("contest_status") in blocking_statuses
             ]
             if blocking_contests:
                 contest_ids = [c.get("contest_id", "?") for c in blocking_contests]
@@ -456,7 +467,7 @@ class DoctrineEngine:
                 detail="Amendment record authority gate missing or invalid",
             )
 
-        if not authority.get("operator_approval", False):
+        if authority.get("operator_approval") is not True:
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
@@ -484,7 +495,11 @@ class DoctrineEngine:
             )
 
         evidence_refs = evidence.get("evidence_refs", [])
-        if not isinstance(evidence_refs, list) or len(evidence_refs) == 0:
+        if (
+            not isinstance(evidence_refs, list)
+            or len(evidence_refs) == 0
+            or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
+        ):
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
@@ -495,7 +510,8 @@ class DoctrineEngine:
             )
 
         receipt = amendment_record.get("receipt", {})
-        if not isinstance(receipt, dict) or not receipt.get("receipt_hash"):
+        receipt_hash = receipt.get("receipt_hash") if isinstance(receipt, dict) else None
+        if not isinstance(receipt_hash, str) or not receipt_hash.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,

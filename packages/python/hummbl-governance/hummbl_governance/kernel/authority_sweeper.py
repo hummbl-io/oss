@@ -28,13 +28,26 @@ _SCHEMA_CACHE: dict[str, Any] | None = None
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
 
 def _utcnow() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _parse_iso_utc(raw: Any) -> datetime | None:
+    """Parse an ISO-8601 timestamp into a timezone-aware UTC datetime."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def validate_authority_sweeper(sweep_record: dict[str, Any]) -> None:
@@ -63,20 +76,23 @@ def validate_operator_approval(sweep_record: dict[str, Any]) -> None:
     Raises:
         ValueError: If operator_approval is not True or sweep_operator_id is empty.
     """
+    if not isinstance(sweep_record, dict):
+        raise ValueError("Authority sweeper rejected: sweep_record must be a dict")
+
     authority = sweep_record.get("authority", {})
     if not isinstance(authority, dict):
         raise ValueError(
             "Authority sweeper rejected: authority gate missing or invalid"
         )
 
-    if not authority.get("operator_approval", False):
+    if authority.get("operator_approval") is not True:
         raise ValueError(
             "Authority sweeper rejected: operator_approval must be True — "
             "automatic sweeps without operator authorization are not permitted"
         )
 
     operator_id = authority.get("sweep_operator_id", "")
-    if not operator_id or not isinstance(operator_id, str):
+    if not isinstance(operator_id, str) or not operator_id.strip():
         raise ValueError(
             "Authority sweeper rejected: sweep_operator_id must be a non-empty string"
         )
@@ -94,12 +110,20 @@ def validate_revocation_consistency(sweep_record: dict[str, Any]) -> None:
     Raises:
         ValueError: If counts are inconsistent or revocations are malformed.
     """
+    if not isinstance(sweep_record, dict):
+        raise ValueError("Authority sweeper rejected: sweep_record must be a dict")
+
     revocations = sweep_record.get("revocations", [])
     grants_revoked = sweep_record.get("grants_revoked", 0)
 
     if not isinstance(revocations, list):
         raise ValueError(
             "Authority sweeper rejected: revocations must be a list"
+        )
+
+    if isinstance(grants_revoked, bool) or not isinstance(grants_revoked, int):
+        raise ValueError(
+            "Authority sweeper rejected: grants_revoked must be an integer"
         )
 
     if len(revocations) != grants_revoked:
@@ -113,10 +137,10 @@ def validate_revocation_consistency(sweep_record: dict[str, Any]) -> None:
             raise ValueError(
                 f"Authority sweeper rejected: revocation[{i}] is not a dict"
             )
-        if "notification_sent" not in rev:
+        if not isinstance(rev.get("notification_sent"), bool):
             raise ValueError(
-                f"Authority sweeper rejected: revocation[{i}] missing "
-                f"notification_sent field"
+                f"Authority sweeper rejected: revocation[{i}] notification_sent "
+                f"must be a boolean"
             )
 
 
@@ -154,16 +178,21 @@ def find_expired_grants(
     """
     if now is None:
         now = _utcnow()
+    now_dt = _parse_iso_utc(now)
+    if now_dt is None:
+        raise ValueError(f"Invalid reference timestamp 'now': {now!r}")
 
     expired: list[dict[str, Any]] = []
     for grant in grants:
+        if not isinstance(grant, dict):
+            continue
         status = grant.get("status", "active")
         if status in ("revoked", "expired"):
             continue
-        expires_at = grant.get("expires_at", "")
-        if not expires_at:
+        expires_dt = _parse_iso_utc(grant.get("expires_at"))
+        if expires_dt is None:
             continue
-        if expires_at <= now:
+        if expires_dt <= now_dt:
             expired.append(grant)
     return expired
 
