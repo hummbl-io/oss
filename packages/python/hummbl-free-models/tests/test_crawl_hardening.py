@@ -32,7 +32,8 @@ def test_fetch_json_rejects_oversized_response() -> None:
             return False
 
     oversized = _FakeResp(b"{" + b" " * (crawl.MAX_RESPONSE_BYTES + 10) + b"}")
-    with patch("urllib.request.urlopen", return_value=oversized):
+    with patch("urllib.request.build_opener") as build_opener:
+        build_opener.return_value.open.return_value = oversized
         res = crawl.fetch_json("https://api.example.com/v1/models")
     assert "_error" in res
     assert "exceeds" in res["_error"]

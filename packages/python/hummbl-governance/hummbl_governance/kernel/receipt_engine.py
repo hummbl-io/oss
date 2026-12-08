@@ -74,6 +74,10 @@ class Receipt:
 
     def verify_signature(self, secret: bytes) -> bool:
         """Verify HMAC-SHA256 signature."""
+        if not isinstance(secret, bytes) or not secret:
+            return False
+        if not isinstance(self.signature, str) or not self.signature:
+            return False
         expected = hmac.new(
             secret, self.canonical_json().encode("utf-8"), hashlib.sha256
         ).hexdigest()
@@ -108,10 +112,34 @@ class ReceiptEngine:
         # any write that could change the last receipt.
         self._last_hash_cache: dict[str, str] = {}
 
+    def _receipt_file_for_agent(self, agent_id: str) -> Path:
+        """Resolve an agent's JSONL path strictly inside self.receipts_dir."""
+        if (
+            not isinstance(agent_id, str)
+            or not agent_id.strip()
+            or "/" in agent_id
+            or "\\" in agent_id
+            or ".." in agent_id
+            or "\x00" in agent_id
+        ):
+            raise ValueError(f"Invalid agent_id for receipt path: {agent_id!r}")
+        base = self.receipts_dir.resolve()
+        candidate = (base / f"{agent_id}.jsonl").resolve()
+        try:
+            candidate.relative_to(base)
+        except ValueError as exc:
+            raise ValueError(f"agent_id escapes receipts_dir: {agent_id!r}") from exc
+        return candidate
+
     def register_agent_key(self, agent_id: str, key: bytes) -> None:
         """Bind a dedicated signing key to a specific agent_id (non-shared attribution)."""
-        if not agent_id or not key:
-            raise ValueError("agent_id and non-empty key bytes are required")
+        if (
+            not isinstance(agent_id, str)
+            or not agent_id.strip()
+            or not isinstance(key, bytes)
+            or not key
+        ):
+            raise ValueError("agent_id (non-empty str) and non-empty key bytes are required")
         self._agent_keys[agent_id] = key
 
     def _key_for_agent(self, agent_id: str) -> bytes:
@@ -286,10 +314,12 @@ class ReceiptEngine:
 
         Returns the receipt_id.
         """
-        receipt_file = self.receipts_dir / f"{receipt.agent_id}.jsonl"
+        receipt_file = self._receipt_file_for_agent(receipt.agent_id)
         with self._io_lock:
             with open(receipt_file, "a", encoding="utf-8") as f:
                 f.write(json.dumps(asdict(receipt), sort_keys=True) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
             # Update the in-memory last-hash cache so the next
             # last_for_agent() call is O(1) instead of O(n).
             self._last_hash_cache[receipt.agent_id] = receipt.compute_hash()
@@ -422,7 +452,7 @@ class ReceiptEngine:
         the receipt integrity guarantee. Raise KernelPanic so operators
         can investigate and repair the corrupted records.
         """
-        receipt_file = self.receipts_dir / f"{agent_id}.jsonl"
+        receipt_file = self._receipt_file_for_agent(agent_id)
         if not receipt_file.exists():
             return []
         receipts: list[Receipt] = []
@@ -459,7 +489,7 @@ class ReceiptEngine:
         with self._io_lock:
             cached = self._last_hash_cache.get(agent_id)
         if cached is not None:
-            receipt_file = self.receipts_dir / f"{agent_id}.jsonl"
+            receipt_file = self._receipt_file_for_agent(agent_id)
             if not receipt_file.exists():
                 return None
             with self._io_lock:
@@ -500,7 +530,9 @@ class ReceiptEngine:
 
         prev_hash = ""
         for receipt in receipts:
-            if receipt.prev_receipt_hash != prev_hash:
+            if not isinstance(receipt.prev_receipt_hash, str) or not hmac.compare_digest(
+                receipt.prev_receipt_hash, prev_hash
+            ):
                 return False, receipt.compute_hash()
             if not self.validate(receipt):
                 return False, receipt.compute_hash()

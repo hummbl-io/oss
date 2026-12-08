@@ -7,6 +7,7 @@ boundaries between speculation and action across the fleet promotion graph.
 from __future__ import annotations
 
 import logging
+import posixpath
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -138,13 +139,23 @@ class DoctrineEngine:
         Raises KernelPanic on D1 violation if strict=True would be implied,
         but here returns a ValidationResult for inspection.
         """
-        write_paths = write_paths or []
+        if isinstance(write_paths, (str, bytes)):
+            write_paths = [write_paths]  # type: ignore[list-item]
+        else:
+            write_paths = write_paths or []
         read_paths = read_paths or []
 
-        # Check for fleet writes
+        # Check for fleet writes (paths normalized first, so ../ and ./
+        # traversal cannot escape the playground prefix check)
+        def _norm(path: Any) -> str:
+            return posixpath.normpath(path.replace("\\", "/")) if isinstance(path, str) else ""
+
         fleet_writes = [
             p for p in write_paths
-            if not p.startswith("playground/") and not p.startswith("/tmp/")  # nosec B108 — path prefix check, not a hardcoded temp dir
+            if _norm(p) != "playground"
+            and not _norm(p).startswith("playground/")
+            and _norm(p) != "/tmp"
+            and not _norm(p).startswith("/tmp/")  # nosec B108 — normalized prefix check
         ]
         if fleet_writes:
             return ValidationResult(
@@ -302,14 +313,21 @@ class DoctrineEngine:
         if tier_modify:
             violations.append("tier_modify")
 
-        # Check for fleet path writes
-        fleet_targets = [
-            p for p in target_paths
-            if any(
-                p.startswith(prefix)
-                for prefix in ("fleet/", "rules/", "skills/", "agents/", "services/")
-            )
-        ]
+        # Check for fleet path writes (normalized, case-insensitive, blocking ../ and absolute paths)
+        def _targets_convergent(path: Any) -> bool:
+            if not isinstance(path, str) or not path.strip():
+                return True
+            norm = posixpath.normpath(path.replace("\\", "/"))
+            if len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha():
+                norm = norm[2:]
+            parts = [seg.lower() for seg in norm.split("/") if seg and seg != "."]
+            if not parts or ".." in parts:
+                return True
+            convergent = {"fleet", "rules", "skills", "agents", "services"}
+            return any(seg in convergent for seg in parts)
+
+        paths_iter = [target_paths] if isinstance(target_paths, (str, bytes)) else (target_paths or [])
+        fleet_targets = [p for p in paths_iter if _targets_convergent(p)]
         if fleet_targets:
             violations.append(f"fleet_target:{fleet_targets}")
 
@@ -378,7 +396,7 @@ class DoctrineEngine:
 
         # Validate signature if present
         signature = operator_receipt.get("signature", "")
-        if not signature:
+        if not isinstance(signature, str) or not signature.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.NO_AUTO_PROMOTION,
@@ -391,7 +409,8 @@ class DoctrineEngine:
             blocking_contests = [
                 c for c in open_contests
                 if isinstance(c, dict)
-                and c.get("contest_status", "") in blocking_statuses
+                and isinstance(c.get("contest_status"), str)
+                and c.get("contest_status") in blocking_statuses
             ]
             if blocking_contests:
                 contest_ids = [c.get("contest_id", "?") for c in blocking_contests]
@@ -448,7 +467,7 @@ class DoctrineEngine:
                 detail="Amendment record authority gate missing or invalid",
             )
 
-        if not authority.get("operator_approval", False):
+        if authority.get("operator_approval") is not True:
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
@@ -476,7 +495,11 @@ class DoctrineEngine:
             )
 
         evidence_refs = evidence.get("evidence_refs", [])
-        if not isinstance(evidence_refs, list) or len(evidence_refs) == 0:
+        if (
+            not isinstance(evidence_refs, list)
+            or len(evidence_refs) == 0
+            or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
+        ):
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,
@@ -487,7 +510,8 @@ class DoctrineEngine:
             )
 
         receipt = amendment_record.get("receipt", {})
-        if not isinstance(receipt, dict) or not receipt.get("receipt_hash"):
+        receipt_hash = receipt.get("receipt_hash") if isinstance(receipt, dict) else None
+        if not isinstance(receipt_hash, str) or not receipt_hash.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.DOCTRINE_AMENDMENT,

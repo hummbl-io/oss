@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -8,6 +9,26 @@ import traceback
 SERVER_NAME = "hummbl-mcp-signal"
 SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2024-11-05"
+CLI_TIMEOUT_SECONDS = 30
+_E164_RE = re.compile(r"^\+[0-9]{1,15}$")
+
+
+def _validate_target(target: object) -> str:
+    """Validate Signal recipient as a '+' followed by digits (blocks CLI flag injection)."""
+    if not isinstance(target, str) or not _E164_RE.match(target):
+        raise ValueError(
+            "target must be an E.164 phone number (e.g. +1234567890)"
+        )
+    return target
+
+
+def _validate_content(content: object) -> str:
+    """Validate Signal message content is a non-empty string without NUL bytes."""
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("content must be a non-empty string")
+    if "\x00" in content:
+        raise ValueError("content must not contain NUL bytes")
+    return content
 
 
 def get_signal_config() -> tuple[str, str]:
@@ -23,28 +44,41 @@ def get_signal_config() -> tuple[str, str]:
 
 def run_signal_cli(args: list[str]) -> str:
     config_dir, account = get_signal_config()
-    cmd = ["signal-cli", "--config", config_dir, "-u", account, "-o", "json"] + args
+    cmd = ["signal-cli", "--config", config_dir, "-u", account, "-o", "json", *args]
 
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CLI_TIMEOUT_SECONDS,
+            check=True,
+        )
         return result.stdout.strip()
-    except FileNotFoundError:
-        raise RuntimeError("signal-cli not found on PATH. Install it first.")
+    except FileNotFoundError as exc:
+        raise RuntimeError("signal-cli not found on PATH. Install it first.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"signal-cli timed out after {CLI_TIMEOUT_SECONDS}s"
+        ) from exc
     except subprocess.CalledProcessError as e:
         raise RuntimeError(
             f"signal-cli error (code {e.returncode}): {e.stderr.strip()}"
-        )
+        ) from e
 
 
 def tool_signal_send_message(args: dict) -> dict:
-    target = args.get("target")
-    content = args.get("content")
-
-    if not target or not content:
+    raw_target = args.get("target")
+    raw_content = args.get("content")
+    if not raw_target or not raw_content:
         raise ValueError("target and content are required")
+    target = _validate_target(raw_target)
+    content = _validate_content(raw_content)
 
-    # Send message: signal-cli send -m "message" recipient
-    run_signal_cli(["send", "-m", content, target])
+    # Send message: signal-cli send -m "message" -- recipient
+    run_signal_cli(["send", "-m", content, "--", target])
 
     return {
         "content": [{"type": "text", "text": f"Successfully sent message to {target}"}]
@@ -121,6 +155,8 @@ def handle_request(request: dict) -> dict:
             params = {}
         tool_name = params.get("name")
         args = params.get("arguments", {})
+        if not isinstance(args, dict):
+            args = {}
 
         try:
             if tool_name == "signal_send_message":
@@ -144,11 +180,12 @@ def handle_request(request: dict) -> dict:
                         "message": f"Tool not found: {tool_name}",
                     },
                 }
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - tool boundary: surface handler failure as error result
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
+                    "isError": True,
                     "content": [
                         {
                             "type": "text",
@@ -156,7 +193,7 @@ def handle_request(request: dict) -> dict:
                                 {"error": str(e), "traceback": traceback.format_exc()}
                             ),
                         }
-                    ]
+                    ],
                 },
             }
 
@@ -177,8 +214,8 @@ def main():
             res = handle_request(req)
             sys.stdout.write(json.dumps(res) + "\n")
             sys.stdout.flush()
-        except Exception:
-            pass
+        except Exception as e:  # noqa: BLE001 - protocol loop boundary: report and continue
+            print(f"signal-mcp: request handling failed: {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":

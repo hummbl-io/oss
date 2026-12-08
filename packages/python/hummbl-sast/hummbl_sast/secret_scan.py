@@ -14,8 +14,8 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 
 @dataclass
@@ -67,7 +67,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC003", "HIGH",
         "AWS Secret Access Key pattern detected",
-        re.compile(r"(?:aws_secret|secret_access_key|aws_secret_access_key)\s*[=:]\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?", re.I),
+        re.compile(r"(?:aws_secret|secret_access_key|aws_secret_access_key)\s*[=:]\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?", re.IGNORECASE),
         1,
     ),
     # GitHub tokens
@@ -143,28 +143,28 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC020", "MEDIUM",
         "Hardcoded API key in assignment",
-        re.compile(r"(?:api[_-]?key|apikey)\s*[=:]\s*['\"]([A-Za-z0-9_-]{20,})['\"]", re.I),
+        re.compile(r"(?:api[_-]?key|apikey)\s*[=:]\s*['\"]([A-Za-z0-9_-]{20,})['\"]", re.IGNORECASE),
         1,
     ),
     # Generic secret/token assignments
     (
         "SEC021", "MEDIUM",
         "Hardcoded secret/token in assignment",
-        re.compile(r"(?:secret|token|auth[_-]?token|access[_-]?token)\s*[=:]\s*['\"]([A-Za-z0-9_./+=-]{16,})['\"]", re.I),
+        re.compile(r"(?:secret|token|auth[_-]?token|access[_-]?token)\s*[=:]\s*['\"]([A-Za-z0-9_./+=-]{16,})['\"]", re.IGNORECASE),
         1,
     ),
     # Password assignments
     (
         "SEC022", "MEDIUM",
         "Hardcoded password in assignment",
-        re.compile(r"""(?:password|passwd|pwd)\s*[=:]\s*['"]([^'"\s]{4,})['"]""", re.I),
+        re.compile(r"""(?:password|passwd|pwd)\s*[=:]\s*['"]([^'"\s]{4,})['"]""", re.IGNORECASE),
         1,
     ),
     # Database connection strings with credentials
     (
         "SEC030", "HIGH",
         "Database connection string with credentials detected",
-        re.compile(r"(?:postgres|postgresql|mysql|mongodb|redis)://[^:]+:([^@]+)@", re.I),
+        re.compile(r"(?:postgres|postgresql|mysql|mongodb|redis)://[^:]+:([^@]+)@", re.IGNORECASE),
         1,
     ),
     # JWT tokens
@@ -185,7 +185,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC060", "MEDIUM",
         "Credential in .env-style file",
-        re.compile(r"^(?:export\s+)?([A-Z_]+(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD|CREDENTIAL)[A-Z_]*)\s*=\s*(.+)$", re.I | re.MULTILINE),
+        re.compile(r"^(?:export\s+)?([A-Z_]+(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD|CREDENTIAL)[A-Z_]*)\s*=\s*(.+)$", re.IGNORECASE | re.MULTILINE),
         2,
     ),
     # Tailscale auth keys
@@ -199,7 +199,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC071", "HIGH",
         "Cloudflare API token detected",
-        re.compile(r"\b([A-Za-z0-9_-]{40})\b.*cloudflare", re.I),
+        re.compile(r"\b([A-Za-z0-9_-]{40})\b.*cloudflare", re.IGNORECASE),
         1,
     ),
     # DigitalOcean tokens
@@ -213,7 +213,7 @@ _SECRET_RULES: list[tuple[str, str, str, re.Pattern, int]] = [
     (
         "SEC073", "HIGH",
         "Heroku API key detected",
-        re.compile(r"(?:heroku[_-]?api[_-]?key|HEROKU_API_KEY)\s*[=:]\s*['\"]?([A-Za-z0-9]{32,})['\"]?", re.I),
+        re.compile(r"(?:heroku[_-]?api[_-]?key|HEROKU_API_KEY)\s*[=:]\s*['\"]?([A-Za-z0-9]{32,})['\"]?", re.IGNORECASE),
         1,
     ),
     # Twilio Account SID + Auth Token
@@ -271,16 +271,30 @@ def _redact_match(match_text: str, group_idx: int, full_match: str) -> str:
     return full_match  # Will be redacted by caller
 
 
-def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
+def _validate_max_file_size(max_file_size: int) -> None:
+    if isinstance(max_file_size, bool) or not isinstance(max_file_size, int) or max_file_size <= 0:
+        raise ValueError("max_file_size must be a positive integer")
+
+
+def scan_file(
+    filepath: str | pathlib.Path, max_file_size: int = 1_000_000
+) -> list[SecretFinding]:
     """Scan a single file for secrets.
 
     Args:
         filepath: Path to scan.
+        max_file_size: Skip files larger than this (bytes).
 
     Returns:
         List of secret findings.
     """
+    _validate_max_file_size(max_file_size)
     filepath = pathlib.Path(filepath)
+    try:
+        if filepath.stat().st_size > max_file_size:
+            return []
+    except OSError:
+        return []
     try:
         with open(filepath, "r", encoding="utf-8", errors="replace") as f:
             content = f.read()
@@ -305,8 +319,10 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
 
             redacted = _redact(secret_val)
 
-            # Get the full line for context
+            # Redact the matched secret inside the line context so SecretFinding.match
+            # never retains raw credentials if serialized to logs or JSON reports.
             line_text = lines[line_num - 1].strip() if line_num <= len(lines) else ""
+            safe_line = line_text.replace(secret_val, redacted) if secret_val else line_text
 
             findings.append(SecretFinding(
                 rule_id=rule_id,
@@ -315,7 +331,7 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
                 file=str(filepath),
                 line=line_num,
                 col=col,
-                match=line_text,  # Don't store the actual secret
+                match=safe_line,
                 redacted=redacted,
             ))
 
@@ -348,6 +364,11 @@ def scan_directory(
     Returns:
         List of findings sorted by file then line.
     """
+    if isinstance(exclude_dirs, str):
+        raise TypeError("exclude_dirs must be a sequence of directory names, not a string")
+    if isinstance(exclude_patterns, str):
+        raise TypeError("exclude_patterns must be a sequence of regex patterns, not a string")
+    _validate_max_file_size(max_file_size)
     root = pathlib.Path(root)
     all_excludes = _EXCLUDE_DIRS | set(exclude_dirs)
     compiled_excludes = [re.compile(p) for p in exclude_patterns]

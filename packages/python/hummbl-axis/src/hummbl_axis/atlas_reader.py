@@ -12,6 +12,7 @@ claimed vs observed to surface mismatches.
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from dataclasses import asdict, dataclass
@@ -51,9 +52,11 @@ def _parse_confidence(text: str) -> float:
     match = re.search(r"(\d+\.?\d*)", text)
     if match:
         val = float(match.group(1))
+        if not math.isfinite(val):
+            return 0.5
         if val > 1:
             val = val / 100
-        return val
+        return min(1.0, max(0.0, val))
     return 0.5
 
 
@@ -163,8 +166,19 @@ def load_json_inventory(path: Path) -> dict:
     """Load a JSON inventory file (Atlas census, skill manifest, etc.)."""
     if not path.exists():
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
     return data if isinstance(data, dict) else {}
+
+
+def _is_finite_count(val: object) -> bool:
+    if isinstance(val, bool):
+        return False
+    if isinstance(val, int):
+        return True
+    return isinstance(val, float) and math.isfinite(val)
 
 
 def extract_claimed_counts(inventory: dict) -> dict[str, int]:
@@ -180,18 +194,18 @@ def extract_claimed_counts(inventory: dict) -> dict[str, int]:
     # Nested stats block (Intel Atlas style)
     if "stats" in inventory and isinstance(inventory["stats"], dict):
         for key, val in inventory["stats"].items():
-            if isinstance(val, (int, float)):
+            if _is_finite_count(val):
                 claimed[key] = int(val)
 
     # Nested counts block
     if "counts" in inventory and isinstance(inventory["counts"], dict):
         for key, val in inventory["counts"].items():
-            if isinstance(val, (int, float)):
+            if _is_finite_count(val):
                 claimed[key] = int(val)
 
     # Top-level numeric fields
     for key, val in inventory.items():
-        if isinstance(val, (int, float)) and key not in ("version",):
+        if _is_finite_count(val) and key not in ("version",):
             claimed[key] = int(val)
 
     return claimed

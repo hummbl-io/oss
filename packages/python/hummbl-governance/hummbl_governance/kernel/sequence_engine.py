@@ -23,8 +23,11 @@ With sequence_id: reconstructability = 100%.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import os
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -32,6 +35,7 @@ from typing import Any
 from .invariants import KernelInvariant, KernelPanic
 
 logger = logging.getLogger(__name__)
+_MAX_ENUMERATED_GAP = 1000
 
 
 class SequenceEngine:
@@ -56,8 +60,17 @@ class SequenceEngine:
         """
         if self.counters_file.exists():
             try:
-                self.counters = json.loads(self.counters_file.read_text())
-            except (json.JSONDecodeError, OSError) as exc:
+                loaded = json.loads(self.counters_file.read_text(encoding="utf-8"))
+                if not isinstance(loaded, dict) or not all(
+                    isinstance(k, str)
+                    and isinstance(v, int)
+                    and not isinstance(v, bool)
+                    and v >= 0
+                    for k, v in loaded.items()
+                ):
+                    raise ValueError("counters must be a dict of str -> non-negative int")
+                self.counters = loaded
+            except (json.JSONDecodeError, OSError, ValueError) as exc:
                 logger.error(
                     "Sequence counters file corrupt (%s): %s",
                     self.counters_file, exc,
@@ -65,14 +78,28 @@ class SequenceEngine:
                 raise KernelPanic(
                     KernelInvariant.TEMPORAL,
                     f"Sequence counters file corrupt: {self.counters_file} — "
-                    f"refusing to reset Lamport counters",
+                    "refusing to reset Lamport counters",
                 ) from exc
 
     def _save_counters(self) -> None:
-        """Save counters to disk."""
-        self.counters_file.write_text(
-            json.dumps(self.counters, sort_keys=True, indent=2)
+        """Atomically save counters to disk with fsync."""
+        self.counters_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(self.counters, sort_keys=True, indent=2, allow_nan=False) + "\n"
+        fd, tmp_name = tempfile.mkstemp(
+            dir=self.counters_file.parent,
+            prefix=f".{self.counters_file.name}.",
+            suffix=".tmp",
         )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, self.counters_file)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 
     def next(self, agent_id: str) -> int:
         """Get the next sequence_id for an agent.
@@ -98,11 +125,14 @@ class SequenceEngine:
         """Validate that a sequence_id is acceptable for an agent.
 
         Checks:
+        - sequence_id is an exact non-bool int
         - sequence_id > current (no duplicates)
         - sequence_id == current + 1 (no gaps, strict mode)
 
         In non-strict mode, gaps are warned but accepted.
         """
+        if isinstance(sequence_id, bool) or not isinstance(sequence_id, int):
+            return False
         current = self.current(agent_id)
         if sequence_id <= current:
             # Duplicate or rewind
@@ -143,18 +173,27 @@ class SequenceEngine:
         """
         sorted_receipts = sorted(receipts, key=lambda r: r.get("sequence_id", 0))
         gaps: list[tuple[int, int]] = []
+        duplicates: list[int] = []
         prev_seq = 0
 
         for receipt in sorted_receipts:
             seq = receipt.get("sequence_id", 0)
-            if prev_seq > 0 and seq != prev_seq + 1:
-                for missing in range(prev_seq + 1, seq):
-                    gaps.append((missing, seq))
+            if prev_seq > 0:
+                if seq == prev_seq:
+                    duplicates.append(seq)
+                elif seq > prev_seq + 1:
+                    span = seq - prev_seq - 1
+                    if span <= _MAX_ENUMERATED_GAP:
+                        for missing in range(prev_seq + 1, seq):
+                            gaps.append((missing, seq))
+                    else:
+                        gaps.append((prev_seq + 1, seq))
             prev_seq = seq
 
         return {
-            "continuous": len(gaps) == 0,
+            "continuous": len(gaps) == 0 and len(duplicates) == 0,
             "gaps": gaps,
+            "duplicates": duplicates,
             "total": len(sorted_receipts),
             "max_sequence": prev_seq,
         }

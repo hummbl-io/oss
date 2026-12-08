@@ -96,6 +96,26 @@ def save_registry(entries):
     _atomic_write_text(ts_file, "".join(ts_parts))
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Strip Authorization headers when redirected across scheme, host, or port."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is None:
+            return None
+        old_p = urllib.parse.urlparse(req.full_url)
+        new_p = urllib.parse.urlparse(new_req.full_url)
+        if (old_p.scheme.lower(), old_p.netloc.lower()) != (
+            new_p.scheme.lower(),
+            new_p.netloc.lower(),
+        ):
+            for hdr_dict in (new_req.headers, new_req.unredirected_hdrs):
+                for key in list(hdr_dict.keys()):
+                    if key.lower() == "authorization":
+                        del hdr_dict[key]
+        return new_req
+
+
 def fetch_json(url, api_key=None, timeout=15):
     """Fetch JSON from an HTTP(S) URL with optional Bearer auth and bounded read."""
     parsed = urllib.parse.urlparse(str(url))
@@ -105,8 +125,9 @@ def fetch_json(url, api_key=None, timeout=15):
     if api_key:
         req.add_header("Authorization", f"Bearer {api_key}")
     req.add_header("Accept", "application/json")
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+        with opener.open(req, timeout=timeout) as resp:
             raw = resp.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
                 return {"_error": f"Response exceeds {MAX_RESPONSE_BYTES} byte limit"}

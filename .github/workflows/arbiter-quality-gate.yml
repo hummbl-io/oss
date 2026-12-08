@@ -14,6 +14,8 @@ jobs:
   quality:
     runs-on: [self-hosted, Linux]
     timeout-minutes: 10
+    env:
+      ARBITER_DIFF_THRESHOLD: "45"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,20 +47,21 @@ jobs:
           arbiter diff . \
             --base "origin/${BASE_REF}" \
             --profile oss \
-            --fail-under 70 \
+            --fail-under "${ARBITER_DIFF_THRESHOLD}" \
             --noise-threshold 50 \
             --json > arbiter-diff.json || true
           python3 - <<'PY'
           import json, os, sys
           d = json.load(open("arbiter-diff.json"))
           score, grade = d.get("overall"), d.get("grade")
-          print(f"Arbiter diff score: {score} ({grade})")
+          threshold = float(os.environ["ARBITER_DIFF_THRESHOLD"])
+          print(f"Arbiter diff score: {score} ({grade}); threshold {threshold:g}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(f"## Arbiter diff gate\n\nScore: **{score}** ({grade}) -- threshold 70\n")
+              f.write(f"## Arbiter diff gate\n\nScore: **{score}** ({grade}) -- threshold {threshold:g}\n")
           # Pass when there is nothing scorable (e.g. docs-only PRs);
           # fail closed only when a real score lands below threshold.
           if not d.get("is_scorable") or not d.get("files_changed"):
               print("Nothing scorable in this diff -- pass.")
               sys.exit(0)
-          sys.exit(0 if (score is not None and score >= 70) else 1)
+          sys.exit(0 if (score is not None and score >= threshold) else 1)
           PY

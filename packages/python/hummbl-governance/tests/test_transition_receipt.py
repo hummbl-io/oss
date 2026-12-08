@@ -176,3 +176,40 @@ def test_signature_verification_fails_with_wrong_secret():
     )
 
     assert verify_tool_transition_receipt(receipt, signing_secret=b"wrong-secret") is False
+
+
+def test_verification_fails_closed_on_non_ascii_hash_and_signature():
+    receipt = build_tool_transition_receipt(
+        agent_id="researcher",
+        tool_name="search_docs",
+        tool_input={"query": "x"},
+        signing_secret=b"secret",
+    )
+
+    bad_hash = receipt.to_dict()
+    bad_hash["decision_hash"] = "sha256:caf\u00e9"
+    assert verify_tool_transition_receipt(bad_hash) is False
+
+    bad_sig = receipt.to_dict()
+    bad_sig["signature"] = "sig-\u00e9"
+    assert verify_tool_transition_receipt(bad_sig, signing_secret=b"secret") is False
+
+
+@pytest.mark.parametrize("bad_receipt", [None, "not-a-dict", 123, ["a", "b"]])
+def test_verification_fails_closed_on_non_mapping_receipt(bad_receipt):
+    assert verify_tool_transition_receipt(bad_receipt) is False  # type: ignore[arg-type]
+
+
+def test_verification_fails_closed_on_corrupt_preimage_or_non_string_hash():
+    receipt = build_tool_transition_receipt(
+        agent_id="researcher",
+        tool_name="search_docs",
+        tool_input={"query": "x"},
+    )
+    non_str_hash = receipt.to_dict()
+    non_str_hash["decision_hash"] = None
+    assert verify_tool_transition_receipt(non_str_hash) is False
+
+    nan_body = receipt.to_dict()
+    nan_body["support_basis"] = {"cost": float("nan")}
+    assert verify_tool_transition_receipt(nan_body) is False

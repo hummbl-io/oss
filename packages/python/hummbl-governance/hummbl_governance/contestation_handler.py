@@ -27,8 +27,10 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import threading
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -43,6 +45,10 @@ except ImportError:
     CapabilityFence = None
 
 logger = logging.getLogger(__name__)
+
+
+class ContestationError(RuntimeError):
+    """Raised when a contestation state transition cannot be durably persisted."""
 
 
 def _sign_contestation(contestation_id: str, status: str, timestamp_submitted: str) -> str:
@@ -94,8 +100,8 @@ class ContestationHandler:
         )
 
         with self._lock:
-            self._in_memory[contestation_id] = record
             self._persist(record)
+            self._in_memory[contestation_id] = record
 
             if self._capability_fence:
                 try:
@@ -110,20 +116,28 @@ class ContestationHandler:
         return record
 
     def begin_review(self, contestation_id: str, reviewer_id: str) -> ContestationRecord:
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+            raise ValueError("reviewer_id must be a non-empty string")
         # Resolve the signing key before mutating the record.
         resolve_receipt_key()
         with self._lock:
             record = self.get(contestation_id)
             if record.status in ("resolved", "withdrawn"):
                 raise ValueError(f"Cannot review {record.status} contestation.")
-            
-            record.status = "under_review"
-            record.resolver_id = reviewer_id
-            record.receipt_hmac = _sign_contestation(record.contestation_id, record.status, record.timestamp_submitted)
-            self._persist(record)
-        
-        self._emit_audit("contestation_under_review", record)
-        return record
+
+            updated = replace(
+                record,
+                status="under_review",
+                resolver_id=reviewer_id,
+                receipt_hmac=_sign_contestation(
+                    record.contestation_id, "under_review", record.timestamp_submitted
+                ),
+            )
+            self._persist(updated)
+            self._in_memory[contestation_id] = updated
+
+        self._emit_audit("contestation_under_review", updated)
+        return updated
 
     def resolve(
         self,
@@ -134,33 +148,47 @@ class ContestationHandler:
     ) -> ContestationRecord:
         if outcome not in ("upheld", "overturned", "withdrawn"):
             raise ValueError(f"Invalid outcome: {outcome}")
+        if not isinstance(resolver_id, str) or not resolver_id.strip():
+            raise ValueError("resolver_id must be a non-empty string")
 
         resolve_receipt_key()
         with self._lock:
             record = self.get(contestation_id)
             if record.status in ("resolved", "withdrawn"):
                 raise ValueError(f"Contestation {contestation_id} is already {record.status}")
-                
-            record.status = "resolved" if outcome != "withdrawn" else "withdrawn"
-            record.outcome = outcome
-            record.resolver_id = resolver_id
-            record.resolution_notes = resolution_notes
-            record.timestamp_resolved = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            record.receipt_hmac = _sign_contestation(record.contestation_id, record.status, record.timestamp_submitted)
-            
-            self._persist(record)
+
+            new_status = "resolved" if outcome != "withdrawn" else "withdrawn"
+            updated = replace(
+                record,
+                status=new_status,
+                outcome=outcome,
+                resolver_id=resolver_id,
+                resolution_notes=resolution_notes,
+                timestamp_resolved=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                receipt_hmac=_sign_contestation(
+                    record.contestation_id, new_status, record.timestamp_submitted
+                ),
+            )
+            self._persist(updated)
+            self._in_memory[contestation_id] = updated
 
             if outcome in ("overturned", "withdrawn") and self._capability_fence:
                 try:
                     if hasattr(self._capability_fence, "unrestrict"):
-                        self._capability_fence.unrestrict(agent_id=record.original_gate_id)
+                        self._capability_fence.unrestrict(agent_id=updated.original_gate_id)
                     else:
-                        logger.info(f"CapabilityFence lacks unrestrict method. Manual un-suspension required for gate_id {record.original_gate_id}")
+                        logger.info(
+                            "CapabilityFence lacks unrestrict method. "
+                            "Manual un-suspension required for gate_id %s",
+                            updated.original_gate_id,
+                        )
                 except Exception as e:
-                    logger.warning(f"Failed to lift CapabilityFence for gate_id {record.original_gate_id}: {e}")
+                    logger.warning(
+                        f"Failed to lift CapabilityFence for gate_id {updated.original_gate_id}: {e}"
+                    )
 
-        self._emit_audit("contestation_resolved", record)
-        return record
+        self._emit_audit("contestation_resolved", updated)
+        return updated
 
     def get(self, contestation_id: str) -> ContestationRecord:
         with self._lock:
@@ -191,8 +219,13 @@ class ContestationHandler:
         try:
             with open(self._storage_path, "a", encoding="utf-8") as fh:
                 fh.write(line)
+                fh.flush()
+                os.fsync(fh.fileno())
         except OSError as exc:
             logger.error(f"ContestationHandler store write failed: {exc}")
+            raise ContestationError(
+                f"ContestationHandler store write failed: {exc}"
+            ) from exc
 
     def _load_store(self) -> None:
         if not self._storage_path or not self._storage_path.exists():
@@ -205,9 +238,15 @@ class ContestationHandler:
                         continue
                     try:
                         data = json.loads(line)
+                        if not isinstance(data, dict):
+                            logger.warning(
+                                "Skipping non-object contestation record in %s",
+                                self._storage_path,
+                            )
+                            continue
                         record = ContestationRecord.from_dict(data)
                         self._in_memory[record.contestation_id] = record
-                    except (json.JSONDecodeError, KeyError) as exc:
+                    except (json.JSONDecodeError, KeyError, TypeError) as exc:
                         logger.warning(f"Skipping malformed contestation record: {exc}")
         except OSError as exc:
             logger.warning(f"Could not load contestation store {self._storage_path}: {exc}")

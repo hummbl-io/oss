@@ -1,8 +1,6 @@
 """Tests for the secret scanner module."""
-import pathlib
-import textwrap
 
-from hummbl_sast.secret_scan import scan_file, scan_directory, summarize
+from hummbl_sast.secret_scan import scan_directory, scan_file
 
 
 def test_aws_access_key_detection(tmp_path):
@@ -94,7 +92,9 @@ def test_redaction(tmp_path):
     for finding in findings:
         if finding.rule_id == "SEC004":
             assert secret not in finding.redacted
+            assert secret not in finding.match
             assert "***" in finding.redacted
+            assert "***" in finding.match
 
 
 def test_env_file_detection(tmp_path):
