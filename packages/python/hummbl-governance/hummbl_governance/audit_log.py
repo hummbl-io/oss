@@ -128,8 +128,12 @@ class AuditLog:
         self._base_dir.mkdir(parents=True, exist_ok=True)
         try:
             os.chmod(self._base_dir, 0o700)
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.warning(
+                "Could not enforce 0o700 permissions on audit base dir %s: %s",
+                self._base_dir,
+                exc,
+            )
 
         self._lock = threading.RLock()
         self._buffer: list[AuditEntry] = []
