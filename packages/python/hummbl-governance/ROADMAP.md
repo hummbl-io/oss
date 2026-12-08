@@ -6,7 +6,7 @@ Last updated: 2026-11-23
 ## Current
 
 - **v1.5.1** — Alpha, live on PyPI (see [docs/public-claims.md](docs/public-claims.md))
-- 51 implemented governance primitives (see [PRIMITIVES.md](PRIMITIVES.md)), 7 MCP server entry points, zero third-party Core runtime dependencies
+- 61 implemented governance primitives (see [PRIMITIVES.md](PRIMITIVES.md)), 7 MCP server entry points, zero third-party Core runtime dependencies
 - CI-tested on Python 3.11, 3.12, 3.13, and 3.14
 
 ## Planned

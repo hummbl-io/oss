@@ -759,7 +759,7 @@ those models in governance, coordination, and operational infrastructure:
 
 Base120 is part of the [HUMMBL](https://hummbl.io) architecture:
 
-- [hummbl-governance](https://pypi.org/project/hummbl-governance/) — Governance runtime (kill switch, circuit breaker, cost governor, [51 implemented primitives](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md) as of 2026-11-24)
+- [hummbl-governance](https://pypi.org/project/hummbl-governance/) — Governance runtime (kill switch, circuit breaker, cost governor, [61 implemented primitives](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md) as of 2026-12-07)
 - [hummbl-bus](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-bus) — Coordination bus for multi-agent turn execution
 - [hummbl-cognition](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-cognition) — Cognitive Ledger Protocol (CLP) and Open Brain server
 

@@ -14,7 +14,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Agent Registry Primitive (P44) — append-only JSONL tracking for fleet agents.
+"""Agent Registry Primitive (P82) — append-only JSONL tracking for fleet agents.
 
 Two-axis taxonomy: ``status`` (lifecycle) orthogonal to ``sender_class``
 (autonomy classification). Closes the roster-drift gap surfaced by WS-6:
