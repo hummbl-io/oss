@@ -52,6 +52,9 @@ include = ["hummbl_bus*"]
 [tool.setuptools.package-dir]
 "" = "src"
 
+[tool.setuptools.package-data]
+hummbl_bus = ["governance.yml"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
