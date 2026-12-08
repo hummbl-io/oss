@@ -71,14 +71,14 @@ def parse_gv_forward(msg: Message) -> tuple[str, str] | None:
         for part in msg.walk():
             if part.get_content_type() == "text/plain":
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     body = payload.decode(
                         part.get_content_charset() or "utf-8", errors="replace"
                     )
                     break
     else:
         payload = msg.get_payload(decode=True)
-        if payload:
+        if isinstance(payload, bytes) and payload:
             body = payload.decode(
                 msg.get_content_charset() or "utf-8", errors="replace"
             )

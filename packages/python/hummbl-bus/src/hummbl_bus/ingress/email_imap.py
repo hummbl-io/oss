@@ -20,6 +20,7 @@ import email.utils
 import imaplib
 import logging
 from dataclasses import dataclass
+from datetime import UTC
 from email.message import Message
 
 from .envelope import InboundEnvelope
@@ -48,14 +49,14 @@ def _first_text(msg: Message) -> str:
         for part in msg.walk():
             if part.get_content_type() == "text/plain":
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     return payload.decode(
                         part.get_content_charset() or _U32, errors="replace"
                     )
         for part in msg.walk():
             if part.get_content_type() == "text/html":
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     import re
 
                     text = payload.decode(
@@ -64,7 +65,7 @@ def _first_text(msg: Message) -> str:
                     return re.sub(r"<[^>]+>", " ", text)
         return ""
     payload = msg.get_payload(decode=True)
-    if payload is None:
+    if not isinstance(payload, bytes):
         return str(msg.get_payload() or "")
     return payload.decode(msg.get_content_charset() or _U32, errors="replace")
 
@@ -77,9 +78,14 @@ def msg_to_envelope(
     sender = email.utils.parseaddr(msg.get("From", ""))[1].strip()
     subject = str(msg.get("Subject", "")).strip()
     body = _first_text(msg).strip()
-    date = email.utils.parsedate_to_datetime(msg.get("Date"))
+    raw_date = msg.get("Date")
+    date = email.utils.parsedate_to_datetime(raw_date) if raw_date else None
     received = (
-        date.astimezone().strftime("%Y-%m-%dT%H:%M:%SZ")
+        (
+            date.replace(tzinfo=UTC)
+            if date.tzinfo is None
+            else date.astimezone(UTC)
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
         if date
         else "1970-01-01T00:00:00Z"
     )

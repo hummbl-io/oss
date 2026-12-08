@@ -100,7 +100,7 @@ def run_client(
 ) -> None:
     """Connect the JID and forward inbound phone messages to the bus."""
     try:
-        import slixmpp
+        import slixmpp  # type: ignore[import-not-found]
     except ImportError as e:  # pragma: no cover - env dependent
         raise SystemExit(
             "jmp adapter needs slixmpp: pip install 'hummbl-bus[xmpp]'"
