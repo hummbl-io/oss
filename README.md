@@ -100,8 +100,13 @@ Node packages:
 Lean (not a PyPI package, not in the Python CI matrix):
 `packages/lean/hummbl-formalization`.
 Explore the [formal reasoning exhibits](packages/lean/hummbl-formalization/README.md#exhibit-gallery):
-tree recovery, operation order, quantifier scope, and vacuous checks. Synthetic
-data, a pinned Lean compiler, and zero external dependencies in the standalone `examples/*.lean` exhibits (`lakefile.toml` declares `mathlib` only for the surrounding Lake project).
+tree recovery, operation order, quantifier scope, and vacuous checks, plus
+[governance state-machine models](packages/lean/hummbl-formalization/README.md#governance-state-machine-models)
+(`HummblFormalization/GovernanceStateMachines.lean`, abstract Lean models; does
+not certify the Python runtime packages). Synthetic data, a pinned Lean compiler,
+and zero external dependencies in the standalone `examples/*.lean` exhibits and
+`GovernanceStateMachines.lean` (`lakefile.toml` declares `mathlib` only for the
+surrounding Lake project).
 Canonical install names owned by HUMMBL and recommended from this repo:
 ```text
 pip install base120

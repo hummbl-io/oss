@@ -11,10 +11,10 @@ The numbers and Boolean individuals are synthetic. With elan installed, run
 these commands from this directory:
 
 ```bash
-lean +leanprover/lean4:v4.34.0-rc2 examples/TreeRecovery.lean
-lean +leanprover/lean4:v4.34.0-rc2 examples/OrderMatters.lean
-lean +leanprover/lean4:v4.34.0-rc2 examples/QuantifierScope.lean
-lean +leanprover/lean4:v4.34.0-rc2 examples/VacuousChecks.lean
+lean +leanprover/lean4:v4.36.0 examples/TreeRecovery.lean
+lean +leanprover/lean4:v4.36.0 examples/OrderMatters.lean
+lean +leanprover/lean4:v4.36.0 examples/QuantifierScope.lean
+lean +leanprover/lean4:v4.36.0 examples/VacuousChecks.lean
 ```
 
 | Exhibit | Question | Checked result |
@@ -74,7 +74,7 @@ surrounding Lake project.
 With elan installed, run from this directory:
 
 ```bash
-lean +leanprover/lean4:v4.34.0-rc2 examples/TreeRecovery.lean
+lean +leanprover/lean4:v4.36.0 examples/TreeRecovery.lean
 ```
 
 Elan may download the pinned compiler on first use. After installation, the
@@ -120,11 +120,42 @@ as selected code with synthetic inputs. It contains no runtime traces or
 private repository history. The existing repository CI does not compile Lean;
 use the pinned command above to reproduce verification.
 
+## Governance state-machine models
+
+[GovernanceStateMachines.lean](HummblFormalization/GovernanceStateMachines.lean)
+is a standalone Lean 4 Init-only file (no Mathlib or project imports,
+`warningAsError true`, zero `sorry`) modeling four abstract governance state
+machines. With elan installed, run from this directory:
+
+```bash
+lean +leanprover/lean4:v4.36.0 HummblFormalization/GovernanceStateMachines.lean
+```
+
+| Section | Abstract model | Audited theorems (`#print axioms`) |
+| --- | --- | --- |
+| 1. Delegation attenuation | Monotonic scope, expiry, depth, and budget bounds along delegation chains | `attenuates_subsumes_authorization`, `chain_monotonic_attenuation`, `chain_authorizes_implies_root_authorizes`, `expired_root_forbids_all_descendants`, `chain_hops_bounded_by_maxDepth` |
+| 2. Kill switch and safety latch | Fail-closed fault handling and absorbing `EMERGENCY` / `LOCKED` states under unprivileged steps | `fail_closed_on_integrity_or_persistence_fault`, `emergency_blocks_all_tasks`, `latch_locked_blocks_all_tasks`, `kill_switch_emergency_absorbing`, `safety_latch_locked_absorbing` |
+| 3. Monotonic gate and circuit breaker | Non-bypassable monotonic sequence/level transitions, replay rejection, corruption fail-close, and `OPEN`/`HALF_OPEN` mutual exclusion | `monotonic_gate_non_bypassable`, `monotonic_gate_rejects_replay`, `monotonic_gate_corrupted_fails_closed`, `cb_open_and_half_open_mutex` |
+| 4. Physical AI watchdog | Dead-man's switch tripping to `EMERGENCY` + `LOCKED` on stale or replayed telemetry | `stale_telemetry_trips_watchdog_halt` |
+
+Running the file evaluates five concrete state checks and prints axiom
+dependencies for all 15 advertised theorems (supported by 7 helper lemmas).
+`attenuates_subsumes_authorization` and
+`chain_authorizes_implies_root_authorizes` report no axiom dependencies; the
+other 13 rely only on Lean's standard `propext` (or `propext` and `Quot.sound`),
+with no `sorryAx`, `Classical.choice`, or custom axioms.
+
+These theorems apply strictly to the abstract Lean definitions in
+`GovernanceStateMachines.lean`. They do not certify the Python runtime packages
+under `packages/python/` as formally verified.
+
 ## Other sketches
 
-The surrounding Lake project contains separate mathematical sketches. These
-commands build that project and may fetch its dependencies; they are not
-needed for the standalone exhibit:
+The surrounding Lake project contains separate mathematical sketches
+(`HummblFormalization/Basic.lean` and the Mathlib-dependent
+`HummblFormalization/AshbyWissnerGross.lean`). These commands build that
+project and may fetch its dependencies; they are not needed for the standalone
+exhibits or `GovernanceStateMachines.lean`:
 
 ```bash
 lake build
