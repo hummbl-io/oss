@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
+from typing import TypedDict
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -426,6 +427,13 @@ def bus_stats() -> dict[str, object]:
     }
 
 
+class _AgentStats(TypedDict):
+    count: int
+    first_seen: str
+    last_seen: str
+    types: Counter[str]
+
+
 def bus_agents_list() -> dict[str, object]:
     """List agents with activity stats.
 
@@ -435,7 +443,7 @@ def bus_agents_list() -> dict[str, object]:
     # Primary path: bridge
     ok, data = _bridge_get("/bus/tail?n=10000")
     if ok and isinstance(data, dict):
-        agent_data: dict[str, dict[str, object]] = {}
+        agent_data: dict[str, _AgentStats] = {}
         for row in data.get("messages", []):
             frm = row.get("from", "")
             if not frm:
