@@ -27,8 +27,9 @@ def get_governance_bus(*args: Any, **kwargs: Any) -> GovernanceBus:
 
 
 def _is_idp_enabled() -> bool:
+    """Match idp-spec canonical default: ENABLE_IDP defaults to 'true' when unset."""
     import os
-    return os.environ.get("ENABLE_IDP", "").lower() in ("1", "true", "yes")
+    return os.environ.get("ENABLE_IDP", "true").lower() == "true"
 
 
 try:

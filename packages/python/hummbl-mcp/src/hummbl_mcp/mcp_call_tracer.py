@@ -44,7 +44,8 @@ _IDP_ENV_VAR = "ENABLE_IDP"
 
 
 def _is_idp_enabled() -> bool:
-    return os.environ.get(_IDP_ENV_VAR, "").lower() in ("true", "1", "yes")
+    """Match idp-spec canonical default: ENABLE_IDP defaults to 'true' when unset."""
+    return os.environ.get(_IDP_ENV_VAR, "true").lower() == "true"
 
 
 class MCPCallTrace:

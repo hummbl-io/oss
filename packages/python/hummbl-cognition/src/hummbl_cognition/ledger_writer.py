@@ -863,10 +863,13 @@ def read_entries(
         HMAC key for signature verification. Falls back to
         ``BUS_SIGNING_SECRET`` env var when not provided.
     delegation_token : DelegationCapabilityToken | None
-        IDP delegation token. When ``ENABLE_IDP`` is true and a token is
-        supplied, the token must have ``"read:ledger"`` in ``ops_allowed``;
-        otherwise :exc:`PermissionError` is raised. When IDP is disabled,
-        this parameter is ignored (fail-open for backward compatibility).
+        IDP delegation token. ``ENABLE_IDP`` defaults to ``"true"`` when unset
+        (matching ``idp_spec``). When a token is supplied and ``ENABLE_IDP`` is
+        enabled, the token must have ``"read:ledger"`` in ``ops_allowed``;
+        otherwise :exc:`PermissionError` is raised. When a token is supplied
+        while ``ENABLE_IDP`` is disabled or unrecognized, access fails closed
+        with :exc:`PermissionError`. Callers that omit ``delegation_token``
+        (``None``) remain unaffected for backward compatibility.
 
     Returns:
     -------
@@ -876,13 +879,18 @@ def read_entries(
     Raises:
     ------
     PermissionError
-        When ``ENABLE_IDP`` is true, a ``delegation_token`` is provided, and
-        the token does not authorise ``"read:ledger"``.
+        When a ``delegation_token`` is provided and either ``ENABLE_IDP`` is
+        disabled/unrecognized (fail-closed) or the token does not authorise
+        ``"read:ledger"``.
     """
     # IDP-gated access: enforce when ENABLE_IDP is true (default) and a token is presented.
     # Default matches delegation_token.py and governance_bus.py (ASI07 fail-closed posture).
-    _idp_enabled = os.environ.get("ENABLE_IDP", "").lower() in ("true", "1", "yes")
-    if _idp_enabled and delegation_token is not None:
+    _idp_enabled = os.environ.get("ENABLE_IDP", "true").lower() == "true"
+    if delegation_token is not None:
+        if not _idp_enabled:
+            raise PermissionError(
+                "IDP is disabled via ENABLE_IDP; delegation-token-gated ledger reads fail closed."
+            )
         _required_op = "read:ledger"
         _token_ops = getattr(delegation_token, "ops_allowed", ())
         if _required_op not in _token_ops:
