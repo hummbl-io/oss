@@ -238,6 +238,23 @@ Shipped after the original 26 (v1.3–v1.5); see [PRIMITIVES.md](PRIMITIVES.md) 
 | P57 | `records_of_processing` | — | Assembles an Article 30-formatted Record of Processing Activities |
 | P58 | `dpia_generator` | — | Assembles a GDPR Art. 35 Data Protection Impact Assessment document |
 
+### Registered Expansion Primitives (10)
+
+Existing modules registered under the P59–P129 expansion taxonomy (see [PRIMITIVES.md](PRIMITIVES.md) for full details and the 64 candidate slots):
+
+| ID | Module | Invariant | Description |
+|----|--------|-----------|-------------|
+| P82 | `kernel.agent_registry` | K3 | Append-only JSONL tracking for fleet agents |
+| P85 | `external_monitor` | — | TeSSLa-style temporal-invariant monitor for runtime verification |
+| P94 | `kernel.model_registry` | — | Registry of models, versions, and evaluation status for governed model selection |
+| P95 | `kernel.training_receipt` | — | Receipt attesting training-data provenance and process for governed models |
+| P96 | `benchmark` | — | Benchmark and statistical evaluation harness |
+| P97 | `sandbox_contracts` | K6 | Fail-closed worker sandbox contracts |
+| P121 | `operator_release` | — | Interactive operator-only kill-switch disengage gate requiring TTY confirmation and credential verification |
+| P122 | `api_server` | K6 | Governs the governance HTTP API surface: auth, scope, and request validation |
+| P123 | `tools` | — | CI enforcement linters (`adr_lint`, `fleet_verify`, `provenance_lint`, `vendor_ip_risk_lint`) |
+| P128 | `gitops_evidence` | K1 | GitOps deployment evidence and probe receipts for governed infrastructure changes |
+
 ## Runnable Examples
 
 Start with the [budget-stop demo and captioned video](examples/BUDGET_STOP_DEMO.md):
