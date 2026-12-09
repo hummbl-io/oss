@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, TypeVar
 
+from hummbl_governance.kernel.auth_provider import AuthProvider
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
 
 T = TypeVar("T")
@@ -138,6 +139,7 @@ class MutationGate:
         *,
         receipt_verifier: Callable[[str], bool] | None = None,
         distinct_approver_verifier: Callable[[str, str], bool] | None = None,
+        auth_provider: AuthProvider | None = None,
     ) -> None:
         """Initialize the gate with a Kernel instance.
 
@@ -148,12 +150,15 @@ class MutationGate:
             distinct_approver_verifier: Optional callable(first_id, second_id) -> bool
                 verifying that two CRITICAL approval receipts belong to distinct
                 approver identities (two-person rule).
+            auth_provider: Optional AuthProvider used to resolve per-agent
+                credentials before permitting MEDIUM+ mutations.
         """
         self.kernel = kernel
         self.authority = kernel.authority
         self.gate_log = kernel.state_dir / "mutation_gate.jsonl"
         self._receipt_verifier = receipt_verifier
         self._distinct_approver_verifier = distinct_approver_verifier
+        self._auth_provider = auth_provider
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -191,6 +196,22 @@ class MutationGate:
             )
             self._log(request, result)
             return result
+
+        # MEDIUM+ mutations with wired AuthProvider: require resolved agent credential
+        resolved_cred = None
+        if self._auth_provider is not None:
+            resolved_cred = self._auth_provider.resolve(request.agent_id)
+            if resolved_cred is None:
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason=(
+                        f"AuthProvider failed to resolve credential for agent "
+                        f"{request.agent_id!r}"
+                    ),
+                )
+                self._log(request, result)
+                return result
 
         # MEDIUM+ mutations: require authority check
         authority_name = self._mutation_to_authority(request.mutation_type)
