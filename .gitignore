@@ -79,9 +79,9 @@ AUDIT_FINDINGS.md
 Cargo.lock
 **/target/
 
-# Lean build artifacts
+# Lean build artifacts (lean-toolchain is a tracked source pin, not a build artifact)
 lake-manifest.json
-lean-toolchain
+.lake/
 
 # Local test output
 _test_out.txt
