@@ -73,6 +73,13 @@ from hummbl_governance.transition_receipt import (
     build_tool_transition_receipt,
     verify_tool_transition_receipt,
 )
+from hummbl_governance.release_control import (
+    ReleaseControlResult,
+    evaluate_release_control,
+    make_before_tool_call_hook,
+    most_restrictive,
+    normalize_signal,
+)
 from hummbl_governance.delegation import DelegationToken, DelegationTokenManager
 from hummbl_governance.audit_log import AuditLog
 from hummbl_governance.key_derivation import derive_key, hkdf_expand, hkdf_extract
@@ -366,6 +373,11 @@ __all__ = [
     "ToolTransitionReceipt",
     "build_tool_transition_receipt",
     "verify_tool_transition_receipt",
+    "ReleaseControlResult",
+    "evaluate_release_control",
+    "make_before_tool_call_hook",
+    "most_restrictive",
+    "normalize_signal",
     "DelegationToken",
     "DelegationTokenManager",
     "AuditLog",
