@@ -36,7 +36,7 @@ FAMILY_NAMES: dict[str, str] = {
     "CO": "Composition",
     "DE": "Decomposition",
     "RE": "Recursion",
-    "SY": "Synthesis",
+    "SY": "Systems",
 }
 
 # Valid Base120 ancestor codes (30 generic operators: 5 per family)

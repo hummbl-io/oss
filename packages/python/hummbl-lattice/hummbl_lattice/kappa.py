@@ -216,15 +216,17 @@ class KappaCalculator:
 
         p_j = {cat: cat_totals[cat] / total for cat in CATEGORIES} if total > 0 else {cat: 0 for cat in CATEGORIES}
 
-        # P_o: observed agreement
+        # P_o: observed agreement across items with >= 2 raters
         p_o = 0.0
+        eligible_items = 0
         for item_id, cats in items.items():
             n_i = item_rater_count[item_id]
             if n_i <= 1:
                 continue
             sum_sq = sum(cats.get(cat, 0) ** 2 for cat in CATEGORIES)
             p_o += (sum_sq - n_i) / (n_i * (n_i - 1))
-        p_o /= n_items
+            eligible_items += 1
+        p_o = (p_o / eligible_items) if eligible_items > 0 else 0.0
 
         # P_e: expected agreement
         p_e = sum(p_j[cat] ** 2 for cat in CATEGORIES)
@@ -241,11 +243,15 @@ class KappaCalculator:
         result.interpretation = _interpret_kappa(kappa)
         result.threshold_passed = kappa >= THRESHOLD
 
-        # Per-item agreement
-        result.ambiguous_items = self._per_item_agreement(ratings)
+        # Per-item agreement (only items flagged ambiguous)
+        result.ambiguous_items = [
+            item for item in self._per_item_agreement(ratings) if item.ambiguous
+        ]
 
-        # Per-rater agreement
-        result.outlier_raters = self._per_rater_agreement(ratings)
+        # Per-rater agreement (only raters flagged as outliers)
+        result.outlier_raters = [
+            rater for rater in self._per_rater_agreement(ratings) if rater.outlier
+        ]
 
         # Language split (only at top level to avoid recursion)
         if not _skip_lang_split:
