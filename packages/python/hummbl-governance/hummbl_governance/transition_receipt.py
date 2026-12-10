@@ -153,6 +153,8 @@ def build_tool_transition_receipt(
     policy_version: str = "hummbl-governance.transition-receipt.v1",
     reversibility: Reversibility = "boundary",
     spendability: Spendability = "single_use",
+    decision: Decision | None = None,
+    reason: str | None = None,
     kill_switch_result: dict[str, Any] | None = None,
     budget_status: Any | None = None,
     terminal_outcome: TerminalOutcome | None = None,
@@ -165,13 +167,23 @@ def build_tool_transition_receipt(
     The decision is intentionally conservative: kill-switch denials and hard
     budget denials become HARD_BLOCK. Budget WARN remains ALLOW but is recorded
     in the support basis so callers can escalate separately if desired.
+
+    Pass ``decision`` to override the derived decision (e.g. a release-control
+    ALLOW / SOFT_BLOCK / HARD_BLOCK); ``reason`` then defaults to a generic
+    string. This lets higher-level gates (see ``release_control``) express a
+    SOFT_BLOCK that the kill-switch/budget basis alone cannot produce.
     """
     budget = _budget_to_dict(budget_status)
     support_basis = {
         "kill_switch": kill_switch_result or {"allowed": True, "action": "allow"},
         "budget": budget,
     }
-    decision, reason = _decide(support_basis)
+    if decision is None:
+        decision, reason = _decide(support_basis)
+    else:
+        if decision not in ("ALLOW", "SOFT_BLOCK", "HARD_BLOCK"):
+            raise ValueError(f"invalid decision: {decision!r}")
+        reason = reason or "explicit release-control decision"
     ts = timestamp or datetime.now(timezone.utc)
 
     receipt = ToolTransitionReceipt(
