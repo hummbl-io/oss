@@ -37,13 +37,14 @@ the locked appends.
 
 ### Symptom: `PermissionError: Delegation token does not permit 'read:ledger'`
 
-**Cause:** `ENABLE_IDP` is set to a truthy value and a `delegation_token` was
-supplied to `read_entries()` whose `ops_allowed` lacks `"read:ledger"`
-(`ledger_writer.py:718-728`).
+**Cause:** A `delegation_token` was supplied to `read_entries()`, and either
+`ENABLE_IDP` (which defaults to `"true"` when unset, matching `idp-spec`) was
+set to a non-`"true"` value (fail-closed) or the token's `ops_allowed` lacks
+`"read:ledger"` (`ledger_writer.py`).
 
-**Fix:** Issue a delegation token that includes `"read:ledger"` in
-`ops_allowed`, or unset `ENABLE_IDP` if IDP gating is not required (fail-open
-for backward compatibility, `ledger_writer.py:720-721`).
+**Fix:** Ensure `ENABLE_IDP` is unset or `"true"`, and issue a delegation token
+that includes `"read:ledger"` in `ops_allowed`. For un-tokenized local reads,
+omit `delegation_token` (`None`).
 
 ## File locking conflicts
 
