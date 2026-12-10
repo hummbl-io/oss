@@ -29,13 +29,27 @@ import logging
 import os
 import tempfile
 import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt as _msvcrt
+except ImportError:  # pragma: no cover - POSIX
+    _msvcrt = None  # type: ignore[assignment]
 
 from .invariants import KernelInvariant, KernelPanic
 
 logger = logging.getLogger(__name__)
 _MAX_ENUMERATED_GAP = 1000
+_LOCK_RETRY_SLEEP_S = 0.005
+_LOCK_TIMEOUT_S = 10.0
 
 
 class SequenceEngine:
@@ -44,9 +58,69 @@ class SequenceEngine:
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = state_dir
         self.counters_file = state_dir / "sequence_counters.json"
+        self._lock_file = state_dir / "sequence_counters.json.lock"
         self._lock = threading.Lock()
         self.counters: dict[str, int] = {}
         self._load_counters()
+
+    @contextlib.contextmanager
+    def _process_lock(self) -> Iterator[None]:
+        """Acquire a cross-process advisory file lock around counter read-modify-write."""
+        self._lock_file.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self._lock_file, "a+b")
+        try:
+            deadline = time.monotonic() + _LOCK_TIMEOUT_S
+            if _fcntl is not None:
+                while True:
+                    try:
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise KernelPanic(
+                                KernelInvariant.TEMPORAL,
+                                f"Timed out waiting for sequence counter lock: {self._lock_file}",
+                            )
+                        time.sleep(_LOCK_RETRY_SLEEP_S)
+            elif _msvcrt is not None:
+                fh.seek(0)
+                if fh.tell() == 0 and os.fstat(fh.fileno()).st_size == 0:
+                    fh.write(b"\0")
+                    fh.flush()
+                while True:
+                    try:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise KernelPanic(
+                                KernelInvariant.TEMPORAL,
+                                f"Timed out waiting for sequence counter lock: {self._lock_file}",
+                            )
+                        time.sleep(_LOCK_RETRY_SLEEP_S)
+            yield
+        finally:
+            try:
+                if _fcntl is not None:
+                    with contextlib.suppress(OSError):
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
+                elif _msvcrt is not None:
+                    with contextlib.suppress(OSError):
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
+            finally:
+                fh.close()
+
+    @staticmethod
+    def _filter_agent_receipts(
+        agent_id: str, receipts: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Keep receipts belonging to agent_id (or untagged legacy receipts)."""
+        return [
+            r for r in receipts
+            if "agent_id" not in r or r.get("agent_id") is None or r.get("agent_id") == agent_id
+        ]
 
     def _load_counters(self) -> None:
         """Load existing counters from disk.
@@ -104,9 +178,11 @@ class SequenceEngine:
     def next(self, agent_id: str) -> int:
         """Get the next sequence_id for an agent.
 
-        Monotonic increment per agent. Persists across restarts.
+        Monotonic increment per agent. Safe across both threads and processes
+        via a cross-process file lock + reload + atomic fsync/replace.
         """
-        with self._lock:
+        with self._lock, self._process_lock():
+            self._load_counters()
             current = self.counters.get(agent_id, 0)
             next_id = current + 1
             self.counters[agent_id] = next_id
@@ -146,7 +222,8 @@ class SequenceEngine:
         Sorts by sequence_id ascending. Validates continuity.
         Returns sorted receipts with gap annotations.
         """
-        sorted_receipts = sorted(receipts, key=lambda r: r.get("sequence_id", 0))
+        filtered = self._filter_agent_receipts(agent_id, receipts)
+        sorted_receipts = sorted(filtered, key=lambda r: r.get("sequence_id", 0))
 
         # Annotate gaps
         annotated: list[dict[str, Any]] = []
@@ -171,7 +248,8 @@ class SequenceEngine:
         Returns:
             {"continuous": bool, "gaps": [(expected, actual), ...], "total": int}
         """
-        sorted_receipts = sorted(receipts, key=lambda r: r.get("sequence_id", 0))
+        filtered = self._filter_agent_receipts(agent_id, receipts)
+        sorted_receipts = sorted(filtered, key=lambda r: r.get("sequence_id", 0))
         gaps: list[tuple[int, int]] = []
         duplicates: list[int] = []
         prev_seq = 0
