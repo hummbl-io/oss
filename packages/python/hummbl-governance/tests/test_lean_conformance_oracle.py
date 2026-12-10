@@ -27,8 +27,22 @@ from hummbl_governance.delegation import DelegationTokenManager, TokenBinding
 from hummbl_governance.delegation_context import DelegationContextManager
 from hummbl_governance.kill_switch import KillSwitch, KillSwitchMode
 
-_REPO_ROOT = Path(__file__).resolve().parents[4]
-_LEAN_PKG = _REPO_ROOT / "packages" / "lean" / "hummbl-formalization"
+def _find_lean_pkg(start: Path) -> "Path | None":
+    """Locate packages/lean/hummbl-formalization by walking up from this file.
+
+    Returns None in a package-only context (e.g. the docker-test job that copies
+    just hummbl-governance to /app), where the monorepo layout is absent and a
+    fixed ``parents[N]`` index would raise ``IndexError`` at collection time.
+    """
+    anchor = Path("packages") / "lean" / "hummbl-formalization"
+    for parent in start.parents:
+        candidate = parent / anchor
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+_LEAN_PKG = _find_lean_pkg(Path(__file__).resolve())
 
 
 def _strip_lean_comments(src: str) -> str:
@@ -110,6 +124,8 @@ def test_lean_theorem3_circuit_breaker_open_half_open_mutex() -> None:
 
 def test_lean_package_hygiene_and_live_compile() -> None:
     """Verify lean-toolchain is pinned, zero sorry/axiom escapes, and compile with lean if installed."""
+    if _LEAN_PKG is None:
+        pytest.skip("packages/lean/hummbl-formalization not present in this checkout")
     toolchain = _LEAN_PKG / "lean-toolchain"
     assert toolchain.is_file(), "packages/lean/hummbl-formalization/lean-toolchain must exist"
     assert toolchain.read_text(encoding="utf-8").strip().startswith("leanprover/lean4:")
