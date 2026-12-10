@@ -40,8 +40,8 @@ _NEEDS_ED25519 = {
 
 
 @pytest.fixture(scope="module")
-def generated_attacks() -> dict[str, object]:
-    """Generate attack fixtures once per module to limit recursion overhead."""
+def generated_attacks() -> dict[str, BaseNTuple]:
+    """Generate all attack vectors once per module."""
     return AdversarialTupleGenerator().all_attacks()
 
 
@@ -55,10 +55,10 @@ def test_duplicate_module_not_shipped_in_primitives() -> None:
 
 
 def test_adversarial_tuple_generators_produce_attacks(
-    generated_attacks: dict[str, object],
+    generated_attacks: dict[str, BaseNTuple],
 ) -> None:
-    """Verify generator output completeness aside from documented known bugs."""
-    expected_err_keys = {"fake_schema_version_ERROR"}
+    """Verify generator output completeness without recursion or TypeError entries."""
+    expected_err_keys: set[str] = set()
     if TEST_ED25519_PUB is None:
         expected_err_keys.update(f"{name}_ERROR" for name in _NEEDS_ED25519)
 
@@ -68,6 +68,7 @@ def test_adversarial_tuple_generators_produce_attacks(
         if key.endswith("_ERROR") and key not in expected_err_keys
     ]
     assert unexpected_errors == []
+    assert "all_attacks_list" not in generated_attacks
 
     attack_list = AdversarialTupleGenerator().all_attacks_list()
     assert len(attack_list) == len(generated_attacks) > 0
@@ -76,53 +77,39 @@ def test_adversarial_tuple_generators_produce_attacks(
     assert len(pairs) == len(generated_attacks)
     assert [name for name, _ in pairs] == list(generated_attacks.keys())
     for name, value in pairs:
-        if name != "all_attacks_list" and not name.endswith("_ERROR"):
+        if not name.endswith("_ERROR"):
             assert isinstance(value, BaseNTuple)
 
 
-def test_fake_schema_version_known_basen_tuple_type_error() -> None:
-    """Pin pre-existing BaseNTuple schema_version TypeError until fixed."""
-    with pytest.raises(TypeError, match="schema_version"):
-        AdversarialTupleGenerator().fake_schema_version()
+def test_fake_schema_version_embeds_version_in_signed_evidence() -> None:
+    """Ensure fake_schema_version signs a valid BaseNTuple with evidence version."""
+    tuple_obj = AdversarialTupleGenerator().fake_schema_version()
+    assert isinstance(tuple_obj, BaseNTuple)
+    assert tuple_obj.evidence.get("schema_version") == "99.99.99"
+    assert tuple_obj.signature is not None
+    assert (
+        verify_tuple(
+            tuple_obj,
+            contract_ops_allowed=["read"],
+            secret=TEST_HMAC_SECRET,
+            ed25519_public_key=TEST_ED25519_PUB,
+        )
+        == (True, None)
+    )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Pre-existing bug: all_attacks() omits all_attacks_list from its "
-        "exclusion tuple, causing self-recursion (adversarial_tuples.py:414)"
-    ),
-)
 def test_all_attacks_excludes_all_attacks_list(
-    generated_attacks: dict[str, object],
+    generated_attacks: dict[str, BaseNTuple],
 ) -> None:
-    """Pin pre-existing all_attacks_list recursion bug until fixed."""
+    """Ensure all_attacks() does not invoke all_attacks_list() recursively."""
     assert "all_attacks_list" not in generated_attacks
 
 
-@pytest.mark.parametrize(
-    "attack_name,expected",
-    [
-        pytest.param(
-            k,
-            v,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason=(
-                    "Pre-existing bug: BaseNTuple has no schema_version field "
-                    "(adversarial_tuples.py:315-316)"
-                ),
-            ),
-        )
-        if k == "fake_schema_version"
-        else (k, v)
-        for k, v in sorted(EXPECTED_VERIFICATION_RESULTS.items())
-    ],
-)
+@pytest.mark.parametrize("attack_name,expected", sorted(EXPECTED_VERIFICATION_RESULTS.items()))
 def test_expected_verification_result(
     attack_name: str,
     expected: tuple[bool, str | None],
-    generated_attacks: dict[str, object],
+    generated_attacks: dict[str, BaseNTuple],
 ) -> None:
     """Check each attack vector matches its documented verify_tuple outcome."""
     if TEST_ED25519_PUB is None and attack_name in _NEEDS_ED25519:
