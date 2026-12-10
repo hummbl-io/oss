@@ -57,7 +57,7 @@ provenance:
   build_system: github-actions
   trusted_publishing: true
   testpypi_staging: true
-  source_repo: https://github.com/hummbl-dev/hummbl-tuples
+  source_repo: https://github.com/hummbl-io/oss
   license: Apache-2.0
   supply_chain_risk: none
   dependencies: zero

@@ -49,7 +49,8 @@ Two expansions of `CRAB` exist across HUMMBL operational and public methods surf
 
 | Count | Version / Date Scope | Status | Notes |
 |---|---|---|---|
-| **51 implemented governance primitives** | `v1.5.1` (tree & PyPI live, verified `2026-09-11` and re-verified `2026-11-23`) | **Current** | 58 tracked total in `PrimitiveRegistry`: 51 implemented (`P1–P26`, `P27–P31`, `P34–P35`, `P36–P38`, `P44–P58`), 4 proposed/not-started (`P32–P33`, `P39–P40`), 3 candidate. |
+| **61 implemented governance primitives** | Post-P59–P129 expansion tree (PR #665, 2026-12-07; not yet released) | **Current (unreleased tree)** | 129 tracked total in `PrimitiveRegistry`: 61 implemented, 4 proposed/not-started, 64 candidate. Supersedes the v1.5.1 counts below once released. |
+| **51** implemented primitives (v1.5.1 release scope) | `v1.5.1` (tree & PyPI live, verified `2026-09-11` and re-verified `2026-11-23`) | **Released version scope** | 58 tracked total in `PrimitiveRegistry`: 51 implemented (`P1–P26`, `P27–P31`, `P34–P35`, `P36–P38`, `P44–P58`), 4 proposed/not-started (`P32–P33`, `P39–P40`), 3 candidate. Accurate for the published 1.5.1 artifact. |
 | **34** | Historical `v1.2.2`–`v1.4.2` era (superseded `2026-09-11`) | **Historical only** | Former count (`26` core + `8` expansion; omitted `P35`, `P37`, and post-v1.2 `P44–P58`). Do not use as a current count. |
 | **26** | Core baseline (`P1–P26`) | **Core / historical scope only** | Valid only when explicitly scoped to the original `P1–P26` core set. |
 

@@ -80,8 +80,8 @@ jobs:
   # Most packages declare requires-python = ">=3.11". Two packages (hummbl,
   # hummbl-kernel) declare >=3.10 and get an extra 3.10 entry via `include`.
   #
-  # Coverage reporting is conditional on the package name so only
-  # hummbl-governance gets --cov (preserving the GAP-003 intent).
+  # Coverage reporting is conditional on the package name: hummbl-governance
+  # uses pytest-cov (--cov) and hummbl-bus uses locked coverage directly.
   # ---------------------------------------------------------------------------
   test:
     name: test (${{ matrix.package }}, ${{ matrix.python-version }})
@@ -131,6 +131,9 @@ jobs:
         run: |
           if [ "${{ matrix.package }}" = "hummbl-governance" ]; then
             python -m pytest tests/ -q --cov=hummbl_governance --cov-report=term
+          elif [ "${{ matrix.package }}" = "hummbl-bus" ]; then
+            python -m coverage run --source=hummbl_bus -m pytest tests/ -q
+            python -m coverage report
           else
             python -m pytest tests/ -q
           fi
@@ -238,6 +241,9 @@ jobs:
         run: |
           if [ "${{ matrix.package }}" = "hummbl-governance" ]; then
             python -m pytest tests/ -q --cov=hummbl_governance --cov-report=term
+          elif [ "${{ matrix.package }}" = "hummbl-bus" ]; then
+            python -m coverage run --source=hummbl_bus -m pytest tests/ -q
+            python -m coverage report
           else
             python -m pytest tests/ -q
           fi
@@ -295,7 +301,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.x"
           cache: npm

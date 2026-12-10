@@ -1,11 +1,13 @@
 # HUMMBL Governance Primitives — Complete Reference
 
 **Version:** v1.5.1 (tree & PyPI live — published 2026-09-27; see `docs/operations/RELEASE.md`)
+**Registry expanded:** 2026-12-07 — P59-P129 ratified and registered (71 new primitives, 8 new families)
 **Existing primitives:** 26 (P1-P26)
 **Implemented expansion primitives:** 10 (P27-P31, P34-P35, P36-P38) — schemas, modules, and tests
 **Implemented post-v1.2 primitives:** 15 (P44-P58) — modules and tests, shipped v1.3-v1.4
 **Proposed primitives:** 4 (P32-P33, P39-P40) — not yet started
-**Total implemented:** 51 (P1-P26, P27-P31, P34-P35, P36-P38, P44-P58)
+**Expansion-2026-12 primitives:** 71 (P59-P129) — 10 implemented, 61 candidates
+**Total tracked:** 129 (61 implemented, 64 candidates, 4 not started)
 **Kernel invariants:** K1-K14 (K1-K8 enforced on every receipt path; K9-K11 enum-defined, schema-backed, tested, and exposed through Kernel validation methods; K12-K14 added 2026-09-02 for safety, convergence, and physical-AI safety — closing the primitive-invariant pairing gap)
 **Doctrine invariants:** D1-D7 (D1-D5 enforced on every promotion path; D6 enforced via contestability primitive; D7 enforced via `assert_invariant_change_gated()` using multi-signal detection — see D7 enforcement note below)
 **Severity tiers:** Each invariant has a default severity (CRITICAL → HIGH → MEDIUM → LOW) that determines the response on violation. See `Severity` enum in `kernel/invariants.py`.
@@ -196,7 +198,143 @@ These primitives shipped in v1.3-v1.4 but were not tracked in PRIMITIVES.md unti
 
 ---
 
-## Primitive categories (P1-P58)
+## Expansion candidates (P59-P129)
+
+Ratified 2026-12-07 via the primitive-expansion package (exhaustive discovery + renumbering proposal, three review passes). P59-P129 are contiguous. Status `candidate` means registered and tracked but no production module yet; `implemented` means a real module exists in the package.
+
+### Implemented against existing modules (10)
+
+| ID | Name | Module | Invariant | Layer |
+|---|---|---|---|---|
+| P82 | AgentRegistry | `kernel.agent_registry` | K3 | Authority |
+| P85 | ExternalMonitor | `external_monitor` | — | Evidence |
+| P94 | ModelRegistry | `kernel.model_registry` | — | Infrastructure |
+| P95 | TrainingReceipt | `kernel.training_receipt` | K1 | Evidence |
+| P96 | BenchmarkHarness | `benchmark` | — | Evidence |
+| P97 | SandboxBroker | `sandbox_contracts` | K6 | Containment |
+| P121 | OperatorRelease | `operator_release` | — | Authority |
+| P122 | APISurfaceGovernor | `api_server` | K6 | Authority |
+| P123 | EnforcementLintSuite | `tools` | — | Containment |
+| P128 | GitOpsEvidence | `gitops_evidence` | K1 | Evidence |
+
+### Candidates by family (61)
+
+#### Ops & SRE (OS) — P59-P72
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P59 | SLOEngine | SLO definition, measurement, error-budget tracking (ADR-012) | Infrastructure |
+| P60 | BurnRateAlerter | Multi-window burn-rate alerting on SLO error budgets | Containment |
+| P61 | IncidentManager | Incident lifecycle: declaration, severity, roles, timeline, resolution receipts | Authority |
+| P62 | CanaryGovernor | Progressive delivery gating: canary analysis, auto-halt on regression | Containment |
+| P63 | PostMarketMonitor | Post-deployment surveillance with drift/anomaly detection | Evidence |
+| P64 | RunbookRegistry | Versioned operational runbooks linked to primitives and incidents | Infrastructure |
+| P65 | FleetStatusAggregator | Fleet-wide status rollup; single pane for agent/host health | Infrastructure |
+| P66 | DeploymentGate | Pre-deployment admission gate: checks, approvals, rollback readiness | Containment |
+| P67 | CDRollbackOrchestrator | CD rollback orchestration across services and data migrations | Containment |
+| P68 | AlertRouter | Alert routing policy: severity→channel, dedup, escalation chains | Infrastructure |
+| P69 | StatusPagePublisher | External status-page publication with operator-approved comms | Infrastructure |
+| P70 | LogAnalyst | Log aggregation, structured parsing, anomaly surfacing | Evidence |
+| P71 | ContainerSupervisor | Container lifecycle supervision: restart, resource bounds, health | Containment |
+| P72 | BackupVerifier | Backup integrity verification and restore drills | Evidence |
+
+#### Governance Meta (GM) — P73-P78
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P73 | ReviewGate | Formal pre-merge/pre-promotion review gate with required reviewer roles | Authority |
+| P74 | DecisionRecord | ADR/decision-record lifecycle: proposal, decision, outcome tracking | Evidence |
+| P75 | AmendmentPropagator | Propagates ratified amendments to dependent rules, skills, registries | Authority |
+| P76 | LaneManager | Work-lane lifecycle: claim, scope, handoff, release with ownership receipts | Authority |
+| P77 | CheckpointGate | Multi-step checkpoint protocol for long-running governed work | Containment |
+| P78 | SessionLifecycle | Session open/close lifecycle with handoff schema | Infrastructure |
+
+#### Identity & Auth (IA) — P79-P84
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P79 | AsymmetricAgentIdentity | Asymmetric (public-key) agent identity | Authority |
+| P80 | DelegationV2 | Extended delegation: caveats, attenuation chains, proof-of-possession (extends P48) | Authority |
+| P81 | RateQuotaGovernor | Per-agent/per-lane rate and quota governance with graduated throttling | Containment |
+| P83 | Escrow | Conditional value/state escrow with release predicates | Authority |
+| P84 | SeatLease | Time-bounded authority seat leases with expiry and renewal receipts | Authority |
+
+#### Evidence & Assurance (EV) — P86-P93
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P86 | ClaimEvidenceBinder | Binds claims to evidence artifacts with grading | Evidence |
+| P87 | ProvenanceChain | End-to-end provenance chain across generation→review→promotion | Evidence |
+| P88 | EvalGate | Promotion requires passing eval thresholds | Containment |
+| P89 | AdversarialRegistry | Registry of adversarial test cases and red-team findings | Evidence |
+| P90 | FuzzHarness | Property-based/fuzz testing harness for governance invariants | Evidence |
+| P91 | ProofRegistry | Registry of formal/verified proofs attached to primitives | Evidence |
+| P92 | EvidenceReadinessGate | Gate requiring sufficient evidence quality before high-stakes actions | Containment |
+| P93 | RetrievalReceipt | Provenance receipt for retrieval operations | Evidence |
+
+#### Safety (SF) — P98-P101
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P98 | SecretBroker | Scoped secret access brokering: no plaintext secrets to agents | Containment |
+| P99 | FleetKillSwitch | Fleet-wide emergency halt across agents, buses, scheduled jobs | Containment |
+| P100 | DependencyAdmission | Dependency admission: provenance, license, CVE checks | Containment |
+| P101 | ProtectedSurfaceGuard | Guard for canonical rules, registries, and shared checkouts | Containment |
+
+#### Data & Privacy (DP) — P102-P106
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P102 | DataLineage | Data lineage: origin, transforms, residency of governed data | Evidence |
+| P103 | ConsentManager | Consent lifecycle: grant, scope, revoke, audit | Authority |
+| P104 | RetentionEnforcer | Retention-policy enforcement: scheduled purge, legal holds | Containment |
+| P105 | TransferGuard | Cross-border/cross-domain data transfer guard | Containment |
+| P106 | AIActFRIA | EU AI Act fundamental-rights impact assessment extension | Evidence |
+
+#### Coordination (CO) — P107-P111
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P107 | OfflineQueueReconciler | Reconciles offline/queued bus messages on reconnect | Infrastructure |
+| P108 | SITREPCompiler | Compiles situational reports from bus, git, ledger state | Infrastructure |
+| P109 | SourceRegistry | Registry of information sources with trust grading | Infrastructure |
+| P110 | InvariantRegistry | Meta-primitive: unified K/D/MA/SL invariant catalog | Authority |
+| P111 | TupleTypeRegistry | Registry of tuple types and schemas | Infrastructure |
+
+#### Reasoning & Contract (RC) — P112-P115
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P112 | ConflictDisclosure | Requires disclosure of reasoning conflicts in outputs | Evidence |
+| P113 | AbstentionGate | Gate permitting/requiring abstention on insufficient confidence | Containment |
+| P114 | SkillLifecycle | Skill lifecycle: proposal, eval, promotion, retirement | Authority |
+| P115 | WorktreeGC | Garbage-collects stale worktrees and review checkouts | Infrastructure |
+
+#### Physical AI (PA) — P116-P118
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P116 | SimToRealGap | Quantifies and gates simulation-to-reality gap for physical AI | Containment |
+| P117 | EmbodimentBoundary | Boundary between simulated and embodied action authority | Containment |
+| P118 | SensorIntegrity | Sensor tamper detection and calibration receipts | Evidence |
+
+#### Economic / Formal Methods / Estate / Epistemic — P119-P129
+
+| ID | Name | Description | Layer |
+|---|---|---|---|
+| P119 | ReputationExchange | Inter-agent reputation scoring with evidence-backed updates | Infrastructure |
+| P120 | ModelChecker | Model-checking integration for governance state machines | Evidence |
+| P124 | PolicyDataRegistry | Registry lifecycle for policy-as-data (authority_policy.json) | Authority |
+| P125 | RegistryDataLifecycle | Lifecycle management for registry data files | Infrastructure |
+| P126 | EcosystemObjectRegistry | Registry of docs/ecosystem schema objects | Infrastructure |
+| P127 | MCPExposureGovernor | Governs MCP server/tool exposure surface | Authority |
+| P129 | TupleInvariantGate | Enforces MA-1..MA-6 epistemic invariants at tuple-write time | Authority |
+
+> **Notes:** P82 was previously mislabeled P44 in `kernel/agent_registry.py` (P44 is Attest); renumbered per operator decision 2026-12-07. Phantom module paths on P32/P33/P39-P43 were replaced with `unbuilt` — the modules never existed. Invariant pairings for P59-P129 are intentionally empty pending Batch A/B/C invariant ratification.
+
+---
+
+## Primitive categories (P1-P129)
 
 | Category | Existing | Implemented expansion | Post-v1.2 | Proposed | Total |
 |---|---|---|---|---|---|
@@ -216,6 +354,25 @@ These primitives shipped in v1.3-v1.4 but were not tracked in PRIMITIVES.md unti
 | Cryptography | 0 | 0 | 2 (P44, P49) | 0 | 2 |
 | Corpus Integration | 0 | 0 | 1 (P47) | 0 | 1 |
 | **Total (P1-P58)** | **26** | **10** | **15** | **4** | **55** |
+
+### Expansion categories (P59-P129)
+
+| Category | Implemented | Candidates | Total |
+|---|---|---|---|
+| Ops & SRE | 0 | 14 (P59-P72) | 14 |
+| Governance Meta | 0 | 6 (P73-P78) | 6 |
+| Identity & Auth | 1 (P82) | 5 (P79-P81, P83-P84) | 6 |
+| Evidence & Assurance | 4 (P85, P94-P96) | 8 (P86-P93) | 12 |
+| Safety | 1 (P97) | 4 (P98-P101) | 5 |
+| Data & Privacy | 0 | 5 (P102-P106) | 5 |
+| Coordination | 0 | 5 (P107-P111) | 5 |
+| Reasoning & Contract | 0 | 4 (P112-P115) | 4 |
+| Physical AI | 0 | 3 (P116-P118) | 3 |
+| Economic | 0 | 1 (P119) | 1 |
+| Formal Methods | 0 | 1 (P120) | 1 |
+| Estate & Cross-Cutting | 4 (P121-P123, P128) | 4 (P124-P127) | 8 |
+| Epistemic & Tuple | 0 | 1 (P129) | 1 |
+| **Total (P59-P129)** | **10** | **61** | **71** |
 
 > **Note:** P37 (ApprovalManager, repurposed from Treaty) appears in the Governance Ecology category. Some primitives span multiple categories (e.g., P38 DoctrineAmendment is both Governance Ecology and Governance Kernel), but each primitive is counted once in its primary category. P44-P58 are post-v1.2 additions not counted in the original P1-P40 roadmap numbering; P53-P58 (GDPR Art. 15/17/21/22/30/35 primitives) shipped 2026-09-11 via PR #220.
 
@@ -283,6 +440,14 @@ Each primitive has a two-letter family code alongside its P-number, implementing
 | LH | Lifecycle Hygiene | LH-1 (P41 Retirement, candidate) |
 | CL | Concept Layer | CL-1 (P42 ConceptRegistry, candidate) |
 | RM | Risk Management | RM-1 (P43 RiskRegister, candidate) |
+| OS | Ops & SRE | OS-1 (P59 SLOEngine, candidate) |
+| GM | Governance Meta | GM-1 (P73 ReviewGate, candidate) |
+| EV | Evidence & Assurance | EV-1 (P85 ExternalMonitor) |
+| DP | Data & Privacy | DP-1 (P102 DataLineage, candidate) |
+| ES | Estate & Cross-Cutting | ES-1 (P121 OperatorRelease) |
+| EC | Economic | EC-1 (P119 ReputationExchange, candidate) |
+| FM | Formal Methods | FM-1 (P120 ModelChecker, candidate) |
+| EP | Epistemic & Tuple | EP-1 (P129 TupleInvariantGate, candidate) |
 
 Family codes are available at runtime via `PrimitiveRegistry().family_codes()`.
 
@@ -310,9 +475,9 @@ Primitives are organized into five layers (organizational pattern O1, Layered Ar
 | Layer | Description | Primitives |
 |---|---|---|
 | Foundation | Shared base modules (errors, schema_validator, _types) — not governance primitives | `errors.py`, `schema_validator.py`, `_types.py` |
-| Authority | Primitives that scope what an agent can do | P6, P7, P25, P27, P31, P34, P36, P37, P38, P44, P45, P46, P48, P49 |
-| Containment | Primitives that bound what happens when things go wrong | P1, P2, P4, P5, P16, P17, P20, P28, P29 |
-| Evidence | Primitives that prove what actually happened | P8, P15, P21, P26, P30, P50, P51, P52, P53, P54, P55, P56 |
-| Infrastructure | Utility primitives that support the above | P3, P9, P10, P11, P12, P13, P14, P18, P19, P22, P23, P24, P47, P57, P58 |
+| Authority | Primitives that scope what an agent can do | P6, P7, P25, P27, P31, P32, P33, P34, P36, P37, P38, P40, P41, P42, P44, P45, P46, P48, P49, P61, P73, P75, P76, P79, P80, P82, P83, P84, P103, P110, P114, P121, P122, P124, P127, P129 |
+| Containment | Primitives that bound what happens when things go wrong | P1, P2, P4, P5, P16, P17, P20, P28, P29, P60, P62, P66, P67, P71, P77, P81, P88, P92, P97, P98, P99, P100, P101, P104, P105, P113, P116, P117, P123 |
+| Evidence | Primitives that prove what actually happened | P8, P15, P21, P26, P30, P35, P39, P50, P51, P52, P53, P54, P55, P56, P63, P70, P72, P74, P85, P86, P87, P89, P90, P91, P93, P95, P96, P102, P106, P112, P118, P120, P128 |
+| Infrastructure | Utility primitives that support the above | P3, P9, P10, P11, P12, P13, P14, P18, P19, P22, P23, P24, P43, P47, P57, P58, P59, P64, P65, P68, P69, P78, P94, P107, P108, P109, P111, P115, P119, P125, P126 |
 
 Layer dependencies are enforced by `scripts/check_layer_dependencies.py`. The FOUNDATION layer was added 2026-09-02 to resolve 13 cross-layer import violations where authority/containment/evidence modules needed `schema_validator` and `errors` (previously misclassified as infrastructure).
