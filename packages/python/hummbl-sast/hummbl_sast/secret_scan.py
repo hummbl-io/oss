@@ -333,6 +333,16 @@ def scan_file(filepath: str | pathlib.Path) -> list[SecretFinding]:
     return unique
 
 
+def _is_link_or_junction(path: pathlib.Path) -> bool:
+    """Return True if path is a symlink or Windows directory junction."""
+    if path.is_symlink():
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction is not None and isjunction(path):
+        return True
+    return False
+
+
 def scan_directory(
     root: str | pathlib.Path,
     exclude_dirs: Sequence[str] = (),
@@ -351,17 +361,26 @@ def scan_directory(
         List of findings sorted by file then line.
     """
     root = pathlib.Path(root)
+    resolved_root = root.resolve()
     all_excludes = _EXCLUDE_DIRS | set(exclude_dirs)
     compiled_excludes = [re.compile(p) for p in exclude_patterns]
 
     findings: list[SecretFinding] = []
 
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in all_excludes]
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in all_excludes
+            and not _is_link_or_junction(pathlib.Path(dirpath) / d)
+        ]
 
         for fname in filenames:
             fpath = pathlib.Path(dirpath) / fname
-            if not _is_scanable(fpath):
+            if _is_link_or_junction(fpath) or not _is_scanable(fpath):
+                continue
+            try:
+                fpath.resolve().relative_to(resolved_root)
+            except (OSError, ValueError):
                 continue
 
             # Skip large files
