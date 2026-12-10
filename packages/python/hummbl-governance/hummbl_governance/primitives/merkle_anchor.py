@@ -39,6 +39,7 @@ from typing import Any, Callable
 # ---------------------------------------------------------------------------
 
 DEFAULT_SIGNATURE_ALGORITHM = "ed25519"
+ED25519_V2_SIGNATURE_ALGORITHM = "ed25519-v2"
 RESERVED_PQC_ALGORITHMS: frozenset[str] = frozenset({"ml-dsa-65", "ed25519+ml-dsa-65"})
 
 _SignerFn = Callable[[bytes, bytes], bytes]
@@ -67,9 +68,79 @@ def _ed25519_verify(public_key_bytes: bytes, signature: bytes, content: bytes) -
 
 
 _SIGNATURE_LOCK = threading.Lock()
+_BUILTIN_SIGNATURE_ALGORITHMS: frozenset[str] = frozenset(
+    {DEFAULT_SIGNATURE_ALGORITHM, ED25519_V2_SIGNATURE_ALGORITHM}
+)
 _SIGNATURE_ALGORITHMS: dict[str, tuple[_SignerFn, _VerifierFn]] = {
     DEFAULT_SIGNATURE_ALGORITHM: (_ed25519_sign, _ed25519_verify),
+    ED25519_V2_SIGNATURE_ALGORITHM: (_ed25519_sign, _ed25519_verify),
 }
+
+
+def _mldsa65_sign(private_key_bytes: bytes, content: bytes) -> bytes:
+    """Sign content with a raw 32-byte FIPS 204 ML-DSA-65 seed (requires cryptography>=50)."""
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+
+    loader = getattr(mldsa.MLDSA65PrivateKey, "from_seed_bytes", None) or getattr(
+        mldsa.MLDSA65PrivateKey, "from_private_bytes"
+    )
+    key = loader(private_key_bytes)
+    return key.sign(content)
+
+
+def _mldsa65_verify(public_key_bytes: bytes, signature: bytes, content: bytes) -> bool:
+    """Verify a FIPS 204 ML-DSA-65 signature over content (requires cryptography>=50)."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+
+    try:
+        key = mldsa.MLDSA65PublicKey.from_public_bytes(public_key_bytes)
+        key.verify(signature, content)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
+def _hybrid_ed25519_mldsa65_sign(private_key_bytes: bytes, content: bytes) -> bytes:
+    """Sign content with concatenated (32-byte Ed25519 || ML-DSA-65) private keys."""
+    if len(private_key_bytes) <= 32:
+        raise ValueError("Hybrid ed25519+ml-dsa-65 private key must exceed 32 bytes")
+    ed_sig = _ed25519_sign(private_key_bytes[:32], content)
+    pq_sig = _mldsa65_sign(private_key_bytes[32:], content)
+    return ed_sig + pq_sig
+
+
+def _hybrid_ed25519_mldsa65_verify(
+    public_key_bytes: bytes, signature: bytes, content: bytes
+) -> bool:
+    """Verify concatenated (64-byte Ed25519 || ML-DSA-65) hybrid signature (both must pass)."""
+    if len(public_key_bytes) <= 32 or len(signature) <= 64:
+        return False
+    return _ed25519_verify(public_key_bytes[:32], signature[:64], content) and _mldsa65_verify(
+        public_key_bytes[32:], signature[64:], content
+    )
+
+
+def register_builtin_pqc_algorithms(*, overwrite: bool = False) -> tuple[str, ...]:
+    """Opt-in registration of built-in FIPS 204 ML-DSA-65 and hybrid providers.
+
+    Requires ``cryptography`` with ``cryptography.hazmat.primitives.asymmetric.mldsa``
+    support (e.g., ``cryptography>=50``). Kept opt-in so reserved PQC algorithms fail
+    closed unless a deployment explicitly activates PQC signing/verification.
+    """
+    from cryptography.hazmat.primitives.asymmetric import mldsa  # noqa: F401
+
+    if not hasattr(mldsa, "MLDSA65PrivateKey"):
+        raise ImportError("Installed cryptography package does not expose MLDSA65PrivateKey")
+
+    register_signature_algorithm("ml-dsa-65", _mldsa65_sign, _mldsa65_verify, overwrite=overwrite)
+    register_signature_algorithm(
+        "ed25519+ml-dsa-65",
+        _hybrid_ed25519_mldsa65_sign,
+        _hybrid_ed25519_mldsa65_verify,
+        overwrite=overwrite,
+    )
+    return ("ml-dsa-65", "ed25519+ml-dsa-65")
 
 
 def supported_signature_algorithms() -> frozenset[str]:
@@ -104,7 +175,7 @@ def register_signature_algorithm(
     """
     if not isinstance(name, str) or not name or any(ch.isspace() for ch in name):
         raise ValueError(f"Invalid signature algorithm name: {name!r}")
-    if name == DEFAULT_SIGNATURE_ALGORITHM:
+    if name in _BUILTIN_SIGNATURE_ALGORITHMS:
         raise ValueError(f"Cannot override built-in signature algorithm {name!r}")
     with _SIGNATURE_LOCK:
         if name in _SIGNATURE_ALGORITHMS and not overwrite:
@@ -126,7 +197,7 @@ def unregister_signature_algorithm(name: str) -> bool:
     Raises:
         ValueError: If ``name`` is ``"ed25519"``.
     """
-    if name == DEFAULT_SIGNATURE_ALGORITHM:
+    if name in _BUILTIN_SIGNATURE_ALGORITHMS:
         raise ValueError(f"Cannot unregister built-in signature algorithm {name!r}")
     with _SIGNATURE_LOCK:
         return _SIGNATURE_ALGORITHMS.pop(name, None) is not None
@@ -669,8 +740,10 @@ def verify_consistency_proof(
     Returns:
         True if the proof is valid, False otherwise.
     """
+    if old_size < 0 or new_size < 0:
+        return False
     if old_size == 0:
-        return len(proof) == 0
+        return old_root == _empty_root() and len(proof) == 0
     if old_size > new_size:
         return False
     if old_size == new_size:
@@ -697,41 +770,44 @@ def verify_consistency_proof(
     if len(proof) != len(all_sizes):
         return False
 
-    # Phase 1: Reconstruct old_root from the first len(old_sizes) proof nodes.
-    proof_idx = 0
-    old_hash: str | None = None
-    for _ in old_sizes:
-        node = proof[proof_idx]
-        proof_idx += 1
-        if old_hash is None:
-            old_hash = node
-        else:
-            old_hash = _interior_hash(old_hash, node)
+    try:
+        # Phase 1: Reconstruct old_root from the first len(old_sizes) proof nodes.
+        # Subtrees in old_sizes tile [0, old_size) in strictly decreasing powers of 2
+        # (e.g., 7 -> [4, 2, 1]). Per RFC 6962 and MerkleTree._build_level(), non-perfect
+        # peaks combine right-to-left: H(4, H(2, 1)), matching Phase 2's stack reduction.
+        old_hash: str | None = None
+        for node in reversed(proof[: len(old_sizes)]):
+            if old_hash is None:
+                old_hash = node
+            else:
+                old_hash = _interior_hash(node, old_hash)
 
-    if old_hash != old_root:
-        return False
+        if old_hash != old_root:
+            return False
 
-    # Phase 2: Reconstruct new_root from all proof nodes.
-    # Build the tree using a stack: push nodes left-to-right, combining
-    # adjacent same-size pairs (like a binary counter).
-    stack: list[tuple[int, str]] = []
-    for size, h in zip(all_sizes, proof):
-        stack.append((size, h))
-        while len(stack) >= 2 and stack[-2][0] == stack[-1][0]:
+        # Phase 2: Reconstruct new_root from all proof nodes.
+        # Build the tree using a stack: push nodes left-to-right, combining
+        # adjacent same-size pairs (like a binary counter).
+        stack: list[tuple[int, str]] = []
+        for size, h in zip(all_sizes, proof):
+            stack.append((size, h))
+            while len(stack) >= 2 and stack[-2][0] == stack[-1][0]:
+                s2, h2 = stack.pop()
+                s1, h1 = stack.pop()
+                stack.append((s1 * 2, _interior_hash(h1, h2)))
+
+        # Combine any remaining stack elements (non-perfect tree root).
+        while len(stack) >= 2:
             s2, h2 = stack.pop()
             s1, h1 = stack.pop()
-            stack.append((s1 * 2, _interior_hash(h1, h2)))
+            stack.append((s1 + s2, _interior_hash(h1, h2)))
 
-    # Combine any remaining stack elements (non-perfect tree root).
-    while len(stack) >= 2:
-        s2, h2 = stack.pop()
-        s1, h1 = stack.pop()
-        stack.append((s1 + s2, _interior_hash(h1, h2)))
+        if len(stack) != 1:
+            return False
 
-    if len(stack) != 1:
+        return stack[0][1] == new_root
+    except ValueError:
         return False
-
-    return stack[0][1] == new_root
 
 
 # ---------------------------------------------------------------------------
