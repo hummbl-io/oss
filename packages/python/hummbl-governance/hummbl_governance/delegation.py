@@ -493,7 +493,7 @@ class DelegationTokenManager:
         """Enforce structured token caveats fail-closed without burning rate limits on denial."""
         ctx = context if isinstance(context, dict) else {}
         now = datetime.now(timezone.utc)
-        rate_limit_keys: list[tuple[str, str]] = []
+        rate_limit_checks: list[tuple[tuple[str, str], int]] = []
         for caveat in snapshot.caveats:
             params = caveat.parameters
             if caveat.type == "TIME_BOUND":
@@ -514,15 +514,17 @@ class DelegationTokenManager:
             elif caveat.type == "RATE_LIMIT":
                 max_calls = params.get("max_calls")
                 if isinstance(max_calls, int) and not isinstance(max_calls, bool):
-                    key = (snapshot.token_id, caveat.caveat_id)
-                    with self._revocation_lock:
-                        if self._rate_limit_counts.get(key, 0) >= max_calls:
-                            return False, E_DCT_VIOLATION
-                    rate_limit_keys.append(key)
-        if rate_limit_keys:
+                    rate_limit_checks.append(((snapshot.token_id, caveat.caveat_id), max_calls))
+        if rate_limit_checks:
             with self._revocation_lock:
-                for key in rate_limit_keys:
-                    self._rate_limit_counts[key] = self._rate_limit_counts.get(key, 0) + 1
+                pending: dict[tuple[str, str], int] = {}
+                for key, max_calls in rate_limit_checks:
+                    next_count = self._rate_limit_counts.get(key, 0) + pending.get(key, 0)
+                    if next_count >= max_calls:
+                        return False, E_DCT_VIOLATION
+                    pending[key] = pending.get(key, 0) + 1
+                for key, delta in pending.items():
+                    self._rate_limit_counts[key] = self._rate_limit_counts.get(key, 0) + delta
         return True, None
 
 

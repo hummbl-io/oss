@@ -153,3 +153,37 @@ def test_mutation_gate_enforces_wired_auth_provider_fail_closed(tmp_path: Path) 
 
     allowed = gate.check(MutationRequest(mutation_type="commit", agent_id="agy", role_id="dev", target="oss"))
     assert allowed.permitted is True
+
+
+def test_rate_limit_caveat_is_atomic_under_concurrent_threads() -> None:
+    import threading
+
+    mgr = DelegationTokenManager(secret=b"super-secret")
+    token = mgr.create_token(
+        issuer="orch",
+        subject="worker",
+        ops_allowed=["read"],
+        binding=TokenBinding("t1", "c1"),
+        caveats=[Caveat("c-rate", "RATE_LIMIT", {"max_calls": 3})],
+    )
+    n_threads = 16
+    barrier = threading.Barrier(n_threads)
+    results: list[tuple[bool, str | None]] = []
+    results_lock = threading.Lock()
+
+    def _worker() -> None:
+        barrier.wait()
+        res = mgr.check_least_privilege(token, "read")
+        with results_lock:
+            results.append(res)
+
+    threads = [threading.Thread(target=_worker) for _ in range(n_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    allowed_count = sum(1 for ok, _ in results if ok)
+    denied_count = sum(1 for ok, err in results if not ok and err == E_DCT_VIOLATION)
+    assert allowed_count == 3
+    assert denied_count == n_threads - 3
