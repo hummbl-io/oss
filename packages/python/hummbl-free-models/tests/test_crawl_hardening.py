@@ -46,3 +46,21 @@ def test_save_registry_uses_atomic_fsync(tmp_path: Path, monkeypatch) -> None:
         assert mock_fsync.call_count == 2
     assert (tmp_path / "registry.json").exists()
     assert (tmp_path / "registry.ts").exists()
+
+
+def test_crawl_provider_does_not_print_error_details(capsys, monkeypatch) -> None:
+    canary = "password=canary-not-a-real-secret"
+    monkeypatch.setattr(crawl, "fetch_json", lambda *_args, **_kwargs: {"_error": canary})
+    provider = {
+        "id": "example",
+        "models_endpoint": "https://example.invalid/models",
+        "api_key_env": "EXAMPLE_API_KEY",
+        "free_tier": {"type": "permanent"},
+    }
+
+    verified, discovered, error = crawl.crawl_provider(provider, [])
+
+    assert (verified, discovered, error) == ([], [], canary)
+    output = capsys.readouterr().out
+    assert "FAIL:" in output
+    assert canary not in output
