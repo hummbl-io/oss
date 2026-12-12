@@ -50,15 +50,17 @@ Stdlib-only by default. Ed25519 requires the [primitives] extra.
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import hmac
 import json
 import logging
 import math
 import os
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Iterable
 
 from hummbl_governance._types import (
     Caveat,
@@ -99,18 +101,36 @@ class DelegationTokenManager:
         secret: bytes | None = None,
         signing_method: str = "hmac_sha256",
         private_key: Any = None,
-        public_key: bytes | None = None,
+        public_key: bytes | Any | None = None,
+        revoked_token_ids: Iterable[str] | None = None,
     ):
         self._signing_method = signing_method
+        self._revocation_lock = threading.Lock()
+        self._revoked_tokens: set[str] = set(revoked_token_ids or ())
+        self._rate_limit_counts: dict[tuple[str, str], int] = {}
 
         if signing_method == "ed25519":
-            if private_key is None:
+            if private_key is None and public_key is None:
                 raise ValueError(
-                    "Ed25519 signing requires a private_key. "
-                    "Generate one with Ed25519PrivateKey.generate()."
+                    "Ed25519 manager requires a private_key (for signing) or "
+                    "a 32-byte public_key (for verifier-only mode)."
                 )
             self._ed25519_private_key = private_key
-            # Derive public key if not provided
+            # Accept raw 32-byte public_key OR Ed25519PublicKey object; derive if private_key given.
+            if public_key is not None and not isinstance(public_key, bytes):
+                try:
+                    from cryptography.hazmat.primitives.serialization import (
+                        Encoding,
+                        PublicFormat,
+                    )
+                    public_key = public_key.public_bytes(
+                        encoding=Encoding.Raw,
+                        format=PublicFormat.Raw,
+                    )
+                except Exception as exc:
+                    raise ValueError(
+                        f"public_key must be 32 raw bytes or an Ed25519PublicKey: {exc}"
+                    ) from exc
             if public_key is None:
                 try:
                     from cryptography.hazmat.primitives.serialization import (
@@ -132,6 +152,8 @@ class DelegationTokenManager:
                         f"Failed to derive Ed25519 public key: {exc}. "
                         f"Provide public_key explicitly."
                     ) from exc
+            if not isinstance(public_key, bytes) or len(public_key) != 32:
+                raise ValueError("Ed25519 public_key must be exactly 32 raw bytes")
             self._ed25519_public_key = public_key
             self._secret = b""  # Not used for ed25519
         elif signing_method == "hmac_sha256":
@@ -224,6 +246,11 @@ class DelegationTokenManager:
         ))
 
         if self._signing_method == "ed25519":
+            if self._ed25519_private_key is None:
+                raise ValueError(
+                    "Cannot create tokens with a verifier-only Ed25519 manager "
+                    "(no private_key configured)."
+                )
             sig = _compute_ed25519_signature(token.to_dict(), self._ed25519_private_key)
         else:
             sig = _compute_signature(token.to_dict(), self._secret)
@@ -305,6 +332,18 @@ class DelegationTokenManager:
         )
         return snapshot is not None, error
 
+    def revoke_token(self, token_id: str) -> None:
+        """Revoke a token ID so future authentications fail closed."""
+        if type(token_id) is not str or not token_id:
+            raise TypeError("token_id must be a non-empty exact string")
+        with self._revocation_lock:
+            self._revoked_tokens.add(token_id)
+
+    def is_revoked(self, token_id: str) -> bool:
+        """Check whether a token ID has been revoked."""
+        with self._revocation_lock:
+            return token_id in self._revoked_tokens
+
     def authenticate_token(
         self,
         token: DelegationToken,
@@ -332,12 +371,16 @@ class DelegationTokenManager:
             return None, E_BINDING_MISMATCH
         try:
             snapshot = _normalized_token_snapshot(token)
+            if snapshot.signing_method != self._signing_method:
+                return None, E_TOKEN_INVALID
             if self._signing_method == "ed25519":
                 if not snapshot.verify_ed25519_signature(self._ed25519_public_key):
                     return None, E_TOKEN_INVALID
             else:
                 if not snapshot.verify_signature(self._secret):
                     return None, E_TOKEN_INVALID
+            if self.is_revoked(snapshot.token_id):
+                return None, E_TOKEN_INVALID
             if snapshot.is_expired():
                 return None, E_TOKEN_EXPIRED
             if expected_issuer is not None and snapshot.issuer != expected_issuer:
@@ -389,13 +432,26 @@ class DelegationTokenManager:
         requested_op: str,
         allowed_tools: list[str] | None = None,
         denied_tools: list[str] | None = None,
+        *,
+        requested_resource: str | None = None,
+        resource_type: str | None = None,
+        context: dict[str, Any] | None = None,
     ) -> tuple[bool, str | None]:
-        """Check if requested operation complies with least privilege.
+        """Check if requested operation complies with least privilege,
+        resource selectors, and token caveats.
 
         Returns:
             Tuple of (is_allowed, error_code).
         """
         if type(requested_op) is not str or not requested_op:
+            return False, E_DCT_VIOLATION
+        if requested_resource is not None and (
+            type(requested_resource) is not str or not requested_resource
+        ):
+            return False, E_DCT_VIOLATION
+        if resource_type is not None and (
+            type(resource_type) is not str or not resource_type
+        ):
             return False, E_DCT_VIOLATION
         for tools in (allowed_tools, denied_tools):
             if tools is not None and (
@@ -412,6 +468,67 @@ class DelegationTokenManager:
             return False, E_DCT_VIOLATION
         if denied_tools is not None and requested_op in denied_tools:
             return False, E_DCT_VIOLATION
+        if snapshot.resource_selectors:
+            if requested_resource is None:
+                return False, E_DCT_VIOLATION
+            matched = False
+            for sel in snapshot.resource_selectors:
+                type_ok = (
+                    sel.resource_type == "*"
+                    or (resource_type is not None and sel.resource_type == resource_type)
+                )
+                id_ok = fnmatch.fnmatchcase(requested_resource, sel.resource_id)
+                if type_ok and id_ok:
+                    matched = True
+                    break
+            if not matched:
+                return False, E_DCT_VIOLATION
+        caveat_ok, caveat_err = self._evaluate_caveats(snapshot, context)
+        if not caveat_ok:
+            return False, caveat_err
+        return True, None
+
+    def _evaluate_caveats(
+        self, snapshot: DelegationToken, context: dict[str, Any] | None
+    ) -> tuple[bool, str | None]:
+        """Enforce structured token caveats fail-closed without burning rate limits on denial."""
+        ctx = context if isinstance(context, dict) else {}
+        now = datetime.now(timezone.utc)
+        rate_limit_checks: list[tuple[tuple[str, str], int]] = []
+        for caveat in snapshot.caveats:
+            params = caveat.parameters
+            if caveat.type == "TIME_BOUND":
+                not_after = params.get("not_after") or params.get("expires_at")
+                if not_after is not None:
+                    try:
+                        cutoff = datetime.fromisoformat(str(not_after).replace("Z", "+00:00"))
+                    except (ValueError, TypeError):
+                        return False, E_TOKEN_EXPIRED
+                    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+                        return False, E_TOKEN_EXPIRED
+                    if now > cutoff:
+                        return False, E_TOKEN_EXPIRED
+            elif caveat.type == "APPROVAL_REQUIRED":
+                receipt = ctx.get("approval_receipt")
+                if not (ctx.get("approved") is True or (isinstance(receipt, dict) and bool(receipt))):
+                    return False, E_DCT_VIOLATION
+            elif caveat.type == "AUDIT_REQUIRED":
+                if ctx.get("audit_logged") is not True:
+                    return False, E_DCT_VIOLATION
+            elif caveat.type == "RATE_LIMIT":
+                max_calls = params.get("max_calls")
+                if isinstance(max_calls, int) and not isinstance(max_calls, bool):
+                    rate_limit_checks.append(((snapshot.token_id, caveat.caveat_id), max_calls))
+        if rate_limit_checks:
+            with self._revocation_lock:
+                pending: dict[tuple[str, str], int] = {}
+                for key, max_calls in rate_limit_checks:
+                    next_count = self._rate_limit_counts.get(key, 0) + pending.get(key, 0)
+                    if next_count >= max_calls:
+                        return False, E_DCT_VIOLATION
+                    pending[key] = pending.get(key, 0) + 1
+                for key, delta in pending.items():
+                    self._rate_limit_counts[key] = self._rate_limit_counts.get(key, 0) + delta
         return True, None
 
 
