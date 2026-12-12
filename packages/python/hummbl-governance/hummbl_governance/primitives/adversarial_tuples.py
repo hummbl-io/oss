@@ -308,12 +308,19 @@ class AdversarialTupleGenerator:
         return BaseNTuple(**d)
 
     def fake_schema_version(self) -> BaseNTuple:
-        """Tuple with fake future schema version."""
-        t = create_evidence_tuple("agent", "tool", {"x": 1})
-        signed = sign_tuple(t, self.hmac_secret)
-        d = signed.to_dict()
-        d["schema_version"] = "99.99.99"
-        return BaseNTuple(**d)
+        """Tuple carrying a fake future schema version in evidence metadata.
+
+        BaseNTuple defines no top-level schema_version field (schema versions
+        are tracked on serialized dicts in TupleSchemaRegistry), so embed the
+        spoofed version in evidence before signing.
+        """
+        t = create_evidence_tuple(
+            "agent",
+            "tool",
+            {"x": 1},
+            evidence={"schema_version": "99.99.99"},
+        )
+        return sign_tuple(t, self.hmac_secret)
 
     # -------------------------------------------------------------------------
     # Timestamp Attacks
@@ -411,7 +418,7 @@ class AdversarialTupleGenerator:
             if name.startswith("_"):
                 continue
             method = getattr(self, name)
-            if callable(method) and name not in ("all_attacks", "__init__"):
+            if callable(method) and name not in ("all_attacks", "all_attacks_list", "__init__"):
                 try:
                     result = method()
                     if isinstance(result, tuple):
