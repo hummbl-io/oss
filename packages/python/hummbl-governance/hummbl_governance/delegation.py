@@ -468,13 +468,14 @@ class DelegationTokenManager:
             return False, E_DCT_VIOLATION
         if denied_tools is not None and requested_op in denied_tools:
             return False, E_DCT_VIOLATION
-        if requested_resource is not None and snapshot.resource_selectors:
+        if snapshot.resource_selectors:
+            if requested_resource is None:
+                return False, E_DCT_VIOLATION
             matched = False
             for sel in snapshot.resource_selectors:
                 type_ok = (
                     sel.resource_type == "*"
-                    or resource_type is None
-                    or sel.resource_type == resource_type
+                    or (resource_type is not None and sel.resource_type == resource_type)
                 )
                 id_ok = fnmatch.fnmatchcase(requested_resource, sel.resource_id)
                 if type_ok and id_ok:
@@ -503,13 +504,16 @@ class DelegationTokenManager:
                         cutoff = datetime.fromisoformat(str(not_after).replace("Z", "+00:00"))
                     except (ValueError, TypeError):
                         return False, E_TOKEN_EXPIRED
+                    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+                        return False, E_TOKEN_EXPIRED
                     if now > cutoff:
                         return False, E_TOKEN_EXPIRED
             elif caveat.type == "APPROVAL_REQUIRED":
-                if not (ctx.get("approved") is True or bool(ctx.get("approval_receipt"))):
+                receipt = ctx.get("approval_receipt")
+                if not (ctx.get("approved") is True or (isinstance(receipt, dict) and bool(receipt))):
                     return False, E_DCT_VIOLATION
             elif caveat.type == "AUDIT_REQUIRED":
-                if context is not None and ctx.get("audit_logged") is False:
+                if ctx.get("audit_logged") is not True:
                     return False, E_DCT_VIOLATION
             elif caveat.type == "RATE_LIMIT":
                 max_calls = params.get("max_calls")

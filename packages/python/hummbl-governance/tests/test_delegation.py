@@ -344,3 +344,83 @@ class TestTokenSerialization:
         assert len(d["resource_selectors"]) == 1
         assert len(d["caveats"]) == 1
         assert d["binding"]["task_id"] == "t1"
+
+
+class TestFailClosedCaveatsAndSelectors:
+    """Regression tests for opencode R4 findings on oss#682 (P1/P2/P3)."""
+
+    def test_audit_required_fails_closed_without_positive_evidence(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        token = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            caveats=[Caveat("c-audit", "AUDIT_REQUIRED", {})],
+        )
+        assert mgr.check_least_privilege(token, "read", context=None) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={}) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={"audit_logged": False}) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={"audit_logged": "true"}) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={"audit_logged": True}) == (True, None)
+
+    def test_resource_selectors_fail_closed_when_resource_or_type_omitted(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        scoped = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            resource_selectors=[ResourceSelector("dataset", "allowed-*")],
+        )
+        assert mgr.check_least_privilege(scoped, "read") == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(scoped, "read", requested_resource="allowed-1") == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(
+            scoped, "read", requested_resource="allowed-1", resource_type="other"
+        ) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(
+            scoped, "read", requested_resource="allowed-1", resource_type="dataset"
+        ) == (True, None)
+
+        wildcard_type = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            resource_selectors=[ResourceSelector("*", "allowed-*")],
+        )
+        assert mgr.check_least_privilege(wildcard_type, "read") == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(wildcard_type, "read", requested_resource="allowed-1") == (True, None)
+
+    def test_approval_required_rejects_non_structured_truthy_receipt(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        token = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["deploy"],
+            binding=TokenBinding("t1", "c1"),
+            caveats=[Caveat("c-app", "APPROVAL_REQUIRED", {})],
+        )
+        assert mgr.check_least_privilege(token, "deploy", context={"approval_receipt": "false"}) == (
+            False,
+            E_DCT_VIOLATION,
+        )
+        assert mgr.check_least_privilege(token, "deploy", context={"approval_receipt": {}}) == (
+            False,
+            E_DCT_VIOLATION,
+        )
+        assert mgr.check_least_privilege(
+            token, "deploy", context={"approval_receipt": {"id": "apr-1"}}
+        ) == (True, None)
+        assert mgr.check_least_privilege(token, "deploy", context={"approved": True}) == (True, None)
+
+    def test_time_bound_naive_timestamp_denies_without_type_error(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        token = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            caveats=[Caveat("c-tb", "TIME_BOUND", {"not_after": "2099-01-01T00:00:00"})],
+        )
+        assert mgr.check_least_privilege(token, "read") == (False, E_TOKEN_EXPIRED)
