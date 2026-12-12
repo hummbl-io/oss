@@ -200,7 +200,23 @@ class MutationGate:
         # MEDIUM+ mutations with wired AuthProvider: require resolved agent credential
         resolved_cred = None
         if self._auth_provider is not None:
-            resolved_cred = self._auth_provider.resolve(request.agent_id)
+            try:
+                resolved_cred = self._auth_provider.resolve(request.agent_id)
+            except Exception as exc:  # noqa: BLE001 - any resolution failure must deny
+                # A provider that raises (for example, an unreadable GitHub App key
+                # file) must still produce a logged denial, not escape check()/guard().
+                # Only the exception type is recorded: its message can carry paths
+                # or other credential detail.
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason=(
+                        f"AuthProvider raised {type(exc).__name__} while resolving "
+                        f"credential for agent {request.agent_id!r}"
+                    ),
+                )
+                self._log(request, result)
+                return result
             if resolved_cred is None:
                 result = GateResult(
                     permitted=False,

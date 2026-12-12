@@ -16,6 +16,10 @@
 
 """Tests for hummbl_governance.delegation."""
 
+from dataclasses import replace
+
+import pytest
+
 from hummbl_governance.delegation import (
     E_BINDING_MISMATCH,
     E_DCT_VIOLATION,
@@ -87,7 +91,7 @@ class TestDelegationTokenCreation:
             subject="worker",
             ops_allowed=["read"],
             binding=TokenBinding("t1", "c1"),
-            caveats=[Caveat("c1", "TIME_BOUND", {"max_hours": 2})],
+            caveats=[Caveat("c1", "TIME_BOUND", {"not_after": "2099-01-01T00:00:00Z"})],
         )
         assert len(token.caveats) == 1
 
@@ -337,7 +341,7 @@ class TestTokenSerialization:
             ops_allowed=["read"],
             binding=TokenBinding("t1", "c1"),
             resource_selectors=[ResourceSelector("api", "endpoint-1")],
-            caveats=[Caveat("cav1", "RATE_LIMIT", {"max_per_hour": 100})],
+            caveats=[Caveat("cav1", "RATE_LIMIT", {"max_calls": 100})],
         )
         d = token.to_dict()
         assert d["issuer"] == "orch"
@@ -416,11 +420,22 @@ class TestFailClosedCaveatsAndSelectors:
 
     def test_time_bound_naive_timestamp_denies_without_type_error(self):
         mgr = DelegationTokenManager(secret=b"test-secret")
+        naive = Caveat("c-tb", "TIME_BOUND", {"not_after": "2099-01-01T00:00:00"})
+        # Rejected when the token is created...
+        with pytest.raises(ValueError, match="timezone"):
+            mgr.create_token(
+                issuer="orch",
+                subject="worker",
+                ops_allowed=["read"],
+                binding=TokenBinding("t1", "c1"),
+                caveats=[naive],
+            )
+        # ...and still denied, without a TypeError, if it reaches evaluation
+        # some other way (for example a token issued before this check).
         token = mgr.create_token(
             issuer="orch",
             subject="worker",
             ops_allowed=["read"],
             binding=TokenBinding("t1", "c1"),
-            caveats=[Caveat("c-tb", "TIME_BOUND", {"not_after": "2099-01-01T00:00:00"})],
         )
-        assert mgr.check_least_privilege(token, "read") == (False, E_TOKEN_EXPIRED)
+        assert mgr._evaluate_caveats(replace(token, caveats=(naive,)), None) == (False, E_TOKEN_EXPIRED)

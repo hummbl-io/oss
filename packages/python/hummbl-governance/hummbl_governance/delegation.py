@@ -218,6 +218,10 @@ class DelegationTokenManager:
             raise TypeError("resource_selectors must be a list or None")
         if caveats is not None and type(caveats) is not list:
             raise TypeError("caveats must be a list or None")
+        for caveat in caveats or []:
+            problem = _caveat_problem(caveat)
+            if problem is not None:
+                raise ValueError(f"unenforceable caveat: {problem}")
         expiry = None
         if expiry_minutes is not None:
             if type(expiry_minutes) is bool or not isinstance(expiry_minutes, (int, float)):
@@ -494,20 +498,21 @@ class DelegationTokenManager:
         """Enforce structured token caveats fail-closed without burning rate limits on denial."""
         ctx = context if isinstance(context, dict) else {}
         now = datetime.now(timezone.utc)
-        rate_limit_checks: list[tuple[tuple[str, str], int]] = []
+        # One entry per distinct counter key, holding the strictest limit set on it.
+        rate_limits: dict[tuple[str, str], int] = {}
         for caveat in snapshot.caveats:
+            # A caveat this code cannot enforce must deny, not pass: tokens can
+            # reach evaluation without create_token's checks (deserialized, or
+            # issued by an older version).
+            if _caveat_problem(caveat) is not None:
+                return False, (
+                    E_TOKEN_EXPIRED if getattr(caveat, "type", None) == "TIME_BOUND"
+                    else E_DCT_VIOLATION
+                )
             params = caveat.parameters
             if caveat.type == "TIME_BOUND":
-                not_after = params.get("not_after") or params.get("expires_at")
-                if not_after is not None:
-                    try:
-                        cutoff = datetime.fromisoformat(str(not_after).replace("Z", "+00:00"))
-                    except (ValueError, TypeError):
-                        return False, E_TOKEN_EXPIRED
-                    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
-                        return False, E_TOKEN_EXPIRED
-                    if now > cutoff:
-                        return False, E_TOKEN_EXPIRED
+                if now > _time_bound_cutoff(params):
+                    return False, E_TOKEN_EXPIRED
             elif caveat.type == "APPROVAL_REQUIRED":
                 receipt = ctx.get("approval_receipt")
                 if not (ctx.get("approved") is True or (isinstance(receipt, dict) and bool(receipt))):
@@ -516,20 +521,63 @@ class DelegationTokenManager:
                 if ctx.get("audit_logged") is not True:
                     return False, E_DCT_VIOLATION
             elif caveat.type == "RATE_LIMIT":
-                max_calls = params.get("max_calls")
-                if isinstance(max_calls, int) and not isinstance(max_calls, bool):
-                    rate_limit_checks.append(((snapshot.token_id, caveat.caveat_id), max_calls))
-        if rate_limit_checks:
+                key = (snapshot.token_id, caveat.caveat_id)
+                max_calls = params["max_calls"]
+                rate_limits[key] = min(max_calls, rate_limits.get(key, max_calls))
+        if rate_limits:
             with self._revocation_lock:
-                pending: dict[tuple[str, str], int] = {}
-                for key, max_calls in rate_limit_checks:
-                    next_count = self._rate_limit_counts.get(key, 0) + pending.get(key, 0)
-                    if next_count >= max_calls:
+                # Validate every limit against the same proposed count before
+                # committing, then move each distinct key by exactly one: an
+                # authorization is one call, however many caveats share its key.
+                for key, max_calls in rate_limits.items():
+                    if self._rate_limit_counts.get(key, 0) >= max_calls:
                         return False, E_DCT_VIOLATION
-                    pending[key] = pending.get(key, 0) + 1
-                for key, delta in pending.items():
-                    self._rate_limit_counts[key] = self._rate_limit_counts.get(key, 0) + delta
+                for key in rate_limits:
+                    self._rate_limit_counts[key] = self._rate_limit_counts.get(key, 0) + 1
         return True, None
+
+
+_TIME_BOUND_KEYS = ("not_after", "expires_at")
+
+
+def _time_bound_cutoff(params: dict[str, Any]) -> datetime:
+    """Return the cutoff of a TIME_BOUND caveat already checked by _caveat_problem."""
+    value = next(params[k] for k in _TIME_BOUND_KEYS if params.get(k))
+    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+def _caveat_problem(caveat: Any) -> str | None:
+    """Say why a caveat cannot be enforced, or return None if it can.
+
+    Enforcement is fail-closed, so a caveat that would otherwise be skipped
+    is a defect, not a no-op: a TIME_BOUND without a usable cutoff, a
+    RATE_LIMIT without a positive integer max_calls (for example "3" or
+    max_per_hour, which nothing reads), or a type this code does not know.
+    """
+    if type(caveat) is not Caveat:
+        return "caveats must be exact Caveat instances"
+    params = caveat.parameters
+    if not isinstance(params, dict):
+        return f"{caveat.caveat_id!r}: parameters must be a dict"
+    if caveat.type == "TIME_BOUND":
+        raw = next((params[k] for k in _TIME_BOUND_KEYS if params.get(k)), None)
+        if raw is None:
+            return f"{caveat.caveat_id!r}: TIME_BOUND needs not_after or expires_at"
+        try:
+            cutoff = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return f"{caveat.caveat_id!r}: TIME_BOUND cutoff is not an ISO 8601 time"
+        if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+            return f"{caveat.caveat_id!r}: TIME_BOUND cutoff must include a timezone"
+        return None
+    if caveat.type == "RATE_LIMIT":
+        max_calls = params.get("max_calls")
+        if type(max_calls) is not int or max_calls < 1:
+            return f"{caveat.caveat_id!r}: RATE_LIMIT needs an integer max_calls of at least 1"
+        return None
+    if caveat.type in ("APPROVAL_REQUIRED", "AUDIT_REQUIRED"):
+        return None
+    return f"{caveat.caveat_id!r}: unknown caveat type {caveat.type!r}"
 
 
 def _compute_signature(data: dict[str, Any], secret: bytes) -> str:
