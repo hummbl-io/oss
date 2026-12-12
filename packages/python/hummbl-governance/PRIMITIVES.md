@@ -209,7 +209,7 @@ Ratified 2026-12-07 via the primitive-expansion package (exhaustive discovery + 
 | P82 | AgentRegistry | `kernel.agent_registry` | K3 | Authority |
 | P85 | ExternalMonitor | `external_monitor` | — | Evidence |
 | P94 | ModelRegistry | `kernel.model_registry` | — | Infrastructure |
-| P95 | TrainingReceipt | `kernel.training_receipt` | K1 | Evidence |
+| P95 | TrainingReceipt | `kernel.training_receipt` | — | Evidence |
 | P96 | BenchmarkHarness | `benchmark` | — | Evidence |
 | P97 | SandboxBroker | `sandbox_contracts` | K6 | Containment |
 | P121 | OperatorRelease | `operator_release` | — | Authority |
@@ -330,7 +330,7 @@ Ratified 2026-12-07 via the primitive-expansion package (exhaustive discovery + 
 | P127 | MCPExposureGovernor | Governs MCP server/tool exposure surface | Authority |
 | P129 | TupleInvariantGate | Enforces MA-1..MA-6 epistemic invariants at tuple-write time | Authority |
 
-> **Notes:** P82 was previously mislabeled P44 in `kernel/agent_registry.py` (P44 is Attest); renumbered per operator decision 2026-12-07. Phantom module paths on P32/P33/P39-P43 were replaced with `unbuilt` — the modules never existed. Invariant pairings for P59-P129 are intentionally empty pending Batch A/B/C invariant ratification.
+> **Notes:** P82 was previously mislabeled P44 in `kernel/agent_registry.py` (P44 is Attest); renumbered per operator decision 2026-12-07. Phantom module paths on P32/P33/P39-P43 were replaced with `unbuilt` — the modules never existed. Invariant pairings for candidate P59-P129 entries are intentionally empty pending Batch A/B/C invariant ratification; implemented entries list only their verified existing invariants.
 
 ---
 
