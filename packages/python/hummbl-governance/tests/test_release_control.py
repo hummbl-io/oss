@@ -56,8 +56,15 @@ class TestMostRestrictive:
         assert most_restrictive([False, "NEEDS_REVIEW"]) == "SILENCE"
         assert most_restrictive(["NEEDS_REVIEW", False]) == "SILENCE"
 
-    def test_empty_is_proceed(self):
-        assert most_restrictive([]) == "PROCEED"
+    def test_empty_fails_closed(self):
+        assert most_restrictive([]) == "SILENCE"
+        assert most_restrictive(()) == "SILENCE"
+
+    def test_bare_string_and_bytes_rejected(self):
+        with pytest.raises(TypeError):
+            most_restrictive("PROCEED")
+        with pytest.raises(TypeError):
+            most_restrictive(b"SILENCE")
 
 
 class TestEvaluate:
@@ -92,6 +99,13 @@ class TestEvaluate:
         assert r.allowed is False
         assert r.decision == "HARD_BLOCK"
 
+    def test_empty_signals_fail_closed(self):
+        r = self._eval(())
+        assert r.allowed is False
+        assert r.signal == "SILENCE"
+        assert r.decision == "HARD_BLOCK"
+        assert r.receipt.decision == "HARD_BLOCK"
+
     def test_receipt_signs_and_verifies(self):
         secret = b"release-control-secret"
         r = self._eval(["NEEDS_REVIEW"], signing_secret=secret)
@@ -124,4 +138,88 @@ class TestHook:
 
     def test_fixed_iterable_policy(self):
         hook = make_before_tool_call_hook(["PROCEED"], agent_id="a", timestamp=FIXED_TS)
-        assert hook(SimpleNamespace(tool_name="t", tool_input={})) is None
+        ctx = SimpleNamespace(tool_name="t", tool_input={})
+        assert hook(ctx) is None
+        assert hook(ctx) is None
+
+    def test_generator_policy_persists_across_repeated_calls(self):
+        sink = []
+        hook = make_before_tool_call_hook(
+            (s for s in ["SILENCE"]),
+            agent_id="a",
+            receipt_sink=sink.append,
+            timestamp=FIXED_TS,
+        )
+        ctx = SimpleNamespace(tool_name="t", tool_input={})
+        assert hook(ctx) is False
+        assert hook(ctx) is False
+        assert hook(ctx) is False
+        assert [r.decision for r in sink] == ["HARD_BLOCK", "HARD_BLOCK", "HARD_BLOCK"]
+
+        iter_hook = make_before_tool_call_hook(iter([False]), agent_id="a", timestamp=FIXED_TS)
+        assert iter_hook(ctx) is False
+        assert iter_hook(ctx) is False
+
+        soft_hook = make_before_tool_call_hook(
+            (s for s in ["NEEDS_REVIEW"]), agent_id="a", timestamp=FIXED_TS
+        )
+        assert soft_hook(ctx) is False
+        assert soft_hook(ctx) is False
+
+    def test_fixed_empty_policy_fails_closed(self):
+        sink = []
+        hook = make_before_tool_call_hook(
+            [], agent_id="a", receipt_sink=sink.append, timestamp=FIXED_TS
+        )
+        ctx = SimpleNamespace(tool_name="t", tool_input={})
+        assert hook(ctx) is False
+        assert sink[0].decision == "HARD_BLOCK"
+
+    @pytest.mark.parametrize("bad_policy", ["PROCEED", "SILENCE", b"PROCEED", bytearray(b"SILENCE"), 123, None, False])
+    def test_fixed_bare_string_bytes_and_non_iterable_rejected(self, bad_policy):
+        with pytest.raises(TypeError):
+            make_before_tool_call_hook(bad_policy, agent_id="a", timestamp=FIXED_TS)
+
+    @pytest.mark.parametrize(
+        ("returned", "expected_hook", "expected_decision"),
+        [
+            (None, None, "ALLOW"),
+            (True, None, "ALLOW"),
+            (False, False, "HARD_BLOCK"),
+            ("PROCEED", None, "ALLOW"),
+            ("NEEDS_REVIEW", False, "SOFT_BLOCK"),
+            ("SILENCE", False, "HARD_BLOCK"),
+            (_Decision("NEEDS_REVIEW"), False, "SOFT_BLOCK"),
+            ([], False, "HARD_BLOCK"),
+            ({}, False, "HARD_BLOCK"),
+        ],
+    )
+    def test_callable_scalar_and_empty_returns(self, returned, expected_hook, expected_decision):
+        sink = []
+        hook = make_before_tool_call_hook(
+            lambda ctx: returned,
+            agent_id="a",
+            receipt_sink=sink.append,
+            timestamp=FIXED_TS,
+        )
+        ctx = SimpleNamespace(tool_name="t", tool_input={})
+        assert hook(ctx) is expected_hook
+        assert sink[0].decision == expected_decision
+
+    def test_receipt_sink_exception_is_logged_and_decision_still_returned(self, caplog):
+        def boom(_receipt):
+            raise RuntimeError("sink down")
+
+        ctx = SimpleNamespace(tool_name="t", tool_input={})
+        block_hook = make_before_tool_call_hook(
+            [False], agent_id="a", receipt_sink=boom, timestamp=FIXED_TS
+        )
+        allow_hook = make_before_tool_call_hook(
+            [True], agent_id="a", receipt_sink=boom, timestamp=FIXED_TS
+        )
+        with caplog.at_level("ERROR", logger="hummbl_governance.release_control"):
+            assert block_hook(ctx) is False
+            assert allow_hook(ctx) is None
+        assert len(caplog.records) == 2
+        assert "HARD_BLOCK" in caplog.records[0].getMessage()
+        assert "ALLOW" in caplog.records[1].getMessage()

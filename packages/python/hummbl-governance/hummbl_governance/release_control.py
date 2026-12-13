@@ -16,6 +16,7 @@ Composes with `crewai`'s existing hooks (``InterceptionPoint.PRE_TOOL_CALL`` /
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,6 +29,8 @@ from hummbl_governance.transition_receipt import (
     ToolTransitionReceipt,
     build_tool_transition_receipt,
 )
+
+logger = logging.getLogger(__name__)
 
 ReleaseSignal = Literal["PROCEED", "NEEDS_REVIEW", "SILENCE"]
 
@@ -73,13 +76,21 @@ def normalize_signal(signal: Any) -> str:
 
 
 def most_restrictive(signals: Iterable[Any]) -> str:
-    """Return the most restrictive normalized signal (block wins; empty -> PROCEED)."""
-    chosen = "PROCEED"
+    """Return the most restrictive normalized signal (block wins; empty -> SILENCE).
+
+    Rejects bare ``str``/``bytes``/``bytearray`` inputs so a single string is
+    never silently iterated character-by-character.
+    """
+    if isinstance(signals, (str, bytes, bytearray)):
+        raise TypeError(
+            "signals must be an iterable of signal values, not bare str/bytes"
+        )
+    chosen: str | None = None
     for raw in signals:
         normalized = normalize_signal(raw)
-        if _RANK[normalized] > _RANK[chosen]:
+        if chosen is None or _RANK[normalized] > _RANK[chosen]:
             chosen = normalized
-    return chosen
+    return "SILENCE" if chosen is None else chosen
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +125,8 @@ def evaluate_release_control(
     """Evaluate hook ``signals`` and return the decision plus a signed receipt.
 
     ``signals`` is an iterable of hook results for one tool call; the most
-    restrictive wins. The receipt's ``decision`` records ALLOW / SOFT_BLOCK /
+    restrictive wins and an empty iterable fails closed to ``SILENCE``
+    (``HARD_BLOCK``). The receipt's ``decision`` records ALLOW / SOFT_BLOCK /
     HARD_BLOCK; the original tri-state is preserved in ``evidence_refs``.
     """
     signal = most_restrictive(signals)
@@ -149,8 +161,14 @@ def evaluate_release_control(
     )
 
 
+def _coerce_callable_signals(raw: Any) -> Iterable[Any]:
+    if isinstance(raw, (str, bytes, bytearray, dict)) or not isinstance(raw, Iterable):
+        return (raw,)
+    return raw
+
+
 def make_before_tool_call_hook(
-    policy: Callable[[Any], Iterable[Any]] | Iterable[Any],
+    policy: Callable[[Any], Any] | Iterable[Any],
     *,
     agent_id: str,
     receipt_sink: Callable[[ToolTransitionReceipt], None] | None = None,
@@ -158,15 +176,36 @@ def make_before_tool_call_hook(
 ) -> Callable[[Any], bool | None]:
     """Return a ``before_tool_call``-compatible hook for crewAI.
 
-    ``policy`` is a callable ``ctx -> signals`` (or a fixed signal iterable).
+    ``policy`` is either a callable ``ctx -> signal | Iterable[signal]`` (so
+    native scalar crewAI returns like ``None``/``False``/``True`` or a single
+    signal work directly) or a fixed non-string iterable of signals, which is
+    materialized to a tuple at construction so one-shot generators/iterators
+    apply consistently across repeated invocations. Bare ``str``/``bytes``
+    fixed policies raise ``TypeError``.
+
     The returned hook reads ``ctx.tool_name`` / ``ctx.tool_input``, records the
-    receipt via ``receipt_sink`` when provided, and returns ``None`` to allow or
-    ``False`` to block — matching crewAI's native hook contract. It does not
-    block by raising, so it composes with ``HookAborted``-based hooks.
+    receipt via ``receipt_sink`` when provided (logging and isolating sink
+    exceptions so the gate decision is always returned), and returns ``None``
+    to allow or ``False`` to block — matching crewAI's native hook contract.
+    It does not block by raising, so it composes with ``HookAborted``-based
+    hooks.
     """
+    fixed_signals: tuple[Any, ...] | None
+    if callable(policy):
+        fixed_signals = None
+    else:
+        if isinstance(policy, (str, bytes, bytearray)) or not isinstance(policy, Iterable):
+            raise TypeError(
+                "non-callable policy must be an iterable of signals, not bare str/bytes"
+            )
+        fixed_signals = tuple(policy)
 
     def _hook(ctx: Any) -> bool | None:
-        signals = policy(ctx) if callable(policy) else policy
+        signals = (
+            _coerce_callable_signals(policy(ctx))
+            if fixed_signals is None
+            else fixed_signals
+        )
         result = evaluate_release_control(
             signals,
             agent_id=agent_id,
@@ -176,7 +215,14 @@ def make_before_tool_call_hook(
             **evaluate_kwargs,
         )
         if receipt_sink is not None:
-            receipt_sink(result.receipt)
+            try:
+                receipt_sink(result.receipt)
+            except Exception:
+                logger.exception(
+                    "release-control receipt_sink failed for tool=%s decision=%s",
+                    result.receipt.tool_name,
+                    result.decision,
+                )
         return None if result.allowed else False
 
     return _hook
