@@ -373,7 +373,7 @@ def crawl_provider(provider, registry_entries, dry_run=False):
     models, error = parse_models_response(provider["id"], data)
 
     if error:
-        print(f"FAIL: {error}")
+        print(f"FAIL: {_sanitize_error_for_log(error)}")
         return [], [], error
 
     # Filter to free models only

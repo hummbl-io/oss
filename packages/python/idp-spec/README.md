@@ -75,30 +75,34 @@ import os
 from pathlib import Path
 from idp_spec import (
     DelegationContext,
+    DelegationTokenManager,
     GovernanceBus,
     TokenBinding,
-    create_token,
-    validate_token,
 )
 
-# 1. Ensure IDP is enabled
+# 1. Ensure IDP is enabled (default is "true" when unset)
 os.environ["ENABLE_IDP"] = "true"
 secret = b"my-secure-hmac-key-32bytes-long!"
+manager = DelegationTokenManager(secret=secret)
 
 # 2. Create an HMAC-SHA256 capability token
 binding = TokenBinding(task_id="task-001", contract_id="contract-001")
-dct = create_token(
+dct = manager.create_token(
     issuer="scheduler",
     subject="briefing_service",
     ops_allowed=["generate", "write_briefing"],
     binding=binding,
-    secret=secret,
     expiry_minutes=120,
 )
 
 # 3. Validate the token
-valid, error_code = validate_token(dct, secret=secret, binding=binding, operation="generate")
-assert valid
+valid, error_code = manager.validate_token(
+    dct,
+    expected_task_id=binding.task_id,
+    expected_contract_id=binding.contract_id,
+    expected_subject="briefing_service",
+)
+assert valid, error_code
 
 # 4. Create a delegation context
 dctx = DelegationContext(
@@ -111,14 +115,16 @@ dctx = DelegationContext(
 
 # 5. Log to governance bus
 bus = GovernanceBus(base_dir=Path("./_state/governance"))
-bus.append(
+ok, err = bus.append(
     intent_id=dctx.intent_id,
     task_id=dctx.task_id,
     tuple_type="DCT",
     tuple_data={"token_id": dct.token_id, "subject": dct.subject},
     contract_id=dctx.contract_id,
     capability_token_id=dct.token_id,
+    auto_sign=True,
 )
+assert ok, err
 ```
 
 ---

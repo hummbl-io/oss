@@ -77,13 +77,13 @@ Read and filter ledger entries, most recent first.
 | `limit` | `int` | `100` | Max entries to return (most recent first). |
 | `verify_signatures` | `bool` | `False` | Drop entries whose HMAC signature fails. Unsigned entries pass through. |
 | `signing_key` | `bytes \| None` | `None` | HMAC key; falls back to `BUS_SIGNING_SECRET`. |
-| `delegation_token` | `object \| None` | `None` | IDP token; when `ENABLE_IDP` is true it must include `"read:ledger"` in `ops_allowed`. |
+| `delegation_token` | `object \| None` | `None` | IDP token; `ENABLE_IDP` defaults to `"true"` when unset. When a token is supplied it must include `"read:ledger"` in `ops_allowed`; setting `ENABLE_IDP` to any non-`"true"` value fails closed when a token is presented. |
 
 **Returns:** `list[LedgerEntry]`, most recent first. Returns `[]` if the file
 does not exist.
 
-**Raises:** `PermissionError` — when `ENABLE_IDP` is true, a token is supplied,
-and it lacks `"read:ledger"` (`ledger_writer.py:718-728`).
+**Raises:** `PermissionError` — when a token is supplied and either `ENABLE_IDP`
+is disabled/unrecognized (fail-closed) or the token lacks `"read:ledger"`.
 
 ```python
 from hummbl_cognition.ledger_writer import read_entries
