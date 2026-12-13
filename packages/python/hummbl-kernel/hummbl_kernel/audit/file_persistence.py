@@ -65,6 +65,25 @@ class AuditTrailPersistence:
             raise ValueError("Invalid audit_trail_id")
         return candidate
 
+    def _fsync_directory(self, directory: Path) -> bool:
+        """Persist directory-entry updates on platforms that support it."""
+        if os.name == "nt":
+            return True
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        try:
+            fd = os.open(directory, flags)
+        except OSError as e:
+            logger.warning(f"Failed to open directory for fsync: {e}")
+            return False
+        try:
+            os.fsync(fd)
+        except OSError as e:
+            logger.warning(f"Failed to fsync directory: {e}")
+            return False
+        finally:
+            os.close(fd)
+        return True
+
     def _compute_hmac(self, data: str) -> str:
         """Compute HMAC-SHA256 signature for data"""
         return hmac.new(
@@ -153,6 +172,8 @@ class AuditTrailPersistence:
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp_path, file_path)
+                if not self._fsync_directory(file_path.parent):
+                    return False
             except BaseException:
                 try:
                     tmp_path.unlink(missing_ok=True)
@@ -189,6 +210,10 @@ class AuditTrailPersistence:
 
             if not isinstance(audit_trail, dict):
                 logger.error(f"Audit trail root is not an object: {audit_trail_id}")
+                return None
+
+            if audit_trail.get("audit_trail_id") != audit_trail_id:
+                logger.error(f"Audit trail id mismatch: {audit_trail_id}")
                 return None
 
             # Verify signature
