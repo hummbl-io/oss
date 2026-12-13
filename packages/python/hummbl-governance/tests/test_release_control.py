@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from hummbl_governance import (
@@ -13,6 +14,8 @@ from hummbl_governance import (
     normalize_signal,
     verify_tool_transition_receipt,
 )
+
+from hummbl_governance.transition_receipt import stable_sha256
 
 FIXED_TS = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -223,3 +226,68 @@ class TestHook:
         assert len(caplog.records) == 2
         assert "HARD_BLOCK" in caplog.records[0].getMessage()
         assert "ALLOW" in caplog.records[1].getMessage()
+
+    @pytest.mark.parametrize("failure", ["call", "iterator", "normalization", "fixed"])
+    def test_policy_failure_always_blocks_with_a_signed_receipt(self, failure):
+        def signals():
+            yield False
+            raise RuntimeError("private policy details")
+
+        class BadDecision:
+            @property
+            def decision(self):
+                raise ValueError("private policy details")
+
+        def policy(_ctx):
+            if failure == "call":
+                raise TimeoutError("private policy details")
+            if failure == "iterator":
+                return signals()
+            return [True, BadDecision()]
+
+        received = []
+        key = b"test-receipt-key"
+        hook = make_before_tool_call_hook(
+            signals() if failure == "fixed" else policy,
+            agent_id="agent",
+            receipt_sink=received.append,
+            signing_secret=key,
+        )
+        for _ in range(2):
+            assert hook(SimpleNamespace(tool_name="search", tool_input={"q": "sample"})) is False
+        assert len(received) == 2
+        for receipt in received:
+            assert receipt.decision == "HARD_BLOCK"
+            assert "release-control:SILENCE" in receipt.evidence_refs
+            assert verify_tool_transition_receipt(receipt, key)
+            assert "private policy details" not in receipt.reason
+
+    @pytest.mark.parametrize("allow", [True, False])
+    def test_hook_projects_host_metadata_without_serializing_tool_internals(self, allow):
+        class Schema:
+            field = property(lambda instance: "unused")
+
+        crew_id = UUID(int=123)
+        ctx = SimpleNamespace(
+            tool_name="search",
+            tool_input={"q": "sample"},
+            tool=SimpleNamespace(args_schema=Schema),
+            agent=SimpleNamespace(role="analyst"),
+            task=SimpleNamespace(description="check"),
+            crew=SimpleNamespace(id=crew_id),
+            opaque=object(),
+        )
+        received = []
+        hook = make_before_tool_call_hook(lambda c: allow, agent_id="agent", receipt_sink=received.append)
+        assert hook(ctx) is (None if allow else False)
+        (receipt,) = received
+        assert receipt.decision == ("ALLOW" if allow else "HARD_BLOCK")
+        assert receipt.context_hash == stable_sha256(
+            {"agent_role": "analyst", "task_description": "check", "crew_id": str(crew_id)}
+        )
+        assert receipt.action_hash == stable_sha256({"tool_name": "search", "tool_input": {"q": "sample"}})
+        assert verify_tool_transition_receipt(receipt)
+
+    def test_unhashable_input_never_releases_a_tool(self):
+        hook = make_before_tool_call_hook([True], agent_id="agent")
+        assert hook(SimpleNamespace(tool_name="search", tool_input=object())) is False

@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from hummbl_governance.transition_receipt import (
     Decision,
@@ -167,6 +168,19 @@ def _coerce_callable_signals(raw: Any) -> Iterable[Any]:
     return raw
 
 
+def _receipt_context(ctx: Any) -> dict[str, str | None]:
+    """Hash only stable metadata, never the host's live tool or schema graph."""
+    def field(owner: str, attr: str) -> str | None:
+        value = getattr(getattr(ctx, owner, None), attr, None)
+        return str(value) if isinstance(value, (str, int, UUID)) else None
+
+    return {
+        "agent_role": field("agent", "role"),
+        "task_description": field("task", "description"),
+        "crew_id": field("crew", "id"),
+    }
+
+
 def make_before_tool_call_hook(
     policy: Callable[[Any], Any] | Iterable[Any],
     *,
@@ -181,7 +195,8 @@ def make_before_tool_call_hook(
     signal work directly) or a fixed non-string iterable of signals, which is
     materialized to a tuple at construction so one-shot generators/iterators
     apply consistently across repeated invocations. Bare ``str``/``bytes``
-    fixed policies raise ``TypeError``.
+    fixed policies raise ``TypeError``. Policy failures, including errors
+    while reading or normalizing signals, yield a SILENCE decision.
 
     The returned hook reads ``ctx.tool_name`` / ``ctx.tool_input``, records the
     receipt via ``receipt_sink`` when provided (logging and isolating sink
@@ -198,22 +213,35 @@ def make_before_tool_call_hook(
             raise TypeError(
                 "non-callable policy must be an iterable of signals, not bare str/bytes"
             )
-        fixed_signals = tuple(policy)
+        try:
+            fixed_signals = tuple(policy)
+        except Exception:
+            logger.error("release-control fixed policy could not be read, blocking")
+            fixed_signals = ("SILENCE",)
 
     def _hook(ctx: Any) -> bool | None:
-        signals = (
-            _coerce_callable_signals(policy(ctx))
-            if fixed_signals is None
-            else fixed_signals
-        )
-        result = evaluate_release_control(
-            signals,
-            agent_id=agent_id,
-            tool_name=str(getattr(ctx, "tool_name", "") or ""),
-            tool_input=getattr(ctx, "tool_input", None),
-            context=ctx,
-            **evaluate_kwargs,
-        )
+        try:
+            signals = _coerce_callable_signals(policy(ctx)) if fixed_signals is None else fixed_signals
+            # Consume lazy results inside the same boundary as the callback.
+            signal = most_restrictive(signals)
+        except Exception:
+            logger.error("release-control policy evaluation failed, blocking")
+            signal = "SILENCE"
+
+        try:
+            result = evaluate_release_control(
+                (signal,),
+                agent_id=agent_id,
+                tool_name=str(getattr(ctx, "tool_name", "") or ""),
+                tool_input=getattr(ctx, "tool_input", None),
+                context=_receipt_context(ctx),
+                **evaluate_kwargs,
+            )
+        except Exception:
+            # A host may continue after a hook exception. Never invent an
+            # action hash when the actual input cannot be represented.
+            logger.error("release-control could not build a receipt, blocking")
+            return False
         if receipt_sink is not None:
             try:
                 receipt_sink(result.receipt)

@@ -168,21 +168,20 @@ def build_tool_transition_receipt(
     budget denials become HARD_BLOCK. Budget WARN remains ALLOW but is recorded
     in the support basis so callers can escalate separately if desired.
 
-    Pass ``decision`` to override the derived decision (e.g. a release-control
-    ALLOW / SOFT_BLOCK / HARD_BLOCK); ``reason`` then defaults to a generic
-    string. This lets higher-level gates (see ``release_control``) express a
-    SOFT_BLOCK that the kill-switch/budget basis alone cannot produce.
+    A higher-level gate may supply an explicit decision and reason. It can
+    tighten an allowance, but cannot relax a hard denial or hide its reason.
     """
     budget = _budget_to_dict(budget_status)
     support_basis = {
         "kill_switch": kill_switch_result or {"allowed": True, "action": "allow"},
         "budget": budget,
     }
-    if decision is None:
-        decision, reason = _decide(support_basis)
+    if decision is not None and decision not in ("ALLOW", "SOFT_BLOCK", "HARD_BLOCK"):
+        raise ValueError(f"invalid decision: {decision!r}")
+    derived, derived_reason = _decide(support_basis)
+    if decision is None or derived == "HARD_BLOCK":
+        decision, reason = derived, derived_reason
     else:
-        if decision not in ("ALLOW", "SOFT_BLOCK", "HARD_BLOCK"):
-            raise ValueError(f"invalid decision: {decision!r}")
         reason = reason or "explicit release-control decision"
     ts = timestamp or datetime.now(timezone.utc)
 
