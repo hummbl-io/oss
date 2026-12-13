@@ -102,10 +102,14 @@ class AuditTrailPersistence:
         audit_trail_json = json.dumps(audit_trail_copy, sort_keys=True)
         computed_signature = self._compute_hmac(audit_trail_json)
 
-        is_valid = hmac.compare_digest(
-            stored_signature.encode("utf-8", errors="surrogateescape"),
-            computed_signature.encode("utf-8", errors="surrogateescape"),
-        )
+        try:
+            is_valid = hmac.compare_digest(
+                stored_signature.encode("utf-8", errors="surrogateescape"),
+                computed_signature.encode("utf-8", errors="surrogateescape"),
+            )
+        except UnicodeEncodeError:
+            logger.warning("Audit trail signature contains unencodable characters")
+            return False
         if not is_valid:
             logger.warning("Audit trail signature verification failed")
 
@@ -159,7 +163,7 @@ class AuditTrailPersistence:
             logger.info(f"Saved audit trail: {audit_trail_id}")
             return True
 
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as e:
             logger.error(f"Failed to save audit trail: {e}")
             return False
 
@@ -195,7 +199,7 @@ class AuditTrailPersistence:
             logger.info(f"Loaded audit trail: {audit_trail_id}")
             return audit_trail
 
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as e:
             logger.error(f"Failed to load audit trail: {e}")
             return None
 
@@ -222,7 +226,7 @@ class AuditTrailPersistence:
                 if mission_id is None or audit_trail.get("mission_id") == mission_id:
                     audit_trail_ids.append(audit_trail.get("audit_trail_id"))
 
-            except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as e:
                 logger.warning(f"Failed to read audit trail file {file_path}: {e}")
 
         return audit_trail_ids
@@ -250,7 +254,7 @@ class AuditTrailPersistence:
                 mission_id = audit_trail.get("mission_id", "unknown")
                 mission_counts[mission_id] = mission_counts.get(mission_id, 0) + 1
 
-            except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as e:
                 logger.warning(f"Failed to read audit trail file {file_path}: {e}")
 
         return {

@@ -80,6 +80,55 @@ def test_verify_signature_handles_non_ascii_and_non_string(
     )
 
 
+def test_verify_signature_rejects_lone_surrogates_without_raising(
+    tmp_path: Path,
+) -> None:
+    store_dir = tmp_path / "trails"
+    persistence = AuditTrailPersistence(
+        base_dir=str(store_dir), signing_key="secret-key"
+    )
+    for index, signature in enumerate(("\ud800", "\udd00")):
+        trail = {"audit_trail_id": f"sig_{index}", "signature": signature}
+        assert persistence._verify_signature(trail) is False
+        (store_dir / f"sig_{index}.json").write_text(
+            json.dumps(trail), encoding="utf-8"
+        )
+        assert persistence.load_audit_trail(f"sig_{index}") is None
+
+
+def test_save_deeply_nested_payload_fails_gracefully(tmp_path: Path) -> None:
+    store_dir = tmp_path / "trails"
+    persistence = AuditTrailPersistence(
+        base_dir=str(store_dir), signing_key="secret-key"
+    )
+    payload: dict = {"audit_trail_id": "deep"}
+    for _ in range(1500):
+        payload = {"n": payload}
+    payload["audit_trail_id"] = "deep"
+
+    assert persistence.save_audit_trail(payload) is False
+    assert list(store_dir.iterdir()) == []
+
+
+def test_unparsable_nesting_is_skipped_not_raised(tmp_path: Path) -> None:
+    store_dir = tmp_path / "trails"
+    persistence = AuditTrailPersistence(
+        base_dir=str(store_dir), signing_key="secret-key"
+    )
+    (store_dir / "deep.json").write_text("{}", encoding="utf-8")
+
+    with patch(
+        "hummbl_kernel.audit.file_persistence.json.load",
+        side_effect=RecursionError,
+    ):
+        assert persistence.load_audit_trail("deep") is None
+        assert persistence.list_audit_trails() == []
+        stats = persistence.get_audit_trail_stats()
+
+    assert stats["total_audit_trails"] == 1
+    assert stats["mission_counts"] == {}
+
+
 def test_handles_non_dict_json_files_in_store(tmp_path: Path) -> None:
     store_dir = tmp_path / "trails"
     persistence = AuditTrailPersistence(
