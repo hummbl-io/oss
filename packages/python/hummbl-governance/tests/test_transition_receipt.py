@@ -213,3 +213,27 @@ def test_verification_fails_closed_on_corrupt_preimage_or_non_string_hash():
     nan_body = receipt.to_dict()
     nan_body["support_basis"] = {"cost": float("nan")}
     assert verify_tool_transition_receipt(nan_body) is False
+
+
+@pytest.mark.parametrize("decision", ["ALLOW", "SOFT_BLOCK"])
+@pytest.mark.parametrize(
+    ("basis", "reason"),
+    [
+        ({"kill_switch_result": {"allowed": False, "reason": "stopped"}}, "stopped"),
+        ({"budget_status": {"decision": "DENY", "rationale": "over limit"}}, "over limit"),
+    ],
+)
+def test_explicit_decision_cannot_relax_hard_denial(decision, basis, reason):
+    receipt = build_tool_transition_receipt(
+        agent_id="a", tool_name="lookup", tool_input={}, decision=decision, reason="requested", **basis
+    )
+    assert receipt.decision == "HARD_BLOCK"
+    assert receipt.reason == reason
+    assert verify_tool_transition_receipt(receipt)
+
+
+def test_explicit_decision_is_validated_even_when_support_denies():
+    with pytest.raises(ValueError, match="invalid decision"):
+        build_tool_transition_receipt(
+            agent_id="a", tool_name="lookup", tool_input={}, decision="other", kill_switch_result={"allowed": False}
+        )
