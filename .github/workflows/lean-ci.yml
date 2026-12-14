@@ -1,0 +1,55 @@
+name: Lean Verification
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - "packages/lean/**"
+      - ".github/workflows/lean-ci.yml"
+  pull_request:
+    paths:
+      - "packages/lean/**"
+      - ".github/workflows/lean-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lean-init-check:
+    name: Verify Init-only Lean 4 proofs
+    runs-on: [self-hosted, Linux]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Reject sorry / custom axiom escapes in Init-only proofs
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          files = [
+              pathlib.Path("packages/lean/hummbl-formalization/HummblFormalization/GovernanceStateMachines.lean"),
+              pathlib.Path("packages/lean/hummbl-formalization/HummblFormalization/Basic.lean"),
+          ]
+          assert pathlib.Path("packages/lean/hummbl-formalization/lean-toolchain").read_text().strip().startswith("leanprover/lean4:")
+          for f in files:
+              src = re.sub(r"/-.*?-/", "", f.read_text(encoding="utf-8"), flags=re.DOTALL)
+              src = re.sub(r"--[^\n]*", "", src)
+              if re.search(r"\bsorry\b", src) or re.search(r"(?m)^\s*axiom\s+", src):
+                  print(f"FAIL: forbidden sorry/axiom found in {f}", file=sys.stderr)
+                  sys.exit(1)
+          print("LEAN_HYGIENE_OK")
+          PY
+
+      - name: Compile Init-only Lean modules
+        working-directory: packages/lean/hummbl-formalization
+        run: |
+          set -euo pipefail
+          if ! command -v lean >/dev/null 2>&1; then
+            echo "Lean toolchain not installed on runner; installing pinned toolchain via elan"
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+            export PATH="$HOME/.elan/bin:$PATH"
+          fi
+          lean --version
+          lean HummblFormalization/GovernanceStateMachines.lean
+          lean HummblFormalization/Basic.lean
