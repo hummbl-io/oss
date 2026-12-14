@@ -225,20 +225,30 @@ def verify_dag(steps: Sequence[ReasoningStepTuple]) -> bool:
     # Cycle detection (3-color DFS: 0=unvisited, 1=visiting, 2=visited)
     color: dict[str, int] = {sid: 0 for sid in by_id}
 
-    def _has_cycle(sid: str) -> bool:
-        color[sid] = 1
-        for pid in by_id[sid].parent_ids:
+    def _has_cycle_iterative(root: str) -> bool:
+        # Explicit stack avoids Python's recursion limit for deep traces.
+        stack: list[tuple[str, int]] = [(root, 0)]
+        color[root] = 1
+        while stack:
+            sid, idx = stack[-1]
+            parents = by_id[sid].parent_ids
+            if idx >= len(parents):
+                color[sid] = 2
+                stack.pop()
+                continue
+            pid = parents[idx]
+            stack[-1] = (sid, idx + 1)
             if pid not in by_id:
                 return True
             if color[pid] == 1:
                 return True
-            if color[pid] == 0 and _has_cycle(pid):
-                return True
-        color[sid] = 2
+            if color[pid] == 0:
+                color[pid] = 1
+                stack.append((pid, 0))
         return False
 
     for sid in by_id:
-        if color[sid] == 0 and _has_cycle(sid):
+        if color[sid] == 0 and _has_cycle_iterative(sid):
             return False
 
     # Verify Merkle-DAG parent hash links
@@ -263,6 +273,13 @@ def _classify_branch_kind(
     return "LINEAR"
 
 
+def _trace_timestamp_epoch(value: str) -> float:
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _format_trace_timestamp(created_at: Any) -> str:
     if isinstance(created_at, (int, float)):
         return datetime.fromtimestamp(float(created_at), tz=timezone.utc).strftime(
@@ -271,6 +288,13 @@ def _format_trace_timestamp(created_at: Any) -> str:
     if isinstance(created_at, str) and created_at:
         return created_at
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _step_timestamp(raw: Mapping[str, Any], fallback: str) -> str:
+    """Preserve a native step timestamp when present, else use the trace time."""
+    if "timestamp" in raw and raw["timestamp"] is not None:
+        return _format_trace_timestamp(raw["timestamp"])
+    return fallback
 
 
 def from_reasoning_trace_v1(
@@ -349,10 +373,12 @@ def from_reasoning_trace_v1(
         models = [str(m) for m in meta_raw.pop("base120_models", [])]
         branch_kind = str(raw.get("branch_kind") or _classify_branch_kind(pids, sibling_counts))
         step_status = str(raw.get("evidence_status") or evidence_status)
+        raw_confidence = raw.get("confidence")
+        confidence = 0.5 if raw_confidence is None else float(raw_confidence)
 
         tup = ReasoningStepTuple(
             id=f"{trace_id}:{sid}" if trace_id else sid,
-            time=ts,
+            time=_step_timestamp(raw, ts),
             problem_id=problem_id,
             run_id=trace_id or "trace",
             control_mode=control_mode,
@@ -365,7 +391,7 @@ def from_reasoning_trace_v1(
             children_ids=[str(c) for c in (raw.get("children_ids") or [])],
             branch_kind=branch_kind,
             base120_models=models,
-            confidence=float(raw.get("confidence", 0.5)),
+            confidence=confidence,
             evidence_status=step_status,
             metadata=meta_raw or None,
         )
@@ -378,7 +404,7 @@ def from_reasoning_trace_v1(
 def to_reasoning_trace_v1(
     steps: Sequence[ReasoningStepTuple],
     *,
-    topology: str = "dag",
+    topology: str = "graph",
     outcome: str = "COMPLETE",
     tags: Sequence[str] = (),
 ) -> dict[str, Any]:
@@ -412,6 +438,7 @@ def to_reasoning_trace_v1(
             "previous_hashes": list(s.previous_hashes),
             "hash": s.hash,
             "metadata": meta,
+            "timestamp": _trace_timestamp_epoch(s.time),
             "confidence": s.confidence,
         }
         out_steps.append(entry)

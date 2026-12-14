@@ -362,6 +362,13 @@ _FIELD_TYPES: dict[str, dict[str, tuple[type, ...]]] = {
     "DCTTuple": {"ops_allowed": (list, tuple)},
     "SystemTuple": {"ops_allowed": (list, tuple)},
     "DCTXTuple": {"chain_depth": (int,)},
+    "ReasoningStepTuple": {
+        "parent_ids": (list, tuple),
+        "children_ids": (list, tuple),
+        "base120_models": (list, tuple),
+        "previous_hashes": (list, tuple),
+        "metadata": (Mapping,),
+    },
 }
 
 
@@ -470,12 +477,21 @@ def validate_tuple(instance: TypedTuple, *, raise_on_error: bool = True) -> list
         conf = getattr(instance, "confidence", None)
         if isinstance(conf, bool) or not isinstance(conf, (int, float)) or not (0.0 <= float(conf) <= 1.0):
             violations.append(f"confidence: must be number in [0.0, 1.0], got {conf!r}")
+        for name in ("parent_ids", "children_ids", "base120_models", "previous_hashes"):
+            values = getattr(instance, name, None)
+            if not isinstance(values, (list, tuple)):
+                violations.append(f"{name}: must be an array, got {type(values).__name__}")
+                continue
+            for idx, item in enumerate(values):
+                if not isinstance(item, str) or not item:
+                    violations.append(f"{name}[{idx}]: must be a non-empty string")
         prev_hashes = getattr(instance, "previous_hashes", ())
-        for idx, h in enumerate(prev_hashes):
-            if not isinstance(h, str) or not _HEX64_RE.match(h):
-                violations.append(
-                    f"previous_hashes[{idx}]: must be 64-char lowercase hex SHA-256, got {h!r}"
-                )
+        if isinstance(prev_hashes, (list, tuple)):
+            for idx, h in enumerate(prev_hashes):
+                if not isinstance(h, str) or not _HEX64_RE.match(h):
+                    violations.append(
+                        f"previous_hashes[{idx}]: must be 64-char lowercase hex SHA-256, got {h!r}"
+                    )
 
     if raise_on_error and violations:
         raise TupleValidationError(cls_name, violations)

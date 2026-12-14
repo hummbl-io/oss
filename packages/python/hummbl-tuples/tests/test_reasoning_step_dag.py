@@ -203,6 +203,68 @@ def test_to_reasoning_trace_v1_round_trip_preserves_hashes_and_metadata() -> Non
     assert verify_dag(reimported) is True
 
 
+def test_native_trace_round_trip_preserves_topology_confidence_and_timestamp() -> None:
+    import json
+    import sys
+
+    hummbl_pkg = REPO_ROOT.parent / "hummbl"
+    if str(hummbl_pkg) not in sys.path:
+        sys.path.insert(0, str(hummbl_pkg))
+    from hummbl.reasoning import ReasoningTopology, ReasoningTrace
+
+    trace = {
+        "id": "tr-native",
+        "domain": "d",
+        "created_at": 123,
+        "steps": [
+            {"id": "a", "type": "hypothesis", "content": "x",
+             "timestamp": 12.5, "confidence": None},
+        ],
+    }
+    steps = from_reasoning_trace_v1(trace)
+    assert steps[0].confidence == 0.5
+    assert steps[0].time == "1970-01-01T00:00:12Z"
+
+    exported = to_reasoning_trace_v1(steps)
+    assert exported["topology"] == "graph"
+    native = ReasoningTrace.from_json(json.dumps(exported))
+    assert native.topology is ReasoningTopology.GRAPH
+    assert native.steps[0].timestamp == 12.0
+    assert native.steps[0].confidence == 0.5
+
+
+def test_verify_dag_is_order_independent_and_deep() -> None:
+    steps = []
+    prev: list[str] = []
+    for i in range(1100):
+        step = ReasoningStepTuple(
+            problem_id="p", run_id="r", control_mode="HITL_INFLUENCED",
+            trace_id="t", step_id=str(i), content="x",
+            parent_ids=[str(i - 1)] if i else [], previous_hashes=prev,
+        )
+        prev = [step.hash]
+        steps.append(step)
+    assert verify_dag(steps) is True
+    assert verify_dag(list(reversed(steps))) is True
+
+
+def test_reasoning_step_array_shapes_validated() -> None:
+    cases = [
+        {"parent_ids": "abc"},
+        {"children_ids": [1]},
+        {"base120_models": [None]},
+        {"previous_hashes": {}},
+        {"previous_hashes": None},
+    ]
+    for kwargs in cases:
+        step = ReasoningStepTuple(
+            problem_id="p", run_id="r", control_mode="HITL_INFLUENCED",
+            trace_id="t", step_id="s", content="c", **kwargs,
+        )
+        violations = step.validate(raise_on_error=False)
+        assert violations, kwargs
+
+
 def test_reasoning_step_validation_and_schema_presence() -> None:
     schema_path = REPO_ROOT / "schemas" / "reasoning_step.schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
