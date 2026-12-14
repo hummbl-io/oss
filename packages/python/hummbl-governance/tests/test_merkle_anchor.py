@@ -16,13 +16,16 @@ import json
 import pytest
 from hummbl_governance.primitives.merkle_anchor import (
     DEFAULT_SIGNATURE_ALGORITHM,
+    ED25519_V2_SIGNATURE_ALGORITHM,
     RESERVED_PQC_ALGORITHMS,
     MerkleTree,
     SignedTreeHead,
     WitnessCosignature,
+    _sth_signed_content,
     anchor_tuple_log,
     consistency_proof,
     cosign_tree_head,
+    register_builtin_pqc_algorithms,
     register_signature_algorithm,
     sign_tree_head,
     supported_signature_algorithms,
@@ -374,6 +377,43 @@ class TestConsistencyProof:
         wrong_old_root = f"{777:064x}"
         assert verify_consistency_proof(wrong_old_root, old.size(), new.root_hash(), new.size(), proof) is False
 
+    def test_consistency_popcount_ge_3_and_exhaustive_0_to_32(self):
+        """Regression for RFC 6962 Phase 1 right-associative fold (popcount >= 3, e.g. 7->8, 11->16, 15->16)."""
+        entries = _make_entry_hashes(33)
+        trees = [MerkleTree.from_entries(entries[:n]) for n in range(33)]
+        # Explicit popcount >= 3 regression cases + full 0..32 matrix (561 pairs)
+        for old_n in range(33):
+            for new_n in range(old_n, 33):
+                proof = consistency_proof(trees[old_n], trees[new_n])
+                assert (
+                    verify_consistency_proof(
+                        trees[old_n].root_hash(),
+                        old_n,
+                        trees[new_n].root_hash(),
+                        new_n,
+                        proof,
+                    )
+                    is True
+                ), f"Consistency failed for {old_n}->{new_n}"
+
+        # Also verify larger popcount >= 3 extensions up to 64
+        t64 = MerkleTree.from_entries(_make_entry_hashes(64))
+        for old_n in (7, 11, 13, 14, 15, 23, 29, 31, 47, 63):
+            t_old = MerkleTree.from_entries(_make_entry_hashes(old_n))
+            proof = consistency_proof(t_old, t64)
+            assert verify_consistency_proof(t_old.root_hash(), old_n, t64.root_hash(), 64, proof) is True
+
+    def test_consistency_old_size_zero_validates_empty_root_and_rejects_negatives(self):
+        """old_size=0 must verify old_root == empty root; negative sizes & malformed hex fail closed."""
+        new = MerkleTree.from_entries(_make_entry_hashes(4))
+        assert verify_consistency_proof("deadbeef" * 8, 0, new.root_hash(), 4, []) is False
+        assert verify_consistency_proof(MerkleTree().root_hash(), -1, new.root_hash(), 4, []) is False
+        assert verify_consistency_proof(MerkleTree().root_hash(), 0, new.root_hash(), -1, []) is False
+        # Malformed non-hex hash in proof fails closed cleanly
+        old = MerkleTree.from_entries(_make_entry_hashes(3))
+        proof = consistency_proof(old, new)
+        assert verify_consistency_proof(old.root_hash(), 3, new.root_hash(), 4, ["not-hex"] * len(proof)) is False
+
 
 # ---------------------------------------------------------------------------
 # Witness cosigning
@@ -665,3 +705,60 @@ class TestMerkleCryptoAgility:
             ) is True
         finally:
             unregister_signature_algorithm(weak_alg)
+
+    @_skip_no_crypto
+    def test_ed25519_v2_prevents_sth_concatenation_collision(self):
+        """ed25519-v2 uses canonical JSON framing so (1, 2345) != (12, 345) while v1 stays backward-compatible."""
+        # Legacy v1 has concatenation ambiguity; v2 canonical JSON does not
+        assert _sth_signed_content(1, 2345, "ab", ED25519_V2_SIGNATURE_ALGORITHM) != _sth_signed_content(
+            12, 345, "ab", ED25519_V2_SIGNATURE_ALGORITHM
+        )
+        tree = MerkleTree.from_entries(_make_entry_hashes(7))
+        priv, pub = generate_ed25519_keypair()
+        sth_v2 = sign_tree_head(tree, priv, "k-v2", signature_algorithm=ED25519_V2_SIGNATURE_ALGORITHM)
+        assert sth_v2.signature_algorithm == ED25519_V2_SIGNATURE_ALGORITHM
+        assert verify_tree_head(sth_v2, pub, expected_algorithm=ED25519_V2_SIGNATURE_ALGORITHM) is True
+        # Pinning to legacy v1 rejects v2 STH (no cross-version confusion)
+        assert verify_tree_head(sth_v2, pub, expected_algorithm=DEFAULT_SIGNATURE_ALGORITHM) is False
+
+    def test_builtin_pqc_mldsa65_and_hybrid_registration_roundtrip(self):
+        """Opt-in register_builtin_pqc_algorithms() signs/verifies ML-DSA-65 & hybrid when cryptography>=50."""
+        try:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import mldsa
+        except ImportError:
+            pytest.skip("cryptography.hazmat.primitives.asymmetric.mldsa not available")
+
+        if not hasattr(mldsa, "MLDSA65PrivateKey"):
+            pytest.skip("MLDSA65PrivateKey not exposed in installed cryptography")
+
+        registered = register_builtin_pqc_algorithms()
+        try:
+            assert set(registered) == {"ml-dsa-65", "ed25519+ml-dsa-65"}
+            tree = MerkleTree.from_entries(_make_entry_hashes(7))
+
+            pq_priv_obj = mldsa.MLDSA65PrivateKey.generate()
+            pq_priv = pq_priv_obj.private_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PrivateFormat.Raw,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+            pq_pub = pq_priv_obj.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            sth_pq = sign_tree_head(tree, pq_priv, "pq-1", signature_algorithm="ml-dsa-65")
+            assert verify_tree_head(sth_pq, pq_pub, expected_algorithm="ml-dsa-65") is True
+            assert verify_tree_head(sth_pq, pq_pub) is False
+
+            ed_priv, ed_pub = generate_ed25519_keypair()
+            sth_hyb = sign_tree_head(
+                tree, ed_priv + pq_priv, "hyb-1", signature_algorithm="ed25519+ml-dsa-65"
+            )
+            assert verify_tree_head(sth_hyb, ed_pub + pq_pub, expected_algorithm="ed25519+ml-dsa-65") is True
+            # Corrupting either half fails hybrid verification
+            _, wrong_ed_pub = generate_ed25519_keypair()
+            assert verify_tree_head(sth_hyb, wrong_ed_pub + pq_pub, expected_algorithm="ed25519+ml-dsa-65") is False
+        finally:
+            unregister_signature_algorithm("ml-dsa-65")
+            unregister_signature_algorithm("ed25519+ml-dsa-65")
