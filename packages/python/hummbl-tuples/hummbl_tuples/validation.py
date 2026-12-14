@@ -102,19 +102,19 @@ _RULES_BY_CLASS: dict[str, _TupleRules] = {
     "ContractTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "objective", "risk_tier"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "DCTTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "issuer", "subject"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "DCTXTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "event"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "PromotionReceiptTuple": _TupleRules(
@@ -128,31 +128,31 @@ _RULES_BY_CLASS: dict[str, _TupleRules] = {
             "policy_version",
         ),
         enums=(*_IDP_ENV_ENUMS, ("decision", PROMOTION_DECISIONS)),
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "RevocationTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "token_id", "subject", "revoked_by", "reason"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "EvidenceTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "event"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "AttestTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "event", "evidence_hash", "verifier_id"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     "SystemTuple": _TupleRules(
         required_nonempty_str=(*_IDP_ENV_REQUIRED, "event"),
         enums=_IDP_ENV_ENUMS,
-        min_int=(("tier", 1),),
+        min_int=(("tier", 0),),
         hex64_optional=_IDP_ENV_HEX64,
     ),
     # BaseN experiment tuples
@@ -313,6 +313,57 @@ def _check_finite_numbers(value: Any, path: str, violations: list[str]) -> None:
             _check_finite_numbers(item, f"{path}[{i}]", violations)
 
 
+_FIELD_TYPES: dict[str, dict[str, tuple[type, ...]]] = {
+    "IDPTuple": {
+        "drift": (int, float),
+        "tier": (int,),
+    },
+    "ContractTuple": {
+        "allowed_tools": (list, tuple),
+        "outputs": (list, tuple),
+        "denied_tools": (list, tuple),
+        "inputs": (list, tuple),
+        "evidence_requirements": (list, tuple),
+        "max_subdelegation_depth": (int,),
+    },
+    "EvidenceTuple": {
+        "duration_s": (int, float),
+        "warnings_count": (int,),
+        "agents_ready": (bool,),
+        "budget_exceeded": (bool,),
+    },
+    "AttestTuple": {
+        "passed": (bool,),
+        "findings": (list, tuple),
+    },
+    "DCTTuple": {"ops_allowed": (list, tuple)},
+    "SystemTuple": {"ops_allowed": (list, tuple)},
+    "DCTXTuple": {"chain_depth": (int,)},
+}
+
+
+def _check_declared_types(instance: Any, violations: list[str]) -> None:
+    """Catch schema-invalid primitive/container types on strict ingestion."""
+    checks = dict(_FIELD_TYPES.get("IDPTuple", {}))
+    checks.update(_FIELD_TYPES.get(type(instance).__name__, {}))
+    for name, types in checks.items():
+        val = getattr(instance, name, None)
+        if val is None:
+            continue
+        if isinstance(val, bool) and bool not in types:
+            violations.append(f"{name}: must be {'/'.join(t.__name__ for t in types)}, got bool")
+            continue
+        if not isinstance(val, types):
+            violations.append(
+                f"{name}: must be {'/'.join(t.__name__ for t in types)}, got {type(val).__name__}"
+            )
+            continue
+        if isinstance(val, (list, tuple)):
+            for idx, item in enumerate(val):
+                if not isinstance(item, str):
+                    violations.append(f"{name}[{idx}]: must be string, got {type(item).__name__}")
+
+
 def _validate_path_steps(steps: Any, violations: list[str]) -> None:
     if not isinstance(steps, Sequence) or isinstance(steps, (str, bytes)):
         violations.append("path_steps: must be a non-empty sequence")
@@ -355,6 +406,8 @@ def validate_tuple(instance: TypedTuple, *, raise_on_error: bool = True) -> list
     # Finite-number check across all fields
     for f in fields(instance):
         _check_finite_numbers(getattr(instance, f.name), f.name, violations)
+
+    _check_declared_types(instance, violations)
 
     rules = _RULES_BY_CLASS.get(cls_name)
     if rules is not None:

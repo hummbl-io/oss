@@ -17,6 +17,7 @@ from hummbl_tuples import (
     BaseProfileIssuedTuple,
     ContractTuple,
     ControlModeSetTuple,
+    DCTTuple,
     EvidenceTuple,
     ExperimentRunAssignedTuple,
     HitlOverrideTuple,
@@ -216,6 +217,52 @@ class TestRuntimeValidation:
         bad_td = {**valid_payload, "tuple_data": {**valid_payload["tuple_data"], "extra_key": 1}}
         with pytest.raises(TupleValidationError, match="unknown tuple_data"):
             TraceEvidenceTuple.from_dict(bad_td, strict=True)
+
+    def test_tier_zero_is_schema_valid(self) -> None:
+        t = EvidenceTuple(
+            agent="alpha", tool="run", intent_id="i1", task_id="t1",
+            event="done", tier=0,
+        )
+        assert t.validate(raise_on_error=False) == []
+        assert EvidenceTuple.from_dict(t.to_dict(), strict=True).tier == 0
+
+    def test_strict_rejects_wrong_declared_field_types(self) -> None:
+        bad = DCTTuple(
+            agent="alpha", tool="run", intent_id="i1", task_id="t1",
+            issuer="i", subject="s", drift="bad",
+        )
+        with pytest.raises(TupleValidationError, match="drift"):
+            DCTTuple.from_dict(bad.to_dict(), strict=True)
+        bad_contract = ContractTuple(
+            agent="alpha", tool="run", intent_id="i1", task_id="t1",
+            objective="ship", allowed_tools="shell", outputs=[1], risk_tier="low",
+        )
+        with pytest.raises(TupleValidationError):
+            ContractTuple.from_dict(bad_contract.to_dict(), strict=True)
+
+    def test_args_hash_present_in_concrete_schema(self) -> None:
+        import json
+        from reference_impl.validate_examples import SCHEMAS_DIR, _validate
+        t = EvidenceTuple(
+            id="ev-1", time="2026-01-01T00:00:00Z", agent="alpha", tool="run",
+            intent_id="i1", task_id="t1", event="done", args_hash="b" * 64,
+        )
+        schema = json.loads((SCHEMAS_DIR / "evidence.schema.json").read_text())
+        _validate(t.to_dict(), schema)
+
+    def test_set_serialization_is_deterministic(self) -> None:
+        from dataclasses import dataclass
+        from typing import Any
+
+        @dataclass(frozen=True, slots=True, kw_only=True)
+        class SetTuple(TypedTuple):
+            vals: Any = None
+            tuple_type: str = "SET"
+
+        a = SetTuple(id="s", time="2026-01-01T00:00:00Z", vals={"alpha", "beta", "gamma"})
+        b = SetTuple(id="s", time="2026-01-01T00:00:00Z", vals={"gamma", "alpha", "beta"})
+        assert a.to_dict()["tuple_data"]["vals"] == ["alpha", "beta", "gamma"]
+        assert a.to_json() == b.to_json()
 
     def test_hitl_override_rejects_ai_autonomous(self) -> None:
         bad = HitlOverrideTuple(
