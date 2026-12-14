@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import hmac
+import json
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
@@ -38,7 +39,8 @@ def _thaw_value(value: Any) -> Any:
     if isinstance(value, (tuple, list)):
         return [_thaw_value(item) for item in value]
     if isinstance(value, (frozenset, set)):
-        return [_thaw_value(item) for item in value]
+        items = [_thaw_value(item) for item in value]
+        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False, default=str))
     return value
 
 

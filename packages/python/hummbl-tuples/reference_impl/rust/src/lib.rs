@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 const SIGNATURE_ONLY_EXCLUDE: &[&str] = &["signature"];
 
 /// Fields excluded from chain-independent `content_hash()`.
-const CONTENT_HASH_EXCLUDE: &[&str] = &["previous_hash", "args_hash", "signature"];
+const CONTENT_HASH_EXCLUDE: &[&str] = &["previous_hash", "previous_hashes", "args_hash", "signature"];
 
 /// A HUMMBL Typed Tuple (Layer 1 envelope + optional Layer 4 integrity fields).
 #[derive(Debug, Clone)]
@@ -156,9 +156,24 @@ pub fn parse_tuple(json: &str) -> Result<TypedTuple, String> {
         .ok_or("Missing tuple_data")?
         .clone();
 
-    let previous_hash = obj.get("previous_hash").and_then(|v| v.as_str()).map(|s| s.to_string());
-    let args_hash = obj.get("args_hash").and_then(|v| v.as_str()).map(|s| s.to_string());
-    let signature = obj.get("signature").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let mut previous_hash = None;
+    let mut args_hash = None;
+    let mut signature = None;
+    for (field, slot) in [
+        ("previous_hash", &mut previous_hash),
+        ("args_hash", &mut args_hash),
+        ("signature", &mut signature),
+    ] {
+        if let Some(value) = obj.get(field) {
+            if value.is_null() {
+                continue;
+            }
+            let Some(text) = value.as_str() else {
+                return Err(format!("{field} must be a string or null"));
+            };
+            *slot = Some(text.to_string());
+        }
+    }
 
     Ok(TypedTuple {
         tuple_type,
@@ -188,16 +203,24 @@ pub fn format_jcs_f64(value: f64) -> String {
     let sign = if value < 0.0 { "-" } else { "" };
     let ax = value.abs();
 
-    // Rust `{:e}` uses Dragonbox/Grisu3 shortest round-trip representation.
-    let raw = format!("{:e}", ax);
-    let (mant, exp_str) = raw.split_once('e').expect("scientific format contains e");
+    // ryu produces the shortest round-trip decimal with ECMAScript-compatible
+    // tie-breaking. Normalize plain and scientific forms to (digits, n),
+    // where value = 0.<digits> * 10^n.
+    let raw = ryu::Buffer::new().format_finite(ax).to_string();
+    let (mant, exp_str) = match raw.split_once('e') {
+        Some((m, e)) => (m.to_string(), e.to_string()),
+        None => (raw.clone(), "0".to_string()),
+    };
     let exp: i32 = exp_str.parse().expect("valid exponent");
-
-    let digits_raw: String = mant.chars().filter(|&c| c != '.').collect();
-    let digits = digits_raw.trim_end_matches('0');
+    let (int_part, frac_part) = match mant.split_once('.') {
+        Some((i, f)) => (i.to_string(), f.to_string()),
+        None => (mant.clone(), String::new()),
+    };
+    let raw_digits = format!("{}{}", int_part, frac_part);
+    let lead_zeros = raw_digits.len() - raw_digits.trim_start_matches('0').len();
+    let digits = raw_digits.trim_start_matches('0').trim_end_matches('0').to_string();
     let k = digits.len() as i32;
-    let n = exp + 1;
-
+    let n = int_part.len() as i32 - lead_zeros as i32 + exp;
     if k <= n && n <= 21 {
         return format!("{}{}{}", sign, digits, "0".repeat((n - k) as usize));
     }
@@ -248,9 +271,17 @@ fn encode_jcs(value: &Value, out: &mut String) {
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Number(n) => {
             if let Some(i) = n.as_i64() {
-                out.push_str(&i.to_string());
+                let f = i as f64;
+                if f as i64 != i {
+                    panic!("RFC 8785 integer is not exactly representable as binary64: {i}");
+                }
+                out.push_str(&format_jcs_f64(f));
             } else if let Some(u) = n.as_u64() {
-                out.push_str(&u.to_string());
+                let f = u as f64;
+                if f as u64 != u {
+                    panic!("RFC 8785 integer is not exactly representable as binary64: {u}");
+                }
+                out.push_str(&format_jcs_f64(f));
             } else if let Some(f) = n.as_f64() {
                 out.push_str(&format_jcs_f64(f));
             }
@@ -475,3 +506,4 @@ mod tests {
         assert!(count >= 20, "expected >=20 conformance vectors, got {}", count);
     }
 }
+
