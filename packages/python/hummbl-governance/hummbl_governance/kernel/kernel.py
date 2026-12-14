@@ -33,6 +33,7 @@ from .authority_engine import AuthorityCheck, AuthorityEngine
 from .doctrine_engine import DoctrineEngine
 from .evidence_engine import EvidenceEngine
 from .identity_engine import IdentityEngine
+from ._validation import require_safe_id
 from .invariants import KernelInvariant, KernelPanic
 from .law_engine import LawEngine
 from .mutation_gate import MutationGate, MutationRequest, GateResult
@@ -569,25 +570,27 @@ class Kernel:
         context: dict[str, Any] | None = None,
         operator_decision_receipt: str | None = None,
         second_approver_receipt: str | None = None,
+        *,
+        rollback_declaration: dict[str, Any] | None = None,
+        enforce_k9: bool = False,
+        enforce_k11: bool = False,
     ) -> T:
         """Execute a mutation only if the gate permits it.
 
-        Args:
-            mutation_type: Type of mutation.
-            agent_id: Agent performing the mutation.
-            role_id: Role under which the agent is acting.
-            target: Target resource.
-            action: Callable that performs the mutation.
-            context: Additional context.
-            operator_decision_receipt: Bus receipt for HIGH/CRITICAL.
-            second_approver_receipt: Second approver for CRITICAL.
-
-        Returns:
-            The result of the action.
-
-        Raises:
-            PermissionError: If the gate blocks the mutation.
+        When `rollback_declaration` is supplied (or `enforce_k9=True` on HIGH/CRITICAL
+        mutations), K9 reversibility validation runs before `action()`. When
+        `enforce_k11=True`, K11 receipt integrity verification runs after `action()`.
         """
+        risk = self.mutation_gate.classify(mutation_type)
+        if rollback_declaration is not None:
+            self.validate_rollback(rollback_declaration)
+        elif enforce_k9 and risk in ("HIGH", "CRITICAL"):
+            raise KernelPanic(
+                KernelInvariant.REVERSIBILITY,
+                f"K9 violation: {risk} mutation {mutation_type!r} on {target!r} "
+                "requires a rollback declaration",
+                agent_id=agent_id,
+            )
         request = MutationRequest(
             mutation_type=mutation_type,
             agent_id=agent_id,
@@ -597,7 +600,10 @@ class Kernel:
             operator_decision_receipt=operator_decision_receipt,
             second_approver_receipt=second_approver_receipt,
         )
-        return self.mutation_gate.guard(request, action)
+        result = self.mutation_gate.guard(request, action)
+        if enforce_k11:
+            self.check_receipt_integrity(agent_id)
+        return result
 
     # ── K9-K11 Enforcement ─────────────────────────────────────
 
@@ -650,7 +656,10 @@ class Kernel:
             KernelPanic: With invariant=K11 if sequence gaps or
                 hash-chain breaks are detected.
         """
-        receipt_file = self.receipt.receipts_dir / f"{agent_id}.jsonl"
+        safe_id = require_safe_id(agent_id, "agent_id")
+        receipt_file = (self.receipt.receipts_dir / f"{safe_id}.jsonl").resolve()
+        if self.receipt.receipts_dir.resolve() not in receipt_file.parents:
+            raise ValueError(f"Unsafe receipt path resolved for agent_id={agent_id!r}")
         if not receipt_file.exists():
             return {
                 "agent_id": agent_id,
