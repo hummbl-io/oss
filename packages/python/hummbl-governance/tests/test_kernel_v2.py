@@ -17,10 +17,15 @@
 """Unit tests for the Base120 Micro-Kernel (v2.0) and Commutation Invariants."""
 
 import dataclasses
+import hashlib
+import hmac
+import json
 import time
 import unittest
 
 from hummbl_governance.kernel_v2 import (
+    QUORUM_RECEIPT_ACTOR,
+    BarrierStatus,
     Base120Coordinate,
     Base120Family,
     Base120MicroKernel,
@@ -57,7 +62,9 @@ class TestBase120MicroKernel(unittest.TestCase):
             auto.transition("NORMAL", SeverityLevel.DISENGAGED, "Try unhalt")
 
         # Downgrade with valid operator release token succeeds
-        token = auto.generate_release_token(auto.state)
+        # (Fix Round 2, 2566: generate_release_token now also binds the target;
+        # the call site names it -- no assertion in this test is changed.)
+        token = auto.generate_release_token(auto.state, SeverityLevel.DISENGAGED)
         auto.transition("NORMAL", SeverityLevel.DISENGAGED, "Operator resolved", release_token=token)
         self.assertEqual(auto.state.severity, SeverityLevel.DISENGAGED)
 
@@ -268,6 +275,266 @@ class TestBase120MicroKernel(unittest.TestCase):
         self.assertTrue(self.kernel.ledger.verify_integrity())
         self.kernel.ledger._latest_hash = "f" * 64
         self.assertFalse(self.kernel.ledger.verify_integrity())
+
+
+class TestFixRound2(unittest.TestCase):
+    """Fix Round 2 (PR #690): attacks 2561-2566, repairs B2-R75-B2-R79."""
+
+    def setUp(self) -> None:
+        self.kernel = Base120MicroKernel(release_key=b"test-operator-secret")
+        self.op_key = b"operator-hmac-key"
+        self.sec_key = b"security-officer-hmac-key"
+
+    def _barrier(self, barrier_id: str = "bar_fix", timeout_seconds: float = 3600.0) -> QuorumBarrier:
+        return self.kernel.create_barrier(
+            barrier_id=barrier_id,
+            action_intent="production_fleet_promotion",
+            required_signers={"operator", "security_officer"},
+            signer_keys={"operator": self.op_key, "security_officer": self.sec_key},
+            timeout_seconds=timeout_seconds,
+        )
+
+    def _approve(self, barrier: QuorumBarrier) -> None:
+        barrier.submit_signature("operator", barrier.sign_approval("operator", self.op_key))
+        barrier.submit_signature(
+            "security_officer", barrier.sign_approval("security_officer", self.sec_key)
+        )
+
+    def _token(self) -> CapabilityToken:
+        return self.kernel.issue_token(
+            issuer="operator",
+            subject="worker_01",
+            depth=1,
+            allowed_scopes=("saas:deploy",),
+            lifetime_seconds=300,
+        )
+
+    @staticmethod
+    def _payload_hash(payload: dict) -> str:
+        return hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+
+    def test_2561_approved_outcome_appends_exactly_one_receipt(self) -> None:
+        barrier = self._barrier()
+        ledger = self.kernel.ledger
+        self.assertEqual(ledger.height, 0)
+
+        # No premature receipt: a proper subset of signatures appends nothing
+        op_proof = barrier.sign_approval("operator", self.op_key)
+        self.assertTrue(barrier.submit_signature("operator", op_proof))
+        self.assertEqual(barrier.status, BarrierStatus.PENDING)
+        self.assertEqual(ledger.height, 0)
+
+        sec_proof = barrier.sign_approval("security_officer", self.sec_key)
+        self.assertTrue(barrier.submit_signature("security_officer", sec_proof))
+        self.assertEqual(barrier.status, BarrierStatus.APPROVED)
+        self.assertEqual(ledger.height, 1)  # exactly +1
+
+        receipt = barrier.terminal_receipt
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt.actor, QUORUM_RECEIPT_ACTOR)
+        self.assertEqual(receipt.action, "quorum_approved")
+        self.assertEqual(receipt.coordinate, "CO1.RE1")
+        # Content binding: payload_hash commits to barrier, intent, outcome,
+        # signer set, and per-proof hashes
+        expected_payload = {
+            "barrier_id": "bar_fix",
+            "action_intent": "production_fleet_promotion",
+            "outcome": "APPROVED",
+            "signers": ["operator", "security_officer"],
+            "proof_hashes": {
+                "operator": hashlib.sha256(op_proof.encode("utf-8")).hexdigest(),
+                "security_officer": hashlib.sha256(sec_proof.encode("utf-8")).hexdigest(),
+            },
+        }
+        self.assertEqual(receipt.payload_hash, self._payload_hash(expected_payload))
+        self.assertTrue(ledger.verify_integrity())
+
+        # No double receipt: further submissions and a suspend attempt refuse
+        self.assertFalse(barrier.submit_signature("operator", op_proof))
+        self.kernel.automaton.transition("EMERGENCY_HALT", SeverityLevel.EMERGENCY, "Intrusion")
+        self.assertFalse(self.kernel.suspend_barrier("bar_fix", "too late"))
+        self.assertEqual(barrier.status, BarrierStatus.APPROVED)
+        self.assertEqual(ledger.height, 1)
+
+    def test_2561_rejected_outcome_appends_exactly_one_receipt(self) -> None:
+        barrier = self._barrier(timeout_seconds=0.0)  # already timed out
+        ledger = self.kernel.ledger
+        proof = barrier.sign_approval("operator", self.op_key)
+        self.assertFalse(barrier.submit_signature("operator", proof))
+        self.assertEqual(barrier.status, BarrierStatus.REJECTED)
+        self.assertEqual(ledger.height, 1)  # exactly +1
+        receipt = barrier.terminal_receipt
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt.action, "quorum_rejected")
+        self.assertEqual(receipt.coordinate, "CO1.RE1")
+        # No double receipt on a second attempt
+        self.assertFalse(barrier.submit_signature("operator", proof))
+        self.assertEqual(ledger.height, 1)
+        self.assertTrue(ledger.verify_integrity())
+
+    def test_2561_2563_suspended_outcome_authentication_state_and_reason(self) -> None:
+        barrier = self._barrier()
+        ledger = self.kernel.ledger
+
+        # Automaton not halting: kernel suspension refused (state check)
+        self.assertFalse(self.kernel.suspend_barrier("bar_fix", "halt preemption"))
+        self.assertEqual(barrier.status, BarrierStatus.PENDING)
+        self.assertEqual(ledger.height, 0)
+
+        # Unauthenticated suspension refused even during a halt
+        self.kernel.automaton.transition("ANOMALY", SeverityLevel.HALT_ALL, "Drift detected")
+        self.assertFalse(barrier.suspend("halt preemption", "00" * 32))
+        self.assertEqual(barrier.status, BarrierStatus.PENDING)
+        self.assertEqual(ledger.height, 0)
+
+        # Authenticated, state-checked suspension succeeds and receipts once
+        self.assertTrue(self.kernel.suspend_barrier("bar_fix", "halt preemption"))
+        self.assertEqual(barrier.status, BarrierStatus.SUSPENDED)
+        self.assertEqual(barrier.suspension_reason, "halt preemption")
+        self.assertEqual(ledger.height, 1)  # exactly +1
+        receipt = barrier.terminal_receipt
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt.action, "quorum_suspended")
+        self.assertEqual(receipt.coordinate, "CO1.RE1")
+        # The reason is committed into the receipt's payload
+        expected_payload = {
+            "barrier_id": "bar_fix",
+            "action_intent": "production_fleet_promotion",
+            "outcome": "SUSPENDED",
+            "signers": [],
+            "proof_hashes": {},
+            "suspension_reason": "halt preemption",
+        }
+        self.assertEqual(receipt.payload_hash, self._payload_hash(expected_payload))
+
+        # Terminal: a second suspension refuses, no second receipt
+        self.assertFalse(self.kernel.suspend_barrier("bar_fix", "again"))
+        self.assertEqual(ledger.height, 1)
+        self.assertTrue(ledger.verify_integrity())
+
+        # Fail-closed: a barrier with no configured suspend_key cannot suspend
+        solo = QuorumBarrier(
+            barrier_id="bar_solo",
+            action_intent="deploy",
+            required_signers={"operator"},
+            signer_keys={"operator": self.op_key},
+        )
+        self.assertFalse(solo.suspend("reason", "ab" * 32))
+        self.assertFalse(solo.suspend("reason"))
+        self.assertEqual(solo.status, BarrierStatus.PENDING)
+
+    def test_2561_interleaved_chain_integrity_and_fold_exclusion(self) -> None:
+        token = self._token()
+        barrier = self._barrier()
+        ledger = self.kernel.ledger
+
+        r1 = self.kernel.execute_governed_action(token, "deploy", "saas:deploy", {"n": 1})
+        self._approve(barrier)
+        r3 = self.kernel.execute_governed_action(
+            token, "deploy", "saas:deploy", {"n": 2}, barrier_id="bar_fix"
+        )
+        self.assertEqual(ledger.height, 3)
+        self.assertEqual(r3.sequence_id, 3)
+        self.assertTrue(ledger.verify_integrity())  # head check across the interleave
+
+        # DE x RE fold: quorum decisions are governance events, not processing
+        doc = ProjectionFunctor.fold_records_of_processing(list(ledger._entries))
+        self.assertEqual(doc["total_processing_events"], 2)
+        self.assertNotIn("quorum_approved", doc["distinct_actions"])
+        self.assertEqual(doc["latest_anchor"], r3.receipt_hash)
+
+    def test_2561_tampered_quorum_receipt_breaks_integrity(self) -> None:
+        barrier = self._barrier()
+        self._approve(barrier)
+        ledger = self.kernel.ledger
+        self.assertTrue(ledger.verify_integrity())
+        ledger._entries[0] = dataclasses.replace(ledger._entries[0], coordinate="RE1")
+        self.assertFalse(ledger.verify_integrity())
+
+    def test_2562_coordinate_stamp_matches_path_taken(self) -> None:
+        token = self._token()
+        barrier = self._barrier()
+        ledger = self.kernel.ledger
+
+        # Non-quorum path: the true Filter-to-Ledger coordinate, not CO1.RE1
+        r_plain = self.kernel.execute_governed_action(token, "deploy", "saas:deploy", {})
+        self.assertEqual(r_plain.coordinate, "P1.RE1")
+
+        # Consultation before a decision: refused, nothing appended
+        with self.assertRaises(PermissionError):
+            self.kernel.execute_governed_action(
+                token, "deploy", "saas:deploy", {}, barrier_id="bar_fix"
+            )
+        with self.assertRaises(PermissionError):
+            self.kernel.execute_governed_action(
+                token, "deploy", "saas:deploy", {}, barrier_id="bar_unknown"
+            )
+        self.assertEqual(ledger.height, 1)
+
+        # Consultation after APPROVED: quorum coordinate, attesting what occurred
+        self._approve(barrier)
+        r_quorum = self.kernel.execute_governed_action(
+            token, "deploy", "saas:deploy", {}, barrier_id="bar_fix"
+        )
+        self.assertEqual(r_quorum.coordinate, "CO1.RE1")
+        self.assertTrue(ledger.verify_integrity())
+
+    def test_2566_release_token_binds_source_and_target(self) -> None:
+        auto = self.kernel.automaton
+        auto.transition("ANOMALY", SeverityLevel.HALT_ALL, "Drift detected")
+
+        # A token minted for DISENGAGED does not authorise a different target
+        token = auto.generate_release_token(auto.state, SeverityLevel.DISENGAGED)
+        with self.assertRaises(PermissionError):
+            auto.transition(
+                "DEGRADED", SeverityLevel.HALT_NONCRITICAL, "Partial", release_token=token
+            )
+        self.assertEqual(auto.state.severity, SeverityLevel.HALT_ALL)
+
+        # The bound target succeeds
+        auto.transition("NORMAL", SeverityLevel.DISENGAGED, "Resolved", release_token=token)
+        self.assertEqual(auto.state.severity, SeverityLevel.DISENGAGED)
+
+        # Old-scheme (source-only) tokens no longer verify
+        auto.transition("ANOMALY", SeverityLevel.HALT_ALL, "Drift again")
+        state = auto.state
+        old_payload = f"{auto.name}:{state.severity.name}:{state.timestamp}".encode("utf-8")
+        old_token = hmac.new(b"test-operator-secret", old_payload, hashlib.sha256).hexdigest()
+        with self.assertRaises(PermissionError):
+            auto.transition(
+                "NORMAL", SeverityLevel.DISENGAGED, "Resolved", release_token=old_token
+            )
+
+    def test_b2r77_predicate_check_wired_opt_in(self) -> None:
+        token = self._token()
+        ledger = self.kernel.ledger
+
+        # Predicate supplied and failing: rejected before append, height unchanged
+        with self.assertRaises(PermissionError):
+            self.kernel.execute_governed_action(
+                token,
+                "deploy",
+                "saas:deploy",
+                {},
+                required_payload_keys={"cluster"},
+            )
+        self.assertEqual(ledger.height, 0)
+
+        # Predicate supplied and satisfied: action receipts normally
+        receipt = self.kernel.execute_governed_action(
+            token,
+            "deploy",
+            "saas:deploy",
+            {"cluster": "us-east-1"},
+            required_payload_keys={"cluster"},
+        )
+        self.assertEqual(receipt.sequence_id, 1)
+
+        # Predicate not supplied: behaviour unchanged (no check performed)
+        self.kernel.execute_governed_action(token, "deploy", "saas:deploy", {})
+        self.assertEqual(ledger.height, 2)
 
 
 if __name__ == "__main__":

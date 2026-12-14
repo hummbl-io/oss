@@ -29,6 +29,14 @@ Generators:
     DE: Projection (Stateless Catamorphic Views & Hash-Preserving Erasure)
 
 Zero external runtime dependencies (Python standard library only).
+
+Fix Round 2 notes (PR #690, attacks 2561-2566 / repairs B2-R75-B2-R79):
+    CO x RE is WIRED: every terminal quorum outcome appends exactly one
+    LedgerReceipt, and the execute path can consult a registered barrier.
+    IN x RE is WIRED on an opt-in basis: execute_governed_action evaluates
+    a schema predicate over the payload before appending when the caller
+    supplies required_payload_keys; without that argument, no predicate
+    check is performed and behaviour is unchanged.
 """
 
 from __future__ import annotations
@@ -142,9 +150,9 @@ class GuardedAutomaton:
         with self._lock:
             current = self._state
 
-            # Downgrade check (K10 / Reversibility / Operator Quorum)
+            # Downgrade check (K9 / Reversibility / Operator Quorum)
             if target_severity < current.severity:
-                if not self._verify_release(current, release_token):
+                if not self._verify_release(current, release_token, target_severity):
                     raise PermissionError(
                         f"Invariant SY-Monotonicity: Cannot downgrade from {current.severity.name} "
                         f"to {target_severity.name} without valid operator release token."
@@ -160,15 +168,35 @@ class GuardedAutomaton:
             self._state = new_state
             return new_state
 
-    def generate_release_token(self, state: AutomatonState) -> str:
-        """Generate valid operator release token for current state."""
-        payload = f"{self.name}:{state.severity.name}:{state.timestamp}".encode("utf-8")
+    def generate_release_token(
+        self, state: AutomatonState, target_severity: SeverityLevel
+    ) -> str:
+        """Generate an operator release token bound to (source state, target severity).
+
+        Fix Round 2 (2566, Option A): the token commits to the exact target
+        severity the operator authorises entering, to the same standard the
+        quorum proofs bind (barrier_id, action_intent, signer). Tokens issued
+        under the pre-fix source-only scheme do not verify under this scheme.
+        """
+        payload = json.dumps(
+            {
+                "domain": "release-token-v2",
+                "automaton": self.name,
+                "source_severity": state.severity.name,
+                "source_timestamp": state.timestamp,
+                "target_severity": target_severity.name,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
         return hmac.new(self._release_key, payload, hashlib.sha256).hexdigest()
 
-    def _verify_release(self, state: AutomatonState, token: Optional[str]) -> bool:
+    def _verify_release(
+        self, state: AutomatonState, token: Optional[str], target_severity: SeverityLevel
+    ) -> bool:
         if not token:
             return False
-        expected = self.generate_release_token(state)
+        expected = self.generate_release_token(state, target_severity)
         return hmac.compare_digest(expected, token)
 
 
@@ -367,7 +395,11 @@ class CapabilityToken:
         lifetime_seconds: float,
         signing_key: Optional[bytes] = None,
     ) -> CapabilityToken:
-        """Contraction mapping: depth decreases, scope subset, expiry strictly earlier."""
+        """Contraction mapping: depth decreases, scope subset, expiry non-increasing.
+
+        The child expiry is <= the parent expiry (equal expiry is permitted);
+        it is never later. (Fix Round 2, 2565: docstring corrected to the code.)
+        """
         if (
             not isinstance(lifetime_seconds, (int, float))
             or isinstance(lifetime_seconds, bool)
@@ -427,9 +459,24 @@ class BarrierStatus(enum.Enum):
     SUSPENDED = "SUSPENDED"
 
 
+#: Actor stamped on quorum-decision receipts (Fix Round 2, 2561). Consumers
+#: that count processing events (e.g. ProjectionFunctor.fold_records_of_
+#: processing) distinguish receipt kinds by this actor: a quorum decision is
+#: a governance event about processing, not a processing event itself.
+QUORUM_RECEIPT_ACTOR = "quorum_barrier"
+
+
 @dataclasses.dataclass
 class QuorumBarrier:
-    """Generator CO: Asynchronous human/multi-agent approval barrier."""
+    """Generator CO: Asynchronous human/multi-agent approval barrier.
+
+    Fix Round 2 (2561, WIRE): when a ledger sink is attached, every terminal
+    outcome (APPROVED / REJECTED / SUSPENDED) appends exactly one
+    LedgerReceipt at the terminal transition -- appended before the status
+    flips, under this barrier's lock, so no terminal state is ever visible
+    without its receipt already in the ledger. Without a sink the barrier
+    behaves as a standalone status object (pre-fix behaviour).
+    """
     barrier_id: str
     action_intent: str
     required_signers: Set[str]
@@ -438,9 +485,54 @@ class QuorumBarrier:
     status: BarrierStatus = BarrierStatus.PENDING
     created_at: float = dataclasses.field(default_factory=time.time)
     timeout_seconds: float = 3600.0
+    ledger: Optional[CausalLedger] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
+    automaton: Optional[GuardedAutomaton] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
+    suspend_key: Optional[bytes] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
+    suspension_reason: Optional[str] = None
+    terminal_receipt: Optional[LedgerReceipt] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
     _lock: threading.RLock = dataclasses.field(
         default_factory=threading.RLock, init=False, repr=False, compare=False
     )
+
+    def _append_terminal_receipt(self, outcome: BarrierStatus) -> Optional[LedgerReceipt]:
+        """Append the single receipt for a terminal outcome (2561).
+
+        Caller must hold this barrier's lock and must flip self.status only
+        after this returns (append-then-flip). The receipt is a first-class
+        LedgerReceipt in the ledger's canonical-JSON hash scheme; its
+        payload_hash commits to barrier_id, action_intent, the terminal
+        outcome, and the collected signer set with per-proof hashes.
+        """
+        if self.ledger is None:
+            return None
+        payload: Dict[str, Any] = {
+            "barrier_id": self.barrier_id,
+            "action_intent": self.action_intent,
+            "outcome": outcome.value,
+            "signers": sorted(self.collected_signatures),
+            "proof_hashes": {
+                signer: hashlib.sha256(proof.encode("utf-8")).hexdigest()
+                for signer, proof in sorted(self.collected_signatures.items())
+            },
+        }
+        if outcome is BarrierStatus.SUSPENDED:
+            payload["suspension_reason"] = self.suspension_reason
+        receipt = self.ledger.append(
+            actor=QUORUM_RECEIPT_ACTOR,
+            action=f"quorum_{outcome.value.lower()}",
+            payload=payload,
+            coordinate="CO1.RE1",
+        )
+        self.terminal_receipt = receipt
+        return receipt
 
     def sign_approval(self, signer: str, signer_key: bytes) -> str:
         """Compute HMAC-SHA256 approval proof bound to barrier_id, action_intent, and signer."""
@@ -476,6 +568,8 @@ class QuorumBarrier:
             if self.status != BarrierStatus.PENDING:
                 return False
             if time.time() > (self.created_at + self.timeout_seconds):
+                # Terminal transition: receipt first, then flip (2561).
+                self._append_terminal_receipt(BarrierStatus.REJECTED)
                 self.status = BarrierStatus.REJECTED
                 return False
             if signer not in self.required_signers or not self._is_valid_proof(signer, proof_token):
@@ -485,14 +579,78 @@ class QuorumBarrier:
                 self._is_valid_proof(req, self.collected_signatures.get(req))
                 for req in self.required_signers
             ):
+                # Terminal transition: receipt first, then flip (2561).
+                self._append_terminal_receipt(BarrierStatus.APPROVED)
                 self.status = BarrierStatus.APPROVED
             return True
 
-    def suspend(self, reason: str) -> None:
-        """Emergency suspension when preempted by an automaton halt."""
+    def sign_suspension(self, reason: str, suspend_key: bytes) -> str:
+        """Compute an HMAC suspension proof bound to barrier, intent, and reason.
+
+        Uses the file's existing signer-HMAC pattern (cf. sign_approval) with
+        its own domain, so an approval proof can never double as a suspension
+        proof. (Fix Round 2, 2563: no new credential type is introduced; the
+        key is the barrier's configured operator suspend_key.)
+        """
+        if not isinstance(suspend_key, bytes) or not suspend_key:
+            raise ValueError("suspend_key must be non-empty bytes")
+        payload = json.dumps(
+            {
+                "domain": "quorum-suspend-v2",
+                "barrier_id": self.barrier_id,
+                "action_intent": self.action_intent,
+                "reason": reason,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hmac.new(suspend_key, payload, hashlib.sha256).hexdigest()
+
+    def _is_valid_suspend_proof(self, reason: str, proof_token: Any) -> bool:
+        if (
+            not isinstance(proof_token, str)
+            or len(proof_token) != 64
+            or any(ch not in "0123456789abcdefABCDEF" for ch in proof_token)
+        ):
+            return False
+        if not isinstance(self.suspend_key, bytes) or not self.suspend_key:
+            return False
+        expected = self.sign_suspension(reason, self.suspend_key)
+        return hmac.compare_digest(expected, proof_token.lower())
+
+    def suspend(self, reason: str, suspend_proof: Optional[str] = None) -> bool:
+        """Emergency suspension when preempted by an automaton halt.
+
+        Fix Round 2 (2563): suspension is authenticated (HMAC proof under
+        the barrier's suspend_key, bound to the reason), state-checked, and
+        reason-recording:
+          - a barrier in a terminal state cannot be suspended -- a completed
+            outcome is never retroactively rewritten, and no second terminal
+            receipt is produced;
+          - without a configured suspend_key, suspension fails closed;
+          - when an automaton is attached (kernel-created barriers always
+            have one), suspension is refused unless the automaton is in a
+            halting state (severity >= HALT_NONCRITICAL), per this method's
+            preemption framing;
+          - the reason is recorded on the barrier and, when a ledger sink
+            is attached, committed into the SUSPENDED receipt's payload.
+        Returns True iff the barrier transitioned to SUSPENDED.
+        """
         with self._lock:
-            _ = reason
+            if self.status != BarrierStatus.PENDING:
+                return False
+            if not self._is_valid_suspend_proof(reason, suspend_proof):
+                return False
+            if (
+                self.automaton is not None
+                and self.automaton.state.severity < SeverityLevel.HALT_NONCRITICAL
+            ):
+                return False
+            self.suspension_reason = reason
+            # Terminal transition: receipt first, then flip (2561).
+            self._append_terminal_receipt(BarrierStatus.SUSPENDED)
             self.status = BarrierStatus.SUSPENDED
+            return True
 
 
 # ===========================================================================
@@ -516,7 +674,13 @@ class ConstraintPredicate:
 
     @staticmethod
     def assert_non_collusion(agent_a: str, agent_b: str, shared_context: Dict[str, Any]) -> bool:
-        """Prevent self-attestation or cyclical peer approval."""
+        """Prevent self-attestation or cyclical peer approval.
+
+        Limitation, stated honestly (Fix Round 2, B2-R78): shared_context is
+        currently ignored; the check is identity-inequality only
+        (agent_a != agent_b). It is not a substantive collusion analysis
+        over shared context, and must not be cited as one.
+        """
         _ = shared_context
         return agent_a != agent_b
 
@@ -550,15 +714,26 @@ class ProjectionFunctor:
 
     @staticmethod
     def fold_records_of_processing(receipts: List[LedgerReceipt]) -> Dict[str, Any]:
-        """Assemble an Article 30 RoPA document purely by folding over receipts."""
-        actors = set(r.actor for r in receipts)
-        actions = set(r.action for r in receipts)
+        """Assemble an Article 30 RoPA document purely by folding over receipts.
+
+        Fix Round 2 (2561, ledger-population decision): quorum-decision
+        receipts (actor == QUORUM_RECEIPT_ACTOR) are EXCLUDED from the fold.
+        A quorum decision is a governance event about processing, not a
+        processing event itself; counting it would inflate
+        total_processing_events with non-processing records now that quorum
+        outcomes share the ledger sequence. All other receipts -- governed
+        actions (including barrier-consulted ones) and direct appends -- are
+        folded exactly as before.
+        """
+        events = [r for r in receipts if r.actor != QUORUM_RECEIPT_ACTOR]
+        actors = set(r.actor for r in events)
+        actions = set(r.action for r in events)
         return {
             "document_type": "Art30_RoPA",
-            "total_processing_events": len(receipts),
+            "total_processing_events": len(events),
             "actors": sorted(actors),
             "distinct_actions": sorted(actions),
-            "latest_anchor": receipts[-1].receipt_hash if receipts else "0" * 64,
+            "latest_anchor": events[-1].receipt_hash if events else "0" * 64,
         }
 
 
@@ -579,6 +754,9 @@ class Base120MicroKernel:
         self.kernel_id = kernel_id if kernel_id else secrets.token_hex(16)
         self._token_key = hashlib.sha256(
             b"hummbl-kernel-v2-token:" + self.kernel_id.encode("utf-8") + b":" + release_key
+        ).digest()
+        self._suspend_key = hashlib.sha256(
+            b"hummbl-kernel-v2-suspend:" + self.kernel_id.encode("utf-8") + b":" + release_key
         ).digest()
         self._lock = threading.RLock()
         self.ledger = CausalLedger()
@@ -632,18 +810,72 @@ class Base120MicroKernel:
             signing_key=self._token_key,
         )
 
+    def create_barrier(
+        self,
+        barrier_id: str,
+        action_intent: str,
+        required_signers: Set[str],
+        signer_keys: Dict[str, bytes],
+        timeout_seconds: float = 3600.0,
+    ) -> QuorumBarrier:
+        """Create and register a quorum barrier wired to this kernel (2561).
+
+        The barrier is registered in active_barriers and carries this
+        kernel's ledger as its receipt sink, this kernel's automaton for
+        suspension state checks, and a domain-separated operator suspend
+        key -- so every terminal outcome is receipted and the execute path
+        can consult the barrier by id.
+        """
+        with self._lock:
+            if barrier_id in self.active_barriers:
+                raise ValueError(f"Barrier '{barrier_id}' is already registered")
+            barrier = QuorumBarrier(
+                barrier_id=barrier_id,
+                action_intent=action_intent,
+                required_signers=set(required_signers),
+                signer_keys=dict(signer_keys),
+                timeout_seconds=timeout_seconds,
+                ledger=self.ledger,
+                automaton=self.automaton,
+                suspend_key=self._suspend_key,
+            )
+            self.active_barriers[barrier_id] = barrier
+            return barrier
+
+    def suspend_barrier(self, barrier_id: str, reason: str) -> bool:
+        """Suspend a registered barrier as the operator (2563).
+
+        Computes the suspension proof from this kernel's domain-separated
+        suspend key and delegates to QuorumBarrier.suspend, which performs
+        the authentication, automaton-state, and terminal-state checks.
+        Raises KeyError for an unregistered barrier_id.
+        """
+        barrier = self.active_barriers[barrier_id]
+        proof = barrier.sign_suspension(reason, self._suspend_key)
+        return barrier.suspend(reason, proof)
+
     def execute_governed_action(
         self,
         token: CapabilityToken,
         action: str,
         scope: str,
         payload: Dict[str, Any],
+        barrier_id: Optional[str] = None,
+        required_payload_keys: Optional[Set[str]] = None,
     ) -> LedgerReceipt:
         """Execute a governed transition verifying all cross-generator invariants.
 
         Commutation checks:
           SY x P: Is automaton healthy (or critical-only under HALT_NONCRITICAL)?
           P x RE: Is token kernel-authenticated and authorized for scope?
+          CO x RE: If barrier_id is given, is that registered barrier APPROVED?
+            (Its terminal receipt is already in the ledger before its status
+            was published -- append-then-flip -- so an APPROVED read here is
+            always backed by its receipt.) If barrier_id is not given, no
+            quorum is consulted and the receipt stamp says so (2562).
+          IN x RE: If required_payload_keys is given, does the payload
+            satisfy the schema predicate before append? (B2-R77, WIRED
+            opt-in.) A rejection appends nothing.
         """
         with self._lock:
             state = self.automaton.state
@@ -669,10 +901,40 @@ class Base120MicroKernel:
                     f"Invariant P-Scope: Subject '{token.subject}' unauthorized for scope '{scope}'"
                 )
 
-            # 3. Append to Ledger and return signed receipt
+            # 3. CO Consultation check (2561): only when a barrier is named.
+            # An APPROVED status read here is always backed by its terminal
+            # receipt, which was appended before the status flipped.
+            barrier_consulted = False
+            if barrier_id is not None:
+                barrier = self.active_barriers.get(barrier_id)
+                if barrier is None:
+                    raise PermissionError(
+                        f"Invariant CO-Consult: Barrier '{barrier_id}' is not registered"
+                    )
+                if barrier.status is not BarrierStatus.APPROVED:
+                    raise PermissionError(
+                        f"Invariant CO-Consult: Barrier '{barrier_id}' is "
+                        f"{barrier.status.value}, not APPROVED"
+                    )
+                barrier_consulted = True
+
+            # 4. IN Predicate check (B2-R77, WIRED opt-in): only when the
+            # caller supplies required_payload_keys. Rejection appends nothing.
+            if required_payload_keys is not None:
+                ok, missing = self.predicates.assert_schema_keys(payload, required_payload_keys)
+                if not ok:
+                    raise PermissionError(
+                        f"Invariant IN-Schema: Payload rejected before append: {missing}"
+                    )
+
+            # 5. Append to Ledger and return hash-chained receipt (B2-R79:
+            # receipts are hash-chained, not signed). The coordinate stamp
+            # attests only what occurred on this path (2562): the quorum
+            # coordinate iff a barrier was actually consulted above; the
+            # true Filter-to-Ledger coordinate otherwise.
             return self.ledger.append(
                 actor=token.subject,
                 action=action,
                 payload=payload,
-                coordinate="CO1.RE1",
+                coordinate="CO1.RE1" if barrier_consulted else "P1.RE1",
             )
