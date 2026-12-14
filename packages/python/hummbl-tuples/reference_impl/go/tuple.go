@@ -1,7 +1,7 @@
-// Package hummbl provides HUMMBL Typed Tuple canonical serialization and hashing.
+// Package hummbl provides HUMMBL Typed Tuple RFC 8785 (JCS) canonical
+// serialization and Git-commit-style transitive SHA-256 hash chaining.
 //
-// Canonical serialization per CANONICAL_SERIALIZATION_v1.md.
-// Produces byte-identical output to the Python, TypeScript, and Rust reference implementations.
+// Produces byte-identical output to Python, TypeScript, and Rust implementations.
 //
 // Zero third-party dependencies — Go stdlib only.
 package hummbl
@@ -11,16 +11,24 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
-// IntegrityFields are excluded from content hash computation.
-var IntegrityFields = map[string]bool{
+// ContentHashExcludeFields are excluded from chain-independent ContentHash().
+var ContentHashExcludeFields = map[string]bool{
 	"previous_hash": true,
 	"args_hash":     true,
 	"signature":     true,
+}
+
+// SignatureOnlyExcludeFields are excluded from transitive Hash().
+var SignatureOnlyExcludeFields = map[string]bool{
+	"signature": true,
 }
 
 // TupleType is a known tuple type constant.
@@ -45,12 +53,15 @@ const (
 	TypeTraceEvidence  TupleType = "TRACE_EVIDENCE"
 )
 
-// TypedTuple is a HUMMBL Typed Tuple (Layer 1 envelope).
+// TypedTuple is a HUMMBL Typed Tuple (Layer 1 envelope + optional Layer 4 fields).
 type TypedTuple struct {
-	TupleType string                 `json:"tuple_type"`
-	ID        string                 `json:"id"`
-	Time      string                 `json:"time"`
-	TupleData map[string]interface{} `json:"tuple_data"`
+	TupleType    string                 `json:"tuple_type"`
+	ID           string                 `json:"id"`
+	Time         string                 `json:"time"`
+	PreviousHash *string                `json:"previous_hash,omitempty"`
+	ArgsHash     *string                `json:"args_hash,omitempty"`
+	Signature    *string                `json:"signature,omitempty"`
+	TupleData    map[string]interface{} `json:"tuple_data"`
 }
 
 // NewTuple creates a tuple with the current UTC time.
@@ -64,67 +75,107 @@ func NewTuple(tupleType string, id string, data map[string]interface{}) *TypedTu
 }
 
 // NewTupleWithTime creates a tuple with an explicit timestamp.
-func NewTupleWithTime(tupleType, id, time string, data map[string]interface{}) *TypedTuple {
+func NewTupleWithTime(tupleType, id, tm string, data map[string]interface{}) *TypedTuple {
 	return &TypedTuple{
 		TupleType: tupleType,
 		ID:        id,
-		Time:      time,
+		Time:      tm,
 		TupleData: data,
 	}
 }
 
-// ToJSON returns the canonical JSON serialization.
+// ToJSON returns the RFC 8785 (JCS) canonical JSON serialization.
 func (t *TypedTuple) ToJSON() string {
-	m := t.toMap()
-	return CanonicalJSON(m)
+	return CanonicalJSON(t.toMap())
 }
 
-// Hash returns the SHA-256 content hash (excludes integrity-layer fields).
+// Hash returns the transitive SHA-256 hash over RFC 8785 canonical JSON.
+// Excludes only signature; includes previous_hash so chained tuples commit
+// transitively to their full ancestry (Git-commit model).
 func (t *TypedTuple) Hash() string {
-	m := t.toMap()
-	removeIntegrityFields(m)
-	canonical := CanonicalJSON(m)
-	return SHA256Hex(canonical)
+	return CanonicalHash(t.toMap())
 }
 
-// WithChain returns a new tuple with previous_hash set (does not mutate).
+// ContentHash returns the chain-independent SHA-256 content hash.
+// Excludes previous_hash, args_hash, and signature.
+func (t *TypedTuple) ContentHash() string {
+	return CanonicalContentHash(t.toMap())
+}
+
+// WithChain returns a new tuple with top-level envelope previous_hash set (does not mutate).
 func (t *TypedTuple) WithChain(previousHash *string) *TypedTuple {
-	data := make(map[string]interface{})
+	data := make(map[string]interface{}, len(t.TupleData))
 	for k, v := range t.TupleData {
 		data[k] = v
 	}
-	if previousHash == nil {
-		delete(data, "previous_hash")
-	} else {
-		data["previous_hash"] = *previousHash
+	var prevCopy *string
+	if previousHash != nil {
+		s := *previousHash
+		prevCopy = &s
+	}
+	var argsCopy *string
+	if t.ArgsHash != nil {
+		s := *t.ArgsHash
+		argsCopy = &s
+	}
+	var sigCopy *string
+	if t.Signature != nil {
+		s := *t.Signature
+		sigCopy = &s
 	}
 	return &TypedTuple{
-		TupleType: t.TupleType,
-		ID:        t.ID,
-		Time:      t.Time,
-		TupleData: data,
+		TupleType:    t.TupleType,
+		ID:           t.ID,
+		Time:         t.Time,
+		PreviousHash: prevCopy,
+		ArgsHash:     argsCopy,
+		Signature:    sigCopy,
+		TupleData:    data,
 	}
 }
 
-// VerifyChain checks that the tuple's previous_hash matches the expected value.
+// VerifyChain checks that the tuple's top-level previous_hash matches expected.
 func (t *TypedTuple) VerifyChain(expected *string) bool {
-	actual, ok := t.TupleData["previous_hash"].(string)
-	if !ok {
-		return expected == nil
+	if t.PreviousHash == nil || expected == nil {
+		return t.PreviousHash == nil && expected == nil
 	}
-	if expected == nil {
+	return *t.PreviousHash == *expected
+}
+
+// VerifySequence verifies full transitive hash-chain integrity across a slice of tuples.
+func VerifySequence(tuples []*TypedTuple, requireGenesis bool) bool {
+	if len(tuples) == 0 {
+		return true
+	}
+	if requireGenesis && tuples[0].PreviousHash != nil {
 		return false
 	}
-	return actual == *expected
+	for i := 1; i < len(tuples); i++ {
+		prevHash := tuples[i-1].Hash()
+		if !tuples[i].VerifyChain(&prevHash) {
+			return false
+		}
+	}
+	return true
 }
 
 func (t *TypedTuple) toMap() map[string]interface{} {
-	return map[string]interface{}{
+	m := map[string]interface{}{
 		"tuple_type": t.TupleType,
 		"id":         t.ID,
 		"time":       t.Time,
 		"tuple_data": t.TupleData,
 	}
+	if t.PreviousHash != nil {
+		m["previous_hash"] = *t.PreviousHash
+	}
+	if t.ArgsHash != nil {
+		m["args_hash"] = *t.ArgsHash
+	}
+	if t.Signature != nil {
+		m["signature"] = *t.Signature
+	}
+	return m
 }
 
 // ParseTuple parses a canonical JSON string into a TypedTuple.
@@ -151,72 +202,110 @@ func ParseTuple(jsonStr string) (*TypedTuple, error) {
 		return nil, fmt.Errorf("missing tuple_data")
 	}
 
-	return &TypedTuple{
+	tup := &TypedTuple{
 		TupleType: tt,
 		ID:        id,
 		Time:      tm,
 		TupleData: data,
-	}, nil
-}
-
-// ---------------------------------------------------------------------------
-// Canonical Serialization (CANONICAL_SERIALIZATION_v1.md)
-// ---------------------------------------------------------------------------
-
-// CanonicalJSON produces canonical JSON: compact, sorted keys, raw UTF-8, nulls omitted.
-func CanonicalJSON(v interface{}) string {
-	sorted := sortKeysDeep(v)
-	return encodeCompact(sorted)
-}
-
-// sortKeysDeep recursively sorts object keys by UTF-8 byte order and omits null values.
-func sortKeysDeep(v interface{}) interface{} {
-	switch val := v.(type) {
-	case map[string]interface{}:
-		keys := make([]string, 0, len(val))
-		for k := range val {
-			if val[k] != nil {
-				keys = append(keys, k)
-			}
-		}
-		sort.Strings(keys) // Go sort.Strings = byte order = UTF-8 code point order for BMP
-
-		result := make(map[string]interface{}, len(keys))
-		for _, k := range keys {
-			result[k] = sortKeysDeep(val[k])
-		}
-		return result
-
-	case []interface{}:
-		result := make([]interface{}, len(val))
-		for i, item := range val {
-			result[i] = sortKeysDeep(item)
-		}
-		return result
-
-	case float64:
-		// Floats: serialize as strings with 4 decimal places
-		if val != float64(int64(val)) {
-			return fmt.Sprintf("%.4f", val)
-		}
-		return v
-
-	default:
-		return v
 	}
+	if s, ok := raw["previous_hash"].(string); ok {
+		tup.PreviousHash = &s
+	}
+	if s, ok := raw["args_hash"].(string); ok {
+		tup.ArgsHash = &s
+	}
+	if s, ok := raw["signature"].(string); ok {
+		tup.Signature = &s
+	}
+	return tup, nil
 }
 
-// encodeCompact encodes a value as compact JSON with no whitespace.
-// We use a custom encoder to ensure no HTML escaping and raw UTF-8.
-func encodeCompact(v interface{}) string {
+// ---------------------------------------------------------------------------
+// Canonical Serialization (RFC 8785 / JCS)
+// ---------------------------------------------------------------------------
+
+// CanonicalJSON produces RFC 8785 (JCS) canonical JSON with recursive null-key omission.
+// Panics on NaN or Infinity (forbidden by RFC 8259/8785).
+func CanonicalJSON(v interface{}) string {
 	var buf strings.Builder
 	encodeValue(&buf, v)
 	return buf.String()
 }
 
+// CanonicalHash computes transitive SHA-256 over RFC 8785 canonical JSON (excludes signature only).
+func CanonicalHash(m map[string]interface{}) string {
+	cleaned := stripFields(m, SignatureOnlyExcludeFields)
+	return SHA256Hex(CanonicalJSON(cleaned))
+}
+
+// CanonicalContentHash computes chain-independent SHA-256 (excludes previous_hash, args_hash, signature).
+func CanonicalContentHash(m map[string]interface{}) string {
+	cleaned := stripFields(m, ContentHashExcludeFields)
+	return SHA256Hex(CanonicalJSON(cleaned))
+}
+
+func compareUTF16(a, b string) bool {
+	au := utf16.Encode([]rune(a))
+	bu := utf16.Encode([]rune(b))
+	n := len(au)
+	if len(bu) < n {
+		n = len(bu)
+	}
+	for i := 0; i < n; i++ {
+		if au[i] != bu[i] {
+			return au[i] < bu[i]
+		}
+	}
+	return len(au) < len(bu)
+}
+
+// FormatJCSNumber formats a finite float64 per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
+func FormatJCSNumber(v float64) string {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		panic(fmt.Sprintf("RFC 8785 forbids non-finite JSON numbers: %v", v))
+	}
+	if v == 0 {
+		return "0"
+	}
+	sign := ""
+	if v < 0 {
+		sign = "-"
+		v = -v
+	}
+
+	// Shortest round-trip scientific notation: e.g., "1.23e-05", "1e+20"
+	raw := strconv.FormatFloat(v, 'e', -1, 64)
+	parts := strings.SplitN(raw, "e", 2)
+	mant := parts[0]
+	exp, _ := strconv.Atoi(parts[1])
+
+	digits := strings.ReplaceAll(mant, ".", "")
+	digits = strings.TrimRight(digits, "0")
+	k := len(digits)
+	n := exp + 1 // v = 0.<digits> * 10^n
+
+	if k <= n && n <= 21 {
+		return sign + digits + strings.Repeat("0", n-k)
+	}
+	if 0 < n && n <= 21 {
+		return sign + digits[:n] + "." + digits[n:]
+	}
+	if -6 < n && n <= 0 {
+		return sign + "0." + strings.Repeat("0", -n) + digits
+	}
+
+	e := n - 1
+	expPart := fmt.Sprintf("e%+d", e)
+	if k == 1 {
+		return sign + digits + expPart
+	}
+	return sign + digits[:1] + "." + digits[1:] + expPart
+}
+
 func encodeValue(buf *strings.Builder, v interface{}) {
 	if v == nil {
-		return // omit nulls
+		buf.WriteString("null")
+		return
 	}
 	switch val := v.(type) {
 	case bool:
@@ -227,39 +316,31 @@ func encodeValue(buf *strings.Builder, v interface{}) {
 		}
 
 	case int:
-		fmt.Fprintf(buf, "%d", val)
+		buf.WriteString(strconv.FormatInt(int64(val), 10))
 	case int64:
-		fmt.Fprintf(buf, "%d", val)
+		buf.WriteString(strconv.FormatInt(val, 10))
 	case float64:
-		if val == float64(int64(val)) {
-			fmt.Fprintf(buf, "%d", int64(val))
-		} else {
-			// Already string-serialized by sortKeysDeep
-			fmt.Fprintf(buf, "%.4f", val)
-		}
+		buf.WriteString(FormatJCSNumber(val))
 
 	case string:
 		encodeString(buf, val)
 
 	case map[string]interface{}:
 		keys := make([]string, 0, len(val))
-		for k := range val {
-			if val[k] != nil {
+		for k, item := range val {
+			if item != nil {
 				keys = append(keys, k)
 			}
 		}
-		sort.Strings(keys)
+		sort.Slice(keys, func(i, j int) bool {
+			return compareUTF16(keys[i], keys[j])
+		})
 
 		buf.WriteByte('{')
-		first := true
-		for _, k := range keys {
-			if val[k] == nil {
-				continue
-			}
-			if !first {
+		for i, k := range keys {
+			if i > 0 {
 				buf.WriteByte(',')
 			}
-			first = false
 			encodeString(buf, k)
 			buf.WriteByte(':')
 			encodeValue(buf, val[k])
@@ -276,15 +357,22 @@ func encodeValue(buf *strings.Builder, v interface{}) {
 		}
 		buf.WriteByte(']')
 
+	case []string:
+		buf.WriteByte('[')
+		for i, item := range val {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			encodeString(buf, item)
+		}
+		buf.WriteByte(']')
+
 	default:
-		// Fallback to json.Marshal for unknown types
 		b, _ := json.Marshal(val)
 		buf.Write(b)
 	}
 }
 
-// encodeString writes a JSON-escaped string to the buffer.
-// Escapes control characters per RFC 8259, keeps non-ASCII as raw UTF-8.
 func encodeString(buf *strings.Builder, s string) {
 	buf.WriteByte('"')
 	for _, r := range s {
@@ -307,7 +395,6 @@ func encodeString(buf *strings.Builder, s string) {
 			if r < 0x20 {
 				fmt.Fprintf(buf, `\u%04x`, r)
 			} else {
-				// Raw UTF-8 — do NOT \u-escape non-ASCII
 				buf.WriteRune(r)
 			}
 		}
@@ -315,16 +402,28 @@ func encodeString(buf *strings.Builder, s string) {
 	buf.WriteByte('"')
 }
 
-// removeIntegrityFields recursively removes integrity-layer fields.
-func removeIntegrityFields(m map[string]interface{}) {
-	for _, field := range []string{"previous_hash", "args_hash", "signature"} {
-		delete(m, field)
-	}
-	if data, ok := m["tuple_data"].(map[string]interface{}); ok {
-		for _, field := range []string{"previous_hash", "args_hash", "signature"} {
-			delete(data, field)
+func stripFields(m map[string]interface{}, exclude map[string]bool) map[string]interface{} {
+	cleaned := make(map[string]interface{}, len(m))
+	for k, v := range m {
+		if exclude[k] || v == nil {
+			continue
 		}
+		if k == "tuple_data" {
+			if td, ok := v.(map[string]interface{}); ok {
+				tdClean := make(map[string]interface{}, len(td))
+				for dk, dv := range td {
+					if exclude[dk] || dv == nil {
+						continue
+					}
+					tdClean[dk] = dv
+				}
+				cleaned[k] = tdClean
+				continue
+			}
+		}
+		cleaned[k] = v
 	}
+	return cleaned
 }
 
 // SHA256Hex computes the SHA-256 hash of a string and returns lowercase hex.
@@ -333,7 +432,6 @@ func SHA256Hex(data string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// utcNow returns the current UTC time in ISO-8601 format (YYYY-MM-DDTHH:MM:SSZ).
 func utcNow() string {
 	return time.Now().UTC().Format("2006-01-02T15:04:05Z")
 }

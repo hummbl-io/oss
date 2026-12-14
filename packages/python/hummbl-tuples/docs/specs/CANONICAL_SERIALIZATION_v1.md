@@ -1,6 +1,6 @@
 # Canonical Tuple Serialization v1
 
-Status: candidate
+Status: v2 (RFC 8785 / JCS — adopted in `hummbl-tuples` 0.3.0)
 Scope: cross-language byte-identical serialization for HUMMBL tuples
 Related: TUPLES_v2.md, HASH_CHAINING_DESIGN.md, conformance/spec.md, issue #33
 
@@ -42,20 +42,21 @@ produce byte-identical output for the same logical tuple.
   - This means the canonical form is NOT ASCII-safe — it contains raw UTF-8 bytes
   - Transport layers that require ASCII safety must apply base64 or similar AFTER canonical serialization
 
-### 3.3 Numbers
+### 3.3 Numbers (RFC 8785 §3.2.2.3 / ECMAScript `Number::toString`)
 
-- **Integers:** bare digits, no leading zeros, no `+` sign, no decimal point
-  - `42` not `42.0`, not `+42`, not `042`
-- **Floats:** serialized as strings with fixed 4 decimal places
-  - `"0.7500"` not `0.75`, not `0.75000000000000004`
-  - Rationale: float binary representation differs across languages (IEEE 754 is
-    consistent, but string conversion is not). String-serializing with fixed
-    precision eliminates the entire class of float-formatting bugs.
-  - The string is quoted in JSON: `"0.7500"`
-  - Consumers parse the string to float when needed
-  - `0.0` → `"0.0000"`, `1.0` → `"1.0000"`, `0.1` → `"0.1000"`
-  - Negative: `-0.5` → `"-0.5000"`
-  - Special values: `NaN`, `Infinity`, `-Infinity` → `"NaN"`, `"Infinity"`, `"-Infinity"`
+- **Standard:** Exact **RFC 8785 (JCS)** shortest round-trip IEEE-754 representation
+  (matching ECMAScript `Number::toString` / `JSON.stringify` for finite numbers).
+- **Zero / integer-valued floats:** `0.0` and `-0.0` → `0`; `1.0` → `1`; `42.0` → `42`
+  (eliminates cross-language `int` vs `float` divergence across Python, JS/TS, Go, and Rust).
+- **Fractional & scientific boundaries:**
+  - Fixed notation for `1e-6 <= |x| < 1e21`: `0.75`, `0.00001`, `0.000001`, `100000000000000000000`
+  - Exponential notation for `|x| < 1e-6` or `|x| >= 1e21`: `1e-7`, `1e+21`, `1e+30`
+- **Non-finite numbers forbidden:** `NaN`, `+Infinity`, and `-Infinity` are invalid per
+  RFC 8259 / RFC 8785 and MUST raise an error at serialization time.
+- **Why v1 4-decimal stringification was replaced in 0.3.0:**
+  - Truncating to 4dp caused silent hash collisions on small floats (`0.00001` vs `0.00004`),
+  - Round-half-to-even (Python) diverged from round-half-away-from-zero (JS `toFixed`),
+  - Emitting quoted strings for numeric fields violated HUMMBL's own JSON Schemas (`"type": "number"`).
 
 ### 3.4 Null and Absent
 
@@ -73,59 +74,34 @@ produce byte-identical output for the same logical tuple.
 
 - `true` or `false` (lowercase, per JSON spec)
 
-## 4. Key Ordering (Unicode Collation)
+## 4. Key Ordering (RFC 8785 §3.2.3 — UTF-16 Code Units)
 
-Keys are sorted by **UTF-8 code point order** (not locale-dependent string comparison).
+Keys are sorted by **UTF-16 code-unit order** per RFC 8785 §3.2.3 (identical to
+UTF-8 byte order for all ASCII and Basic Multilingual Plane U+0000–U+FFFF keys,
+and exact across astral U+10000+ keys):
 
-This is the same as:
-- Python's `sorted()` on `str` (code point order)
-- Rust's `BTreeMap<String, _>` (byte order for UTF-8 strings, which is code point order for BMP)
-- Go's `sort.Strings()` (byte order, same as code point order for UTF-8)
+- Python: `sorted(keys, key=lambda s: s.encode("utf-16-be"))`
+- TypeScript/JavaScript: `keys.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))`
+- Go: compare `utf16.Encode([]rune(a))` vs `utf16.Encode([]rune(b))`
+- Rust: `keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()))`
 
-This is NOT the same as:
-- JavaScript's `Array.prototype.sort()` with default comparator (converts to string, then UTF-16 code unit order — differs for non-BMP characters)
-- Locale-dependent collation (e.g., `Intl.Collator`)
+## 5. Hash Computation (Transitive `.hash` vs. Chain-Independent `.content_hash`)
 
-**For ASCII keys** (which covers all current HUMMBL tuple fields): all implementations agree.
-**For non-ASCII keys** (future-proofing for non-English field names): implementations MUST
-sort by UTF-8 byte order, which is equivalent to Unicode code point order for the Basic
-Multilingual Plane.
+As of `hummbl-tuples` 0.3.0, two explicit SHA-256 digests are defined over RFC 8785
+canonical JSON (UTF-8 bytes, lowercase 64-char hex):
 
-**Implementation note for TypeScript/JavaScript:** do NOT use `Array.prototype.sort()`
-with default comparator. Use:
-```typescript
-keys.sort((a, b) => {
-  const aBuf = Buffer.from(a, 'utf-8');
-  const bBuf = Buffer.from(b, 'utf-8');
-  return Buffer.compare(aBuf, bBuf);
-});
-```
-
-## 5. Hash Computation
-
-The content hash of a tuple is computed over its canonical JSON form with
-integrity-layer fields removed (per HASH_CHAINING_DESIGN.md):
-
-```
-1. Serialize the tuple to canonical JSON (§3)
-2. Remove integrity-layer fields: previous_hash, args_hash, signature
-3. Re-serialize with sorted keys (removing fields may change key set)
-4. Compute SHA-256 over the UTF-8 bytes of the result
-5. The hash is a lowercase hex string (64 characters)
-```
-
-**Reconciliation of existing implementations:**
-- `hummbl_tuples/base.py` currently excludes: `timestamp, previous_hash, args_hash, signature`
-- `basen_tuple.py` currently excludes: `signature` only
-- **Canonical (this spec):** exclude `previous_hash, args_hash, signature` only
-  - `timestamp` is not a field in TUPLES v2 (it's `time` in Layer 1) — the exclusion in
-    `base.py` is a legacy alias and should be removed
-  - `args_hash` is excluded because it is itself a hash of tool arguments (including it
-    would create a circular dependency if args_hash is computed over the tuple)
-  - `signature` is excluded because it is computed over the content hash (including it
-    would be circular)
-  - `previous_hash` is excluded because chaining links are set after creation (per
-    HASH_CHAINING_DESIGN.md §4)
+1. **Transitive hash (`.hash` / `canonical_hash`) — default for chaining and signing:**
+   - Excludes **only `signature`**.
+   - **Includes `previous_hash`** (top-level envelope field across all 4 languages) and
+     `args_hash` when present.
+   - Commits transitively to the entire ancestry (Git-commit model): tampering with any
+     ancestor changes its hash, propagating through every downstream `previous_hash` to
+     the tip hash.
+2. **Content hash (`.content_hash` / `canonical_content_hash`) — chain-independent identity:**
+   - Excludes `previous_hash`, `args_hash`, and `signature`.
+   - Stable across chain positions for content deduplication.
+   - For unchained tuples (`previous_hash` absent/null and `args_hash` absent),
+     `tuple.hash == tuple.content_hash`.
 
 ## 6. Separator Standard
 

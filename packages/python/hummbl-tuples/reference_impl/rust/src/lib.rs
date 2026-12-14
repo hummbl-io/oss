@@ -1,33 +1,42 @@
 //! HUMMBL Typed Tuple Rust Reference Implementation
 //!
-//! Canonical serialization per CANONICAL_SERIALIZATION_v1.md.
-//! Produces byte-identical output to the Python and TypeScript reference implementations.
+//! Canonical serialization per RFC 8785 (JCS) and CANONICAL_SERIALIZATION_v1.md (v2).
+//! Transitive Git-commit-style hash chaining with top-level envelope `previous_hash`.
+//! Produces byte-identical output to Python, TypeScript, and Go implementations.
 //!
-//! Zero third-party dependencies beyond serde_json (for JSON) and sha2 (for SHA-256).
+//! Zero third-party dependencies beyond serde_json and sha2.
 
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-/// Integrity-layer fields excluded from content hash computation.
-const INTEGRITY_FIELDS: &[&str] = &["previous_hash", "args_hash", "signature"];
+/// Fields excluded from transitive `hash()` (only signature).
+const SIGNATURE_ONLY_EXCLUDE: &[&str] = &["signature"];
 
-/// A HUMMBL Typed Tuple (Layer 1 envelope).
+/// Fields excluded from chain-independent `content_hash()`.
+const CONTENT_HASH_EXCLUDE: &[&str] = &["previous_hash", "args_hash", "signature"];
+
+/// A HUMMBL Typed Tuple (Layer 1 envelope + optional Layer 4 integrity fields).
 #[derive(Debug, Clone)]
 pub struct TypedTuple {
     pub tuple_type: String,
     pub id: String,
     pub time: String,
+    pub previous_hash: Option<String>,
+    pub args_hash: Option<String>,
+    pub signature: Option<String>,
     pub tuple_data: Map<String, Value>,
 }
 
 impl TypedTuple {
     /// Create a new tuple with the given type, id, and data.
-    /// Time defaults to current UTC in ISO-8601 format.
     pub fn new(tuple_type: &str, id: &str, tuple_data: Map<String, Value>) -> Self {
         Self {
             tuple_type: tuple_type.to_string(),
             id: id.to_string(),
             time: utc_now(),
+            previous_hash: None,
+            args_hash: None,
+            signature: None,
             tuple_data,
         }
     }
@@ -43,60 +52,82 @@ impl TypedTuple {
             tuple_type: tuple_type.to_string(),
             id: id.to_string(),
             time: time.to_string(),
+            previous_hash: None,
+            args_hash: None,
+            signature: None,
             tuple_data,
         }
     }
 
-    /// Convert to a JSON object (Map) with envelope structure.
+    /// Convert to a JSON object (Map) with canonical envelope structure.
     pub fn to_map(&self) -> Map<String, Value> {
         let mut map = Map::new();
         map.insert("tuple_type".to_string(), Value::String(self.tuple_type.clone()));
         map.insert("id".to_string(), Value::String(self.id.clone()));
         map.insert("time".to_string(), Value::String(self.time.clone()));
+        if let Some(ref prev) = self.previous_hash {
+            map.insert("previous_hash".to_string(), Value::String(prev.clone()));
+        }
+        if let Some(ref ah) = self.args_hash {
+            map.insert("args_hash".to_string(), Value::String(ah.clone()));
+        }
+        if let Some(ref sig) = self.signature {
+            map.insert("signature".to_string(), Value::String(sig.clone()));
+        }
         map.insert("tuple_data".to_string(), Value::Object(self.tuple_data.clone()));
         map
     }
 
-    /// Canonical JSON serialization (compact, sorted keys, raw UTF-8).
+    /// RFC 8785 (JCS) canonical JSON serialization.
     pub fn to_json(&self) -> String {
         canonical_json(&Value::Object(self.to_map()))
     }
 
-    /// SHA-256 content hash (excludes integrity-layer fields).
+    /// Transitive SHA-256 hash over RFC 8785 canonical JSON (excludes only `signature`).
+    /// Includes `previous_hash` so every chained tuple commits to its full ancestry.
     pub fn hash(&self) -> String {
-        let mut map = self.to_map();
-        remove_integrity_fields(&mut map);
-        let canonical = canonical_json(&Value::Object(map));
-        let digest = Sha256::digest(canonical.as_bytes());
-        format!("{:x}", digest)
+        canonical_hash(&self.to_map())
     }
 
-    /// Add chain link (returns a new tuple, does not mutate).
+    /// Chain-independent SHA-256 content hash (excludes `previous_hash`, `args_hash`, `signature`).
+    pub fn content_hash(&self) -> String {
+        canonical_content_hash(&self.to_map())
+    }
+
+    /// Add or clear top-level envelope `previous_hash` (returns new tuple).
     pub fn with_chain(&self, previous_hash: Option<&str>) -> Self {
-        let mut data = self.tuple_data.clone();
-        match previous_hash {
-            Some(h) => {
-                data.insert("previous_hash".to_string(), Value::String(h.to_string()));
-            }
-            None => {
-                data.remove("previous_hash");
-            }
-        }
         Self {
             tuple_type: self.tuple_type.clone(),
             id: self.id.clone(),
             time: self.time.clone(),
-            tuple_data: data,
+            previous_hash: previous_hash.map(|s| s.to_string()),
+            args_hash: self.args_hash.clone(),
+            signature: self.signature.clone(),
+            tuple_data: self.tuple_data.clone(),
         }
     }
 
-    /// Verify chain link against an expected predecessor hash.
+    /// Verify that top-level `previous_hash` matches expected predecessor hash.
     pub fn verify_chain(&self, expected: Option<&str>) -> bool {
-        match self.tuple_data.get("previous_hash") {
-            Some(Value::String(actual)) => expected == Some(actual.as_str()),
-            _ => expected.is_none(),
+        self.previous_hash.as_deref() == expected
+    }
+}
+
+/// Verify full transitive hash-chain integrity across an ordered slice of tuples.
+pub fn verify_sequence(tuples: &[TypedTuple], require_genesis: bool) -> bool {
+    if tuples.is_empty() {
+        return true;
+    }
+    if require_genesis && tuples[0].previous_hash.is_some() {
+        return false;
+    }
+    for pair in tuples.windows(2) {
+        let prev_hash = pair[0].hash();
+        if !pair[1].verify_chain(Some(prev_hash.as_str())) {
+            return false;
         }
     }
+    true
 }
 
 /// Parse a tuple from a JSON string.
@@ -125,69 +156,180 @@ pub fn parse_tuple(json: &str) -> Result<TypedTuple, String> {
         .ok_or("Missing tuple_data")?
         .clone();
 
+    let previous_hash = obj.get("previous_hash").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let args_hash = obj.get("args_hash").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let signature = obj.get("signature").and_then(|v| v.as_str()).map(|s| s.to_string());
+
     Ok(TypedTuple {
         tuple_type,
         id,
         time,
+        previous_hash,
+        args_hash,
+        signature,
         tuple_data,
     })
 }
 
 // ---------------------------------------------------------------------------
-// Canonical Serialization (CANONICAL_SERIALIZATION_v1.md)
+// Canonical Serialization (RFC 8785 / JCS)
 // ---------------------------------------------------------------------------
 
-/// Canonical JSON: compact, keys sorted by UTF-8 byte order, raw UTF-8, nulls omitted.
-pub fn canonical_json(value: &Value) -> String {
-    let sorted = sort_keys_deep(value);
-    // serde_json with compact form (no whitespace)
-    serde_json::to_string(&sorted).unwrap_or_default()
+/// Format a finite f64 per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
+pub fn format_jcs_f64(value: f64) -> String {
+    assert!(
+        value.is_finite(),
+        "RFC 8785 forbids non-finite JSON numbers: {}",
+        value
+    );
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    let ax = value.abs();
+
+    // Rust `{:e}` uses Dragonbox/Grisu3 shortest round-trip representation.
+    let raw = format!("{:e}", ax);
+    let (mant, exp_str) = raw.split_once('e').expect("scientific format contains e");
+    let exp: i32 = exp_str.parse().expect("valid exponent");
+
+    let digits_raw: String = mant.chars().filter(|&c| c != '.').collect();
+    let digits = digits_raw.trim_end_matches('0');
+    let k = digits.len() as i32;
+    let n = exp + 1;
+
+    if k <= n && n <= 21 {
+        return format!("{}{}{}", sign, digits, "0".repeat((n - k) as usize));
+    }
+    if 0 < n && n <= 21 {
+        let split = n as usize;
+        return format!("{}{}.{}", sign, &digits[..split], &digits[split..]);
+    }
+    if -6 < n && n <= 0 {
+        return format!("{}0.{}{}", sign, "0".repeat((-n) as usize), digits);
+    }
+
+    let e = n - 1;
+    let exp_part = if e >= 0 {
+        format!("e+{}", e)
+    } else {
+        format!("e{}", e)
+    };
+    if k == 1 {
+        format!("{}{}{}", sign, digits, exp_part)
+    } else {
+        format!("{}{}.{}{}", sign, &digits[..1], &digits[1..], exp_part)
+    }
 }
 
-/// Recursively sort object keys by UTF-8 byte order and omit null values.
-fn sort_keys_deep(value: &Value) -> Value {
+fn encode_jcs_string(s: &str, out: &mut String) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{0009}' => out.push_str("\\t"),
+            '\u{000A}' => out.push_str("\\n"),
+            '\u{000C}' => out.push_str("\\f"),
+            '\u{000D}' => out.push_str("\\r"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn encode_jcs(value: &Value, out: &mut String) {
     match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            // Sort by UTF-8 byte order (Rust String comparison is byte order for UTF-8)
-            keys.sort();
-            let mut result = Map::new();
-            for key in keys {
-                let val = &map[key];
-                if val.is_null() {
-                    continue; // omit nulls
-                }
-                result.insert(key.clone(), sort_keys_deep(val));
-            }
-            Value::Object(result)
-        }
-        Value::Array(arr) => {
-            Value::Array(arr.iter().map(sort_keys_deep).collect())
-        }
-        // Floats: serialize as strings with 4 decimal places
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Number(n) => {
-            if let Some(f) = n.as_f64() {
-                if !f.is_nan() && !f.is_infinite() && f.fract() != 0.0 {
-                    return Value::String(format!("{:.4}", f));
-                }
+            if let Some(i) = n.as_i64() {
+                out.push_str(&i.to_string());
+            } else if let Some(u) = n.as_u64() {
+                out.push_str(&u.to_string());
+            } else if let Some(f) = n.as_f64() {
+                out.push_str(&format_jcs_f64(f));
             }
-            value.clone()
         }
-        _ => value.clone(),
+        Value::String(s) => encode_jcs_string(s, out),
+        Value::Array(arr) => {
+            out.push('[');
+            for (i, item) in arr.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                encode_jcs(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map
+                .iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, _)| k)
+                .collect();
+            // Sort by UTF-16 code units per RFC 8785 §3.2.3
+            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+
+            out.push('{');
+            for (i, k) in keys.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                encode_jcs_string(k, out);
+                out.push(':');
+                encode_jcs(&map[*k], out);
+            }
+            out.push('}');
+        }
     }
 }
 
-/// Recursively remove integrity-layer fields from a JSON value.
-fn remove_integrity_fields(value: &mut Map<String, Value>) {
-    for field in INTEGRITY_FIELDS {
-        value.remove(*field);
-    }
-    // Also remove from nested objects in tuple_data
-    if let Some(Value::Object(data)) = value.get_mut("tuple_data") {
-        for field in INTEGRITY_FIELDS {
-            data.remove(*field);
+/// Canonical JSON per RFC 8785 (JCS) with recursive null-property omission.
+pub fn canonical_json(value: &Value) -> String {
+    let mut out = String::new();
+    encode_jcs(value, &mut out);
+    out
+}
+
+fn strip_fields(map: &Map<String, Value>, exclude: &[&str]) -> Map<String, Value> {
+    let mut cleaned = Map::new();
+    for (k, v) in map {
+        if exclude.contains(&k.as_str()) || v.is_null() {
+            continue;
         }
+        if k == "tuple_data" {
+            if let Value::Object(td) = v {
+                let mut td_clean = Map::new();
+                for (dk, dv) in td {
+                    if exclude.contains(&dk.as_str()) || dv.is_null() {
+                        continue;
+                    }
+                    td_clean.insert(dk.clone(), dv.clone());
+                }
+                cleaned.insert(k.clone(), Value::Object(td_clean));
+                continue;
+            }
+        }
+        cleaned.insert(k.clone(), v.clone());
     }
+    cleaned
+}
+
+/// Transitive SHA-256 hash over RFC 8785 canonical JSON (excludes signature only).
+pub fn canonical_hash(map: &Map<String, Value>) -> String {
+    let cleaned = strip_fields(map, SIGNATURE_ONLY_EXCLUDE);
+    sha256_hex(&canonical_json(&Value::Object(cleaned)))
+}
+
+/// Chain-independent SHA-256 content hash (excludes previous_hash, args_hash, signature).
+pub fn canonical_content_hash(map: &Map<String, Value>) -> String {
+    let cleaned = strip_fields(map, CONTENT_HASH_EXCLUDE);
+    sha256_hex(&canonical_json(&Value::Object(cleaned)))
 }
 
 /// Compute SHA-256 hex digest of a string.
@@ -196,14 +338,12 @@ pub fn sha256_hex(data: &str) -> String {
     format!("{:x}", digest)
 }
 
-/// Current UTC time in ISO-8601 format (YYYY-MM-DDTHH:MM:SSZ).
 fn utc_now() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    // Simple UTC formatting without chrono dependency
     let (year, month, day, hour, min, sec) = unix_to_utc(secs);
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
@@ -211,8 +351,6 @@ fn utc_now() -> String {
     )
 }
 
-/// Convert Unix timestamp to UTC date-time components.
-/// Uses the civil-from-days algorithm by Howard Hinnant.
 fn unix_to_utc(secs: u64) -> (u32, u32, u32, u32, u32, u32) {
     let days = (secs / 86400) as i64;
     let remainder = secs % 86400;
@@ -220,7 +358,6 @@ fn unix_to_utc(secs: u64) -> (u32, u32, u32, u32, u32, u32) {
     let min = ((remainder % 3600) / 60) as u32;
     let sec = (remainder % 60) as u32;
 
-    // Days since 1970-01-01 → calendar date
     let z = days + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
     let doe = (z - era * 146097) as u64;
@@ -239,6 +376,8 @@ fn unix_to_utc(secs: u64) -> (u32, u32, u32, u32, u32, u32) {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::fs;
+    use std::path::PathBuf;
 
     #[test]
     fn test_canonical_json_basic() {
@@ -252,7 +391,6 @@ mod tests {
             }
         });
         let canonical = canonical_json(&input);
-        // Keys should be sorted: agent, id, objective, time, tuple_data, tuple_type
         assert!(canonical.contains("\"agent\":\"test-agent\""));
         assert!(!canonical.contains(" "));
     }
@@ -260,64 +398,80 @@ mod tests {
     #[test]
     fn test_canonical_json_sorted_keys() {
         let input = json!({"z": 1, "a": 2, "m": 3});
-        let canonical = canonical_json(&input);
-        assert_eq!(canonical, r#"{"a":2,"m":3,"z":1}"#);
+        assert_eq!(canonical_json(&input), r#"{"a":2,"m":3,"z":1}"#);
     }
 
     #[test]
     fn test_canonical_json_omits_null() {
         let input = json!({"a": null, "b": 1});
-        let canonical = canonical_json(&input);
-        assert_eq!(canonical, r#"{"b":1}"#);
+        assert_eq!(canonical_json(&input), r#"{"b":1}"#);
     }
 
     #[test]
-    fn test_canonical_json_float() {
-        let input = json!({"confidence": 0.75});
-        let canonical = canonical_json(&input);
-        assert_eq!(canonical, r#"{"confidence":"0.7500"}"#);
+    fn test_canonical_json_jcs_numbers() {
+        assert_eq!(format_jcs_f64(0.0), "0");
+        assert_eq!(format_jcs_f64(-0.0), "0");
+        assert_eq!(format_jcs_f64(1.0), "1");
+        assert_eq!(format_jcs_f64(0.75), "0.75");
+        assert_eq!(format_jcs_f64(0.00001), "0.00001");
+        assert_eq!(format_jcs_f64(1e-6), "0.000001");
+        assert_eq!(format_jcs_f64(1e-7), "1e-7");
+        assert_eq!(format_jcs_f64(1e20), "100000000000000000000");
+        assert_eq!(format_jcs_f64(1e21), "1e+21");
     }
 
     #[test]
-    fn test_tuple_hash_excludes_integrity() {
-        let mut data = Map::new();
-        data.insert("previous_hash".to_string(), Value::String("abc123".to_string()));
-        data.insert("objective".to_string(), Value::String("test".to_string()));
+    fn test_transitive_chain_detects_prefix_splice() {
+        let a = TypedTuple::with_time("CONTRACT", "a", "2026-01-01T00:00:00Z", Map::new());
+        let b = TypedTuple::with_time("EVIDENCE", "b", "2026-01-01T00:00:01Z", Map::new())
+            .with_chain(Some(&a.hash()));
+        let c = TypedTuple::with_time("ATTEST", "c", "2026-01-01T00:00:02Z", Map::new())
+            .with_chain(Some(&b.hash()));
 
-        let tuple = TypedTuple::with_time("CONTRACT", "t1", "2026-01-01T00:00:00Z", data);
-        let hash = tuple.hash();
-        assert_eq!(hash.len(), 64); // SHA-256 hex
+        assert!(verify_sequence(&[a.clone(), b.clone(), c.clone()], true));
 
-        // Hash should be the same without previous_hash
-        let mut data2 = Map::new();
-        data2.insert("objective".to_string(), Value::String("test".to_string()));
-        let tuple2 = TypedTuple::with_time("CONTRACT", "t1", "2026-01-01T00:00:00Z", data2);
-        assert_eq!(hash, tuple2.hash());
+        // Attacker replaces A with A_evil and relinks B -> B's transitive hash MUST change!
+        let mut evil_data = Map::new();
+        evil_data.insert("event".to_string(), Value::String("TAMPERED".to_string()));
+        let a_evil = TypedTuple::with_time("CONTRACT", "a", "2026-01-01T00:00:00Z", evil_data);
+        let b_spliced = b.with_chain(Some(&a_evil.hash()));
+
+        assert_eq!(b.content_hash(), b_spliced.content_hash());
+        assert_ne!(b.hash(), b_spliced.hash());
+        assert!(!c.verify_chain(Some(&b_spliced.hash())));
+        assert!(!verify_sequence(&[a_evil, b_spliced, c], true));
     }
 
     #[test]
-    fn test_chain_linking() {
-        let data = Map::new();
-        let tuple = TypedTuple::with_time("EVIDENCE", "e1", "2026-01-01T00:00:00Z", data);
-        let chained = tuple.with_chain(Some("prev-hash-123"));
-        assert!(chained.verify_chain(Some("prev-hash-123")));
-        assert!(!chained.verify_chain(Some("wrong-hash")));
-        assert!(!chained.verify_chain(None));
-    }
+    fn test_cross_language_conformance_vectors() {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.pop(); // reference_impl/
+        path.push("conformance_vectors.jsonl");
 
-    #[test]
-    fn test_parse_tuple() {
-        let json = r#"{"tuple_type":"CONTRACT","id":"c1","time":"2026-01-01T00:00:00Z","tuple_data":{"objective":"test"}}"#;
-        let tuple = parse_tuple(json).unwrap();
-        assert_eq!(tuple.tuple_type, "CONTRACT");
-        assert_eq!(tuple.id, "c1");
-        assert_eq!(tuple.time, "2026-01-01T00:00:00Z");
-        assert_eq!(tuple.tuple_data.get("objective").unwrap(), "test");
-    }
+        let content = fs::read_to_string(&path).expect("read conformance_vectors.jsonl");
+        let mut count = 0;
+        for line in content.lines().filter(|l| !l.trim().is_empty()) {
+            let v: Value = serde_json::from_str(line).expect("parse vector JSON");
+            let name = v["name"].as_str().unwrap();
+            let tuple_val = &v["tuple"];
+            let expected_cj = v["canonical_json"].as_str().unwrap();
+            let expected_hash = v["hash"].as_str().unwrap();
+            let expected_content_hash = v["content_hash"].as_str().unwrap();
 
-    #[test]
-    fn test_sha256() {
-        let hash = sha256_hex("hello");
-        assert_eq!(hash, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+            let actual_cj = canonical_json(tuple_val);
+            let obj = tuple_val.as_object().unwrap();
+            let actual_hash = canonical_hash(obj);
+            let actual_content_hash = canonical_content_hash(obj);
+
+            assert_eq!(actual_cj, expected_cj, "canonical_json mismatch on {}", name);
+            assert_eq!(actual_hash, expected_hash, "hash mismatch on {}", name);
+            assert_eq!(
+                actual_content_hash, expected_content_hash,
+                "content_hash mismatch on {}",
+                name
+            );
+            count += 1;
+        }
+        assert!(count >= 20, "expected >=20 conformance vectors, got {}", count);
     }
 }

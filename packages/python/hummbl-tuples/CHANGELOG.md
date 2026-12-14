@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+### Breaking Changes
+- **RFC 8785 (JCS) canonical serialization:** `TypedTuple.to_json()`, `TypedTuple.hash`,
+  and `reference_impl/` (Python, TypeScript, Go, Rust) now implement RFC 8785 (JCS) —
+  compact JSON, UTF-16 code-unit key sort, ES6 shortest round-trip numbers (replacing
+  bespoke 4-decimal float stringification that caused cross-language divergence on `0.0`
+  and precision collisions below `1e-4`), raw UTF-8 strings, and recursive `None` omission.
+  Non-finite floats (`NaN`, `+/-Infinity`) raise `ValueError`.
+- **Transitive Git-commit-style hash chaining:** `TypedTuple.hash` now excludes only
+  `signature` and **includes `previous_hash`**, so every chained tuple's hash commits
+  transitively to its full ancestry (fixing a 3-node prefix-splice vulnerability). Use
+  `TypedTuple.content_hash` for chain-independent content deduplication (excludes
+  `previous_hash`, `args_hash`, and `signature`).
+- **Top-level `previous_hash` envelope parity:** TypeScript, Go, and Rust reference
+  implementations now place `previous_hash` at the top-level envelope, matching Python
+  `IDPTuple` and `schemas/extensions/hash_chaining.schema.json`.
+
+### Added
+- `hummbl_tuples.canonical` stdlib-only RFC 8785 (JCS) module (`canonical_json`,
+  `canonical_hash`, `canonical_content_hash`, `format_jcs_number`).
+- `TypedTuple.content_hash` property and `verify_sequence(tuples, require_genesis=True)`.
+- 22 cross-language RFC 8785 + transitive hash-chain conformance vectors verified
+  byte-identically across Python, TypeScript, Go, and Rust.
+- Real transitive chain hashes in `examples/hash_chaining/chain_step{1,2,3}.json`.
+
 ## [0.2.2] - 2026-09-21
 
 ### Changed

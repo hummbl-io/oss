@@ -1,8 +1,9 @@
 /**
  * HUMMBL Tuple TypeScript Reference Implementation
  *
- * Canonical serialization per CANONICAL_SERIALIZATION_v1.md.
- * Produces byte-identical output to the Python reference implementation.
+ * Canonical serialization per RFC 8785 (JCS) and CANONICAL_SERIALIZATION_v1.md (v2).
+ * Transitive Git-commit-style hash chaining with top-level envelope ``previous_hash``.
+ * Produces byte-identical output to Python, Go, and Rust implementations.
  *
  * Zero third-party dependencies — Node.js stdlib only.
  */
@@ -57,128 +58,130 @@ export interface TypedTuple {
   id: string;
   time: string; // ISO 8601 UTC
   tuple_data: TupleData;
+  previous_hash?: string | null;
+  args_hash?: string | null;
+  signature?: string | null;
+  [key: string]: unknown;
 }
 
 // ---------------------------------------------------------------------------
-// Canonical Serialization (CANONICAL_SERIALIZATION_v1.md)
+// Canonical Serialization (RFC 8785 / JCS)
 // ---------------------------------------------------------------------------
 
 /**
- * Sort keys by UTF-8 code point order (NOT JavaScript's default UTF-16 sort).
- * This is critical for byte-identical cross-language hashing.
+ * Sort keys by UTF-16 code-unit order per RFC 8785 §3.2.3.
+ * JavaScript's relational comparison (< / >) compares strings by UTF-16 code unit.
  */
-function compareKeysUtf8(a: string, b: string): number {
-  const aBuf = Buffer.from(a, 'utf-8');
-  const bBuf = Buffer.from(b, 'utf-8');
-  return Buffer.compare(aBuf, bBuf);
+function compareKeysUtf16(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 /**
- * Recursively sort object keys by UTF-8 code point order.
- * Handles nested objects. Preserves array insertion order.
- */
-function sortKeysDeep(obj: unknown): unknown {
-  if (obj === null || obj === undefined) return undefined;
-  if (Array.isArray(obj)) {
-    return obj.map(sortKeysDeep);
-  }
-  if (typeof obj === 'object') {
-    const result: Record<string, unknown> = {};
-    const keys = Object.keys(obj as Record<string, unknown>).sort(compareKeysUtf8);
-    for (const key of keys) {
-      const val = (obj as Record<string, unknown>)[key];
-      if (val === null || val === undefined) continue; // omit null/absent
-      result[key] = sortKeysDeep(val);
-    }
-    return result;
-  }
-  if (typeof obj === 'number' && !Number.isInteger(obj)) {
-    // Floats: serialize as strings with 4 decimal places
-    if (Number.isNaN(obj)) return 'NaN';
-    if (obj === Infinity) return 'Infinity';
-    if (obj === -Infinity) return '-Infinity';
-    return obj.toFixed(4);
-  }
-  return obj;
-}
-
-/**
- * Canonical JSON serialization.
+ * Recursively encode a value to RFC 8785 (JCS) canonical JSON.
  *
- * Rules (CANONICAL_SERIALIZATION_v1.md §3):
+ * Rules:
  * - Compact separators (no whitespace)
- * - Keys sorted by UTF-8 code point order
- * - Non-ASCII emitted as raw UTF-8 (not \u-escaped)
- * - Null/undefined values omitted
- * - Floats serialized as strings with 4 decimal places
+ * - Keys sorted by UTF-16 code-unit order (RFC 8785 §3.2.3)
+ * - ES6 shortest round-trip numbers via JSON.stringify; rejects NaN/Infinity
+ * - Non-ASCII emitted as raw UTF-8
+ * - Null/undefined object properties omitted recursively (HUMMBL convention)
  * - Arrays preserve insertion order
  */
-export function canonicalJson(obj: unknown): string {
-  const sorted = sortKeysDeep(obj);
-  // JSON.stringify with no replacer and no space produces compact form.
-  // We need to ensure non-ASCII is NOT \u-escaped.
-  // JSON.stringify does NOT escape non-ASCII by default in Node.js.
-  return JSON.stringify(sorted);
-}
-
-// ---------------------------------------------------------------------------
-// Hash Computation (CANONICAL_SERIALIZATION_v1.md §5)
-// ---------------------------------------------------------------------------
-
-/** Integrity-layer fields excluded from content hash. */
-const INTEGRITY_FIELDS = new Set(['previous_hash', 'args_hash', 'signature']);
-
-/**
- * Recursively remove integrity-layer fields from an object.
- */
-function removeIntegrityFields(obj: unknown): unknown {
-  if (obj === null || obj === undefined) return undefined;
-  if (Array.isArray(obj)) {
-    return obj.map(removeIntegrityFields);
+export function canonicalJson(value: unknown): string {
+  if (value === null || value === undefined) {
+    return 'null';
   }
-  if (typeof obj === 'object') {
-    const result: Record<string, unknown> = {};
-    const o = obj as Record<string, unknown>;
-    for (const key of Object.keys(o)) {
-      if (INTEGRITY_FIELDS.has(key)) continue;
-      if (o[key] === null || o[key] === undefined) continue;
-      result[key] = removeIntegrityFields(o[key]);
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false';
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new RangeError(`RFC 8785 forbids non-finite JSON numbers: ${String(value)}`);
     }
-    return result;
+    return JSON.stringify(Object.is(value, -0) ? 0 : value);
   }
-  return obj;
+  if (typeof value === 'string') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return '[' + value.map((item) => canonicalJson(item)).join(',') + ']';
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj).sort(compareKeysUtf16);
+    const parts: string[] = [];
+    for (const key of keys) {
+      const v = obj[key];
+      if (v === null || v === undefined) continue;
+      parts.push(`${JSON.stringify(key)}:${canonicalJson(v)}`);
+    }
+    return '{' + parts.join(',') + '}';
+  }
+  throw new TypeError(`Unsupported type for JCS canonicalization: ${typeof value}`);
+}
+
+// ---------------------------------------------------------------------------
+// Hash Computation (Git-commit transitive model + chain-independent contentHash)
+// ---------------------------------------------------------------------------
+
+const SIGNATURE_ONLY_EXCLUDE = new Set(['signature']);
+const CONTENT_HASH_EXCLUDE = new Set(['previous_hash', 'args_hash', 'signature']);
+
+function stripFields(
+  obj: Record<string, unknown>,
+  exclude: Set<string>,
+): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (exclude.has(k) || v === null || v === undefined) continue;
+    if (k === 'tuple_data' && typeof v === 'object' && !Array.isArray(v)) {
+      const td: Record<string, unknown> = {};
+      for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
+        if (exclude.has(dk) || dv === null || dv === undefined) continue;
+        td[dk] = dv;
+      }
+      cleaned[k] = td;
+    } else {
+      cleaned[k] = v;
+    }
+  }
+  return cleaned;
 }
 
 /**
- * Compute SHA-256 content hash of a tuple.
- *
- * Per CANONICAL_SERIALIZATION_v1.md §5:
- * 1. Serialize the tuple to canonical JSON
- * 2. Remove integrity-layer fields (previous_hash, args_hash, signature)
- * 3. Re-serialize with sorted keys
- * 4. Compute SHA-256 over the UTF-8 bytes
- * 5. Return lowercase hex string (64 characters)
- */
-export function contentHash(tuple: TypedTuple | TupleData): string {
-  const cleaned = removeIntegrityFields(tuple) as Record<string, unknown>;
-  const canonical = canonicalJson(cleaned);
-  return createHash('sha256').update(canonical, 'utf-8').digest('hex');
-}
-
-/**
- * Compute SHA-256 of an arbitrary string (for args_hash, etc.).
+ * Compute SHA-256 hex digest of a UTF-8 string.
  */
 export function sha256Hex(data: string): string {
   return createHash('sha256').update(data, 'utf-8').digest('hex');
 }
 
-// ---------------------------------------------------------------------------
-// Tuple Construction
-// ---------------------------------------------------------------------------
+/**
+ * Compute transitive SHA-256 hash over RFC 8785 canonical JSON.
+ *
+ * Excludes only ``signature``; includes ``previous_hash`` so every chained
+ * tuple commits transitively to its entire ancestry.
+ */
+export function tupleHash(tuple: TypedTuple | Record<string, unknown>): string {
+  const cleaned = stripFields(tuple as Record<string, unknown>, SIGNATURE_ONLY_EXCLUDE);
+  return sha256Hex(canonicalJson(cleaned));
+}
 
 /**
- * Create a TypedTuple with canonical serialization.
+ * Compute chain-independent SHA-256 content hash over RFC 8785 canonical JSON.
+ *
+ * Excludes ``previous_hash``, ``args_hash``, and ``signature``.
  */
+export function contentHash(tuple: TypedTuple | Record<string, unknown>): string {
+  const cleaned = stripFields(tuple as Record<string, unknown>, CONTENT_HASH_EXCLUDE);
+  return sha256Hex(canonicalJson(cleaned));
+}
+
+// ---------------------------------------------------------------------------
+// Tuple Construction & Hash Chaining (Top-level envelope previous_hash)
+// ---------------------------------------------------------------------------
+
 export function createTuple(
   tupleType: TupleType,
   id: string,
@@ -193,47 +196,59 @@ export function createTuple(
   };
 }
 
-/**
- * Serialize a tuple to canonical JSON string.
- */
 export function tupleToJson(tuple: TypedTuple): string {
   return canonicalJson(tuple);
 }
 
 /**
- * Add chain link to a tuple (returns a new tuple, does not mutate).
+ * Add or clear top-level envelope ``previous_hash`` (returns new tuple).
  */
 export function withChain(tuple: TypedTuple, previousHash: string | null): TypedTuple {
-  const newData = { ...tuple.tuple_data };
+  const copy: TypedTuple = { ...tuple, tuple_data: { ...tuple.tuple_data } };
   if (previousHash === null) {
-    delete newData.previous_hash;
+    delete copy.previous_hash;
   } else {
-    newData.previous_hash = previousHash;
+    copy.previous_hash = previousHash;
   }
-  return { ...tuple, tuple_data: newData };
+  return copy;
 }
 
 /**
- * Verify a chain link: check that tuple.previous_hash matches expectedHash.
+ * Verify that ``tuple.previous_hash`` matches ``expectedHash``.
  */
 export function verifyChain(
   tuple: TypedTuple,
   expectedHash: string | null,
 ): boolean {
-  const actualHash = (tuple.tuple_data.previous_hash as string | undefined) ?? null;
+  const actualHash = (tuple.previous_hash as string | undefined) ?? null;
   if (expectedHash === null && actualHash === null) return true;
   if (expectedHash === null || actualHash === null) return false;
   return actualHash === expectedHash;
 }
 
+/**
+ * Verify full transitive hash-chain integrity across an ordered sequence.
+ */
+export function verifySequence(
+  tuples: readonly TypedTuple[],
+  requireGenesis = true,
+): boolean {
+  if (tuples.length === 0) return true;
+  if (requireGenesis && (tuples[0].previous_hash ?? null) !== null) {
+    return false;
+  }
+  for (let i = 1; i < tuples.length; i++) {
+    if (!verifyChain(tuples[i], tupleHash(tuples[i - 1]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
-// Conformance Helpers
+// Parsing
 // ---------------------------------------------------------------------------
 
-/**
- * Parse a canonical JSON string back to a TypedTuple.
- * Validates the tuple_type field is a known type.
- */
 export function parseTuple(json: string): TypedTuple {
   const parsed = JSON.parse(json) as Record<string, unknown>;
   if (typeof parsed.tuple_type !== 'string') {
@@ -245,13 +260,8 @@ export function parseTuple(json: string): TypedTuple {
   if (typeof parsed.time !== 'string') {
     throw new Error('Missing or invalid time field');
   }
-  if (typeof parsed.tuple_data !== 'object' || parsed.tuple_data === null) {
+  if (typeof parsed.tuple_data !== 'object' || parsed.tuple_data === null || Array.isArray(parsed.tuple_data)) {
     throw new Error('Missing or invalid tuple_data field');
   }
-  return {
-    tuple_type: parsed.tuple_type as TupleType,
-    id: parsed.id as string,
-    time: parsed.time as string,
-    tuple_data: parsed.tuple_data as TupleData,
-  };
+  return parsed as unknown as TypedTuple;
 }

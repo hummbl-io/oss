@@ -27,12 +27,12 @@ storage guarantees, signatures, or append-only logs.
 2. **Stdlib only** — SHA-256 via `hashlib`, no third-party crypto.
 3. **Frozen-friendly** — chaining produces a new frozen instance; the
    original tuple is never mutated.
-4. **Hash excludes integrity fields** — `previous_hash`, `args_hash`,
-   and `signature` are excluded from the hash payload so that linking a
-   tuple into a chain does not change the hash of its content.
-5. **Deterministic serialization** — `json.dumps(..., sort_keys=True)`
-   so the same logical tuple always produces the same hash regardless
-   of field order.
+4. **Transitive Git-commit hashing (`0.3.0`)** — `.hash` includes `previous_hash`
+   (excluding only `signature`) so every chained tuple commits transitively to its
+   entire ancestry. Chain-independent content identity is exposed separately via
+   `.content_hash` (excludes `previous_hash`, `args_hash`, `signature`).
+5. **RFC 8785 (JCS) canonical serialization** — cross-language byte-identical JSON
+   across Python, TypeScript, Go, and Rust (`hummbl_tuples.canonical`).
 
 ## 3. Schema Extension
 
@@ -51,24 +51,19 @@ unchained; a tuple with `previous_hash` set is linked.
 
 The `previous_hash` pattern is `^[a-f0-9]{64}$` (lowercase SHA-256 hex).
 
-## 4. Hash Computation
+## 4. Hash Computation (`0.3.0` Transitive Model)
 
-The hash of a tuple is computed over its canonical JSON form with
-integrity-layer fields removed:
+Per `CANONICAL_SERIALIZATION_v1.md` §5, `TypedTuple` computes two RFC 8785 (JCS)
+SHA-256 digests:
 
-```python
-d = asdict(self)
-d.pop("timestamp", None)  # legacy alias, excluded for stability
-d.pop("previous_hash", None)  # Layer 4 — would be circular
-d.pop("args_hash", None)  # Layer 4
-d.pop("signature", None)  # Layer 4
-stable_json = json.dumps(d, sort_keys=True)
-return hashlib.sha256(stable_json.encode("utf-8")).hexdigest()
-```
-
-Excluding `previous_hash` from the hash payload is what makes chaining
-possible: a tuple's content hash is fixed at creation time, and the
-chain link can be set or cleared later without invalidating it.
+- **`tuple.hash` (transitive chain hash):** `SHA256(JCS(tuple excluding {"signature"}))`.
+  Because top-level `previous_hash` IS included, splicing any earlier ancestor `A -> A'`
+  in a 3+ node chain `A -> B -> C` changes `B.hash`, which immediately invalidates
+  `C.verify_chain(B'.hash)` and `verify_sequence([A', B', C])`.
+- **`tuple.content_hash` (chain-independent content hash):**
+  `SHA256(JCS(tuple excluding {"previous_hash", "args_hash", "signature"}))`.
+  Use for content deduplication across chains. For unchained tuples (`previous_hash=None`,
+  no `args_hash`), `tuple.hash == tuple.content_hash`.
 
 ## 5. API
 
@@ -85,9 +80,11 @@ field.
 Returns `True` if `self.previous_hash` equals `predecessor_hash`, or if
 both are `None` (unchained). Returns `False` on mismatch.
 
-This is a pairwise check — it verifies one link, not the whole chain.
-Full-chain verification is the caller's responsibility: walk the chain
-tuple by tuple and call `verify_chain` at each step.
+### 5.3 `verify_sequence(tuples, *, require_genesis=True) -> bool`
+
+Verifies full transitive chain integrity across an ordered sequence: checks
+that `tuples[0].previous_hash is None` (when `require_genesis=True`) and that
+`tuples[i].verify_chain(tuples[i - 1].hash)` holds for every `i >= 1`.
 
 ## 6. Worked Examples
 
