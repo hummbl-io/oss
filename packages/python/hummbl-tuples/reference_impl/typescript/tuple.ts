@@ -72,7 +72,24 @@ export interface TypedTuple {
  * Sort keys by UTF-16 code-unit order per RFC 8785 §3.2.3.
  * JavaScript's relational comparison (< / >) compares strings by UTF-16 code unit.
  */
+function assertNoLoneSurrogate(value: string): void {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
+        throw new RangeError(`RFC 8785 forbids lone UTF-16 surrogate U+${code.toString(16).toUpperCase()}`);
+      }
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      throw new RangeError(`RFC 8785 forbids lone UTF-16 surrogate U+${code.toString(16).toUpperCase()}`);
+    }
+  }
+}
+
 function compareKeysUtf16(a: string, b: string): number {
+  assertNoLoneSurrogate(a);
+  assertNoLoneSurrogate(b);
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
@@ -103,10 +120,15 @@ export function canonicalJson(value: unknown): string {
     return JSON.stringify(Object.is(value, -0) ? 0 : value);
   }
   if (typeof value === 'string') {
+    assertNoLoneSurrogate(value);
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return '[' + value.map((item) => canonicalJson(item)).join(',') + ']';
+    const parts: string[] = [];
+    for (let i = 0; i < value.length; i++) {
+      parts.push(canonicalJson(i in value ? value[i] : null));
+    }
+    return '[' + parts.join(',') + ']';
   }
   if (typeof value === 'object') {
     const obj = value as Record<string, unknown>;
@@ -115,6 +137,7 @@ export function canonicalJson(value: unknown): string {
     for (const key of keys) {
       const v = obj[key];
       if (v === null || v === undefined) continue;
+      assertNoLoneSurrogate(key);
       parts.push(`${JSON.stringify(key)}:${canonicalJson(v)}`);
     }
     return '{' + parts.join(',') + '}';
@@ -127,7 +150,12 @@ export function canonicalJson(value: unknown): string {
 // ---------------------------------------------------------------------------
 
 const SIGNATURE_ONLY_EXCLUDE = new Set(['signature']);
-const CONTENT_HASH_EXCLUDE = new Set(['previous_hash', 'args_hash', 'signature']);
+const CONTENT_HASH_EXCLUDE = new Set([
+  'previous_hash',
+  'previous_hashes',
+  'args_hash',
+  'signature',
+]);
 
 function stripFields(
   obj: Record<string, unknown>,

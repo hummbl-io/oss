@@ -21,9 +21,10 @@ import (
 
 // ContentHashExcludeFields are excluded from chain-independent ContentHash().
 var ContentHashExcludeFields = map[string]bool{
-	"previous_hash": true,
-	"args_hash":     true,
-	"signature":     true,
+	"previous_hash":   true,
+	"previous_hashes": true,
+	"args_hash":       true,
+	"signature":       true,
 }
 
 // SignatureOnlyExcludeFields are excluded from transitive Hash().
@@ -147,6 +148,11 @@ func VerifySequence(tuples []*TypedTuple, requireGenesis bool) bool {
 	if len(tuples) == 0 {
 		return true
 	}
+	for _, t := range tuples {
+		if t == nil {
+			return false
+		}
+	}
 	if requireGenesis && tuples[0].PreviousHash != nil {
 		return false
 	}
@@ -208,14 +214,23 @@ func ParseTuple(jsonStr string) (*TypedTuple, error) {
 		Time:      tm,
 		TupleData: data,
 	}
-	if s, ok := raw["previous_hash"].(string); ok {
-		tup.PreviousHash = &s
-	}
-	if s, ok := raw["args_hash"].(string); ok {
-		tup.ArgsHash = &s
-	}
-	if s, ok := raw["signature"].(string); ok {
-		tup.Signature = &s
+	for _, field := range []string{"previous_hash", "args_hash", "signature"} {
+		rawValue, present := raw[field]
+		if !present || rawValue == nil {
+			continue
+		}
+		value, ok := rawValue.(string)
+		if !ok {
+			return nil, fmt.Errorf("%s must be a string or null", field)
+		}
+		switch field {
+		case "previous_hash":
+			tup.PreviousHash = &value
+		case "args_hash":
+			tup.ArgsHash = &value
+		case "signature":
+			tup.Signature = &value
+		}
 	}
 	return tup, nil
 }
@@ -257,6 +272,14 @@ func compareUTF16(a, b string) bool {
 		}
 	}
 	return len(au) < len(bu)
+}
+
+func formatJCSInt(v int64) string {
+	f := float64(v)
+	if int64(f) != v {
+		panic(fmt.Sprintf("RFC 8785 integer is not exactly representable as binary64: %d", v))
+	}
+	return FormatJCSNumber(f)
 }
 
 // FormatJCSNumber formats a finite float64 per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
@@ -316,9 +339,9 @@ func encodeValue(buf *strings.Builder, v interface{}) {
 		}
 
 	case int:
-		buf.WriteString(strconv.FormatInt(int64(val), 10))
+		buf.WriteString(formatJCSInt(int64(val)))
 	case int64:
-		buf.WriteString(strconv.FormatInt(val, 10))
+		buf.WriteString(formatJCSInt(val))
 	case float64:
 		buf.WriteString(FormatJCSNumber(val))
 
@@ -368,7 +391,10 @@ func encodeValue(buf *strings.Builder, v interface{}) {
 		buf.WriteByte(']')
 
 	default:
-		b, _ := json.Marshal(val)
+		b, err := json.Marshal(val)
+		if err != nil {
+			panic(fmt.Sprintf("RFC 8785 unsupported value: %v", err))
+		}
 		buf.Write(b)
 	}
 }

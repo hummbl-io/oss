@@ -283,6 +283,46 @@ def _build_vectors() -> list[dict[str, Any]]:
         },
     ]
 
+    # Regression vectors for cross-language edge cases found in review:
+    # binary64 integer formatting, shortest-float tie-breaking, and
+    # previous_hashes exclusion from content_hash.
+    cases.extend([
+        {
+            "name": "23_binary64_integer_and_float_tiebreak",
+            "tuple": {
+                "tuple_type": "EVIDENCE",
+                "id": "ev-binary64-edge",
+                "time": "2026-01-01T00:00:19Z",
+                "tuple_data": {
+                    "event": "binary64",
+                    "big": 1000000000000000128,
+                    "tie": 1000000000000000.25,
+                },
+            },
+        },
+        {
+            "name": "24_previous_hashes_content_exclusion",
+            "tuple": {
+                "tuple_type": "REASONING_STEP",
+                "id": "rs-edge",
+                "time": "2026-01-01T00:00:20Z",
+                "previous_hashes": ["a" * 64, "b" * 64],
+                "tuple_data": {
+                    "trace_id": "tr",
+                    "step_id": "s1",
+                    "step_type": "hypothesis",
+                    "content": "edge",
+                    "parent_ids": ["p1", "p2"],
+                    "children_ids": [],
+                    "branch_kind": "RETICULATION",
+                    "base120_models": ["P1"],
+                    "confidence": 0.5,
+                    "evidence_status": "PENDING",
+                },
+            },
+        },
+    ])
+
     # Add a live 3-node transitive chain (vectors 20, 21, 22)
     chain_1 = {
         "tuple_type": "CONTRACT",
