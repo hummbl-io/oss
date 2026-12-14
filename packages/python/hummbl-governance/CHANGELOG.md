@@ -13,6 +13,21 @@ Proposed next release: **1.6.0**. This change is a breaking default and is
 not tagged or published from this PR.
 
 ### Security
+- **Delegation caveats are enforced fail-closed (oss#682 review):** a caveat the
+  evaluator cannot enforce used to pass silently. `TIME_BOUND` without a usable
+  `not_after`/`expires_at` (for example `{}` or `{"max_hours": 2}`) placed no time
+  limit, and `RATE_LIMIT` without an integer `max_calls` (for example `"3"` or
+  `{"max_per_hour": 100}`) placed no rate limit. `create_token` now raises
+  `ValueError` for these, for timezone-less cutoffs and for unknown caveat types,
+  and evaluation denies them for tokens that did not pass through `create_token`.
+  **Breaking:** callers that passed such caveats now get an error at creation.
+- **Rate limits count one call per authorization:** caveats sharing a `caveat_id`
+  each moved the shared counter, so duplicate caveats used up the limit twice as
+  fast. Each distinct key now moves by one, checked against the strictest limit.
+- **`MutationGate` denies when the `AuthProvider` raises:** an exception while
+  resolving a credential (for example an unreadable GitHub App key file) escaped
+  `check()` and `guard()` without a logged denial. It is now a logged denial that
+  records only the exception type.
 - **Kernel `operator_approval` bypasses fixed (affects 1.5.x; #632, #633, #634, #637, #638):**
   `recovery_verifier` (K10), `doctrine_amendment` (D7), `canon_registry` (D5),
   `authority_sweeper`, `agent_registry`, and `doctrine_engine` previously checked
