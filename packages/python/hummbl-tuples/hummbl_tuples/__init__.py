@@ -45,6 +45,10 @@ from .traces import (
     PretrainingTrace,
     TraceArtifact,
 )
+from .validation import (
+    TupleValidationError,
+    validate_tuple,
+)
 
 __all__ = [
     "AttestTuple",
@@ -74,10 +78,12 @@ __all__ = [
     "TraceEvidenceTuple",
     "TransformationCandidateTuple",
     "TransformationSelectedTuple",
+    "TupleValidationError",
     "TypedTuple",
     "canonical_content_hash",
     "canonical_hash",
     "canonical_json",
     "format_jcs_number",
+    "validate_tuple",
     "verify_sequence",
 ]
