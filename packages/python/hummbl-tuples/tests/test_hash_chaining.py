@@ -200,6 +200,36 @@ def test_base_and_canonical_module_hash_parity():
     assert te.hash == canonical_hash(te.to_dict())
 
 
+def test_integer_binary64_parity_and_rejection():
+    """Integers use ECMAScript binary64 formatting; unsafe ints are rejected."""
+    assert canonical_json({"n": 10**21}) == '{"n":1e+21}'
+    assert canonical_json({"n": 1000000000000000128}) == '{"n":1000000000000000100}'
+    assert canonical_json({"n": 42}) == '{"n":42}'
+    with pytest.raises(ValueError, match="binary64"):
+        canonical_json({"n": 2**53 + 1})
+
+
+def test_lone_surrogates_rejected_before_hashing():
+    """Unpaired surrogates fail closed instead of at UTF-8 encode time."""
+    with pytest.raises(ValueError, match="surrogate"):
+        canonical_json({"s": "\ud800"})
+    assert canonical_json({"s": "\U0001F600"}) == '{"s":"\U0001F600"}'
+
+
+def test_previous_hashes_excluded_from_content_hash():
+    """Reasoning-step multi-parent hashes are chain data, not content."""
+    base = {
+        "tuple_type": "REASONING_STEP",
+        "id": "rs",
+        "time": "2026-01-01T00:00:00Z",
+        "previous_hashes": ["a" * 64],
+        "tuple_data": {"content": "x"},
+    }
+    other = {**base, "previous_hashes": ["b" * 64]}
+    assert canonical_content_hash(base) == canonical_content_hash(other)
+    assert canonical_hash(base) != canonical_hash(other)
+
+
 def test_small_floats_do_not_collide():
     """Distinct sub-1e-4 floats produce distinct hashes (fixes v1 4dp collision)."""
     d1 = {"tuple_type": "EVIDENCE", "id": "x", "time": "2026-01-01T00:00:00Z", "tuple_data": {"cost": 0.00001}}

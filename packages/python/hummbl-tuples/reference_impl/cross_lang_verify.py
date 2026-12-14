@@ -31,7 +31,7 @@ from hummbl_tuples.canonical import (
 
 
 def verify_python() -> bool:
-    lines = [l for l in VECTORS_PATH.read_text(encoding="utf-8").splitlines() if l.strip()]
+    lines = [l for l in VECTORS_PATH.read_text(encoding="utf-8").split("\n") if l.strip()]
     if len(lines) < 20:
         print(f"  Python: FAIL — expected >=20 vectors, got {len(lines)}")
         return False
@@ -57,6 +57,9 @@ def _run_suite(label: str, cmd: list[str], cwd: Path, timeout: int = 60) -> bool
     except FileNotFoundError:
         print(f"  {label}: SKIP (toolchain not installed)")
         return True
+    except subprocess.TimeoutExpired:
+        print(f"  {label}: FAIL (timed out after {timeout}s)")
+        return False
     if res.returncode == 0:
         summary = (res.stdout.strip().splitlines() or ["PASS"])[-1]
         print(f"  {label}: PASS — {summary}")

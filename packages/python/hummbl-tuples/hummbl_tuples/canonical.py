@@ -23,23 +23,42 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 SIGNATURE_ONLY_EXCLUDE: frozenset[str] = frozenset({"signature"})
-CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset({"previous_hash", "args_hash", "signature"})
+CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset(
+    {"previous_hash", "previous_hashes", "args_hash", "signature"}
+)
+
+
+def _reject_lone_surrogates(value: str) -> None:
+    """Reject unpaired UTF-16 surrogates before UTF-8 encoding."""
+    for ch in value:
+        code = ord(ch)
+        if 0xD800 <= code <= 0xDFFF:
+            raise ValueError(f"RFC 8785 forbids lone UTF-16 surrogate U+{code:04X}")
 
 
 def _utf16_sort_key(key: str) -> bytes:
-    """Sort key matching RFC 8785 §3.2.3 (UTF-16BE code-unit order)."""
+    """Sort key matching RFC 8785 Â§3.2.3 (UTF-16BE code-unit order)."""
     return key.encode("utf-16-be")
 
 
-def format_jcs_number(value: float) -> str:
+def format_jcs_number(value: int | float) -> str:
     """Format a finite number per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
 
-    Raises ValueError for NaN or +/-Infinity.
+    Integers use the same IEEE-754 binary64 representation as ECMAScript.
+    Integers outside the binary64 exact-integer range are rejected rather than
+    silently rounded.
+
+    Raises ValueError for NaN, +/-Infinity, or out-of-range integers.
     """
     if isinstance(value, bool):
         raise TypeError("bool is not a JSON number")
     if isinstance(value, int):
-        return str(value)
+        converted = float(value)
+        if converted.is_integer() and int(converted) != value:
+            raise ValueError(
+                f"RFC 8785 integer is not exactly representable as binary64: {value!r}"
+            )
+        value = converted
     if not isinstance(value, float):
         raise TypeError(f"Expected int or float, got {type(value).__name__}")
     if math.isnan(value) or math.isinf(value):
@@ -96,6 +115,7 @@ def _encode_jcs(value: Any) -> str:
     if isinstance(value, (int, float)):
         return format_jcs_number(value)
     if isinstance(value, str):
+        _reject_lone_surrogates(value)
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, Mapping):
         items: list[str] = []
