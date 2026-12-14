@@ -50,6 +50,12 @@ HITL_OVERRIDE_TYPES: frozenset[str] = frozenset(
     }
 )
 EVIDENCE_STATUSES: frozenset[str] = frozenset({"SUPPORTED", "UNSUPPORTED", "MIXED", "PENDING"})
+REASONING_STEP_TYPES: frozenset[str] = frozenset(
+    {"hypothesis", "action", "observation", "evaluation", "decision", "reflection"}
+)
+REASONING_BRANCH_KINDS: frozenset[str] = frozenset(
+    {"ROOT", "LINEAR", "SOFT_POLYTOMY", "HARD_POLYTOMY", "RETICULATION"}
+)
 PATH_PREFERENCES: frozenset[str] = frozenset({"A", "B", "TIE", "INCONCLUSIVE"})
 PROMOTION_DECISIONS: frozenset[str] = frozenset({"allow", "deny", "hold", "shadow"})
 POSTTRAINING_STAGES: frozenset[str] = frozenset(
@@ -229,6 +235,23 @@ _RULES_BY_CLASS: dict[str, _TupleRules] = {
         required_nonempty_str=(*_BASEN_ENV_REQUIRED, "path_id", "claim", "evidence_status"),
         enums=(*_BASEN_ENV_ENUMS, ("evidence_status", EVIDENCE_STATUSES)),
     ),
+    "ReasoningStepTuple": _TupleRules(
+        required_nonempty_str=(
+            *_BASEN_ENV_REQUIRED,
+            "trace_id",
+            "step_id",
+            "step_type",
+            "content",
+            "branch_kind",
+            "evidence_status",
+        ),
+        enums=(
+            *_BASEN_ENV_ENUMS,
+            ("step_type", REASONING_STEP_TYPES),
+            ("branch_kind", REASONING_BRANCH_KINDS),
+            ("evidence_status", EVIDENCE_STATUSES),
+        ),
+    ),
     # Nodezero experiment-control tuples
     "BaseProfileIssuedTuple": _TupleRules(
         required_nonempty_str=(*_NODEZERO_ENV_REQUIRED, "issued_by", "base_profile"),
@@ -389,6 +412,17 @@ def validate_tuple(instance: TypedTuple, *, raise_on_error: bool = True) -> list
 
     if cls_name == "ReasoningPathTuple" and getattr(instance, "path_steps", None):
         _validate_path_steps(instance.path_steps, violations)
+
+    if cls_name == "ReasoningStepTuple":
+        conf = getattr(instance, "confidence", None)
+        if isinstance(conf, bool) or not isinstance(conf, (int, float)) or not (0.0 <= float(conf) <= 1.0):
+            violations.append(f"confidence: must be number in [0.0, 1.0], got {conf!r}")
+        prev_hashes = getattr(instance, "previous_hashes", ())
+        for idx, h in enumerate(prev_hashes):
+            if not isinstance(h, str) or not _HEX64_RE.match(h):
+                violations.append(
+                    f"previous_hashes[{idx}]: must be 64-char lowercase hex SHA-256, got {h!r}"
+                )
 
     if raise_on_error and violations:
         raise TupleValidationError(cls_name, violations)

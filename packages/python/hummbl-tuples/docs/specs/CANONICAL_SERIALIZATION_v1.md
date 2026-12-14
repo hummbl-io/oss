@@ -230,8 +230,11 @@ natural-language text and would need `lang` tags in a future i18n extension:
 | `notes` | experiment_run_assigned, path_comparison, trace_evidence_record, trace_evidence_tuple | Free-text annotations |
 | `selection_rationale` | model_candidate, model_selected, posttraining_trace, transformation_candidate, transformation_selected | Free-text explanation of model/operator selection |
 | `reason` | revocation | Free-text reason for revocation |
+| `claim` | trace_evidence_tuple, trace_evidence_record | Free-text factual or analytical claim |
+| `objective` | contract, pretraining_trace, posttraining_trace | Free-text task or training objective |
+| `content` | reasoning_step | Free-text reasoning step body |
 
-**Total: 5 field names across 13 schemas.** These are the only fields that carry
+**Total: 8 field names across 17 schemas.** These are the fields that carry
 natural-language text. All other string fields are identifiers, hashes, enums,
 or structured values that don't require language tags.
 

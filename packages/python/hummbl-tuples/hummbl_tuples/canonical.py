@@ -23,7 +23,9 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 SIGNATURE_ONLY_EXCLUDE: frozenset[str] = frozenset({"signature"})
-CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset({"previous_hash", "args_hash", "signature"})
+CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset(
+    {"previous_hash", "previous_hashes", "args_hash", "signature"}
+)
 
 
 def _utf16_sort_key(key: str) -> bytes:
