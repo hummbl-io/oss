@@ -26,8 +26,6 @@ SIGNATURE_ONLY_EXCLUDE: frozenset[str] = frozenset({"signature"})
 CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset(
     {"previous_hash", "previous_hashes", "args_hash", "signature"}
 )
-
-
 def _reject_lone_surrogates(value: str) -> None:
     """Reject unpaired UTF-16 surrogates before UTF-8 encoding."""
     for ch in value:
@@ -37,12 +35,12 @@ def _reject_lone_surrogates(value: str) -> None:
 
 
 def _utf16_sort_key(key: str) -> bytes:
-    """Sort key matching RFC 8785 Â§3.2.3 (UTF-16BE code-unit order)."""
+    """Sort key matching RFC 8785 Ã‚Â§3.2.3 (UTF-16BE code-unit order)."""
     return key.encode("utf-16-be")
 
 
 def format_jcs_number(value: int | float) -> str:
-    """Format a finite number per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
+    """Format a finite number per RFC 8785 Â§3.2.2.3 (ECMAScript Number::toString).
 
     Integers use the same IEEE-754 binary64 representation as ECMAScript.
     Integers outside the binary64 exact-integer range are rejected rather than

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Deep immutability (`TypedTuple.__post_init__`):** Nested `dict`/`list`/`set` fields are
+  recursively frozen (`MappingProxyType`/`tuple`/`frozenset`) so post-construction mutation
+  cannot silently alter `.hash`. `to_dict()` returns plain JSON-native `dict`/`list` containers.
+- **`tuple_type` lock:** Concrete subclasses reject spoofed `tuple_type` values at construction
+  and `from_dict()` time; base `TypedTuple` rejects empty `tuple_type`.
+- **Runtime schema validation (`hummbl_tuples.validation`):** Added `TypedTuple.validate()`,
+  `TupleValidationError`, and `from_dict(..., strict=True)` enforcing required non-empty fields,
+  closed enums, `path_steps` structure, numeric bounds, 64-hex hash patterns, finite floats, and
+  unknown-key rejection across all 22 concrete tuple classes.
+- **`IDPTuple.args_hash` envelope field:** Reconciled Layer 4 `args_hash` with
+  `schemas/extensions/hash_chaining.schema.json` (omitted when `None`; included in transitive
+  `.hash`, excluded from `.content_hash`, 64-hex validated).
+- **Merkle-DAG polytomy-native `ReasoningStepTuple` (`schemas/reasoning_step.schema.json`):**
+  Preserves full DAG topology (`ROOT`, `LINEAR`, `SOFT_POLYTOMY`, `HARD_POLYTOMY`, `RETICULATION`)
+  with multi-parent transitive SHA-256 `previous_hashes`, `verify_dag()`, and lossless
+  `from_reasoning_trace_v1()` / `to_reasoning_trace_v1()` converters.
+- **Metadata & spec reconciliation:** Synced `governance.yml` (`version: 0.3.0`, removed stale
+  `tests: 30`), regenerated `registry/manifest.json` (35 schemas), and added `claim`, `objective`,
+  and `content` to `CANONICAL_SERIALIZATION_v1.md` §12.
+
 ## [0.3.0] - 2026-12-14
 
 ### Breaking Changes

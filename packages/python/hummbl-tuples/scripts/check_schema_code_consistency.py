@@ -125,6 +125,7 @@ SCHEMA_TO_CLASS = {
     "revocation.schema.json": ("hummbl_tuples.base", "IDPTuple"),
     "pretraining_trace.schema.json": ("hummbl_tuples.traces", "PretrainingTrace"),
     "posttraining_trace.schema.json": ("hummbl_tuples.traces", "PosttrainingTrace"),
+    "reasoning_step.schema.json": ("hummbl_tuples.basen", "ReasoningStepTuple"),
     # trace_evidence_tuple.schema.json and trace_evidence_record.schema.json
     # describe TRACE_EVIDENCE tuples and evidence records that do not yet have
     # Python dataclass implementations. Skip until those classes are added.
