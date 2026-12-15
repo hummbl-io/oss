@@ -71,6 +71,18 @@ class MirrorSyncTests(unittest.TestCase):
                 self.assertEqual(sync.main(["--dist", "example", "--src", str(root),
                                             "--map", str(mapping), "--update-map"]), 2)
 
+    def test_blocked_entry_can_be_inspected_with_dry_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = root / "map.yaml"
+            mapping.write_text('mirrors:\n  - dist_name: example\n    status: blocked\n'
+                               '    oss_path: packages/example\n    code_paths: [source.py]\n')
+            (root / "source.py").write_text("source")
+            with patch.object(sync, "REPO_ROOT", root):
+                self.assertEqual(sync.main(["--dist", "example", "--src", str(root),
+                                            "--map", str(mapping), "--dry-run"]), 0)
+            self.assertFalse((root / "packages").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

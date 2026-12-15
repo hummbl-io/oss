@@ -194,7 +194,7 @@ def main(argv=None):
     if entry is None:
         print(f"error: no mirror entry for {args.dist}", file=sys.stderr)
         return 2
-    if entry.get("status") != "mirrored":
+    if entry.get("status") != "mirrored" and not args.dry_run:
         print(f"error: {args.dist} is not approved for mirroring (status={entry.get('status')})",
               file=sys.stderr)
         return 2
