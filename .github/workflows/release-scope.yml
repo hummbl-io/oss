@@ -1,0 +1,54 @@
+name: Release scope
+
+# Enforces the public-edition contract from package-release-scopes.yaml:
+# every tracked file under a scoped packages/python/<pkg> dir must be
+# covered by the declared surface or native files, and never_publish
+# repo paths must never appear in the public tree. Content equality with
+# canonical (proprietary) repos is NOT required - oss is a sanitized
+# edition by design (owner ruling SF-033, 2026-12-15).
+
+"on":
+  pull_request:
+    paths:
+      - packages/python/**
+      - packages/node/**
+      - package-release-scopes.yaml
+      - package-mirrors.yaml
+      - tools/check_release_scope.py
+      - tools/check_package_mirror_drift.py
+      - tools/sync_package.py
+      - tools/test_package_mirror_tools.py
+      - .github/workflows/release-scope.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/python/**
+      - packages/node/**
+      - package-release-scopes.yaml
+      - package-mirrors.yaml
+      - tools/check_release_scope.py
+      - tools/check_package_mirror_drift.py
+      - tools/sync_package.py
+      - tools/test_package_mirror_tools.py
+      - .github/workflows/release-scope.yml
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: release-scope
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - name: Install check dependencies
+        run: pip install pyyaml
+      - name: Check public-edition surface
+        run: python tools/check_release_scope.py
+      - name: Test mirror tooling
+        run: python -m unittest discover -s tools -p test_package_mirror_tools.py -v
