@@ -10,7 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - `validate_integrity` now advances the chain predecessor on every line, so one rejected
   entry no longer reports every later `previous_hash` link as broken.
-- Open Brain briefings pool also reads `~/.agents/_state/briefings`, where briefing jobs write;
+- Open Brain briefings pool also reads the fleet briefings state directory (internal path), where briefing jobs write;
   `HUMMBL_BRIEFINGS_DIRS` overrides.
 - `memory_search` MCP tool accepts `bibliography` as a source.
 

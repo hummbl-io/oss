@@ -6,9 +6,9 @@
 **Supersedes:** hummbl-governance `docs/reference/COORDINATION_LEXICON.md` (2026-03-02, stale)
 **Related:**
 - `DOCTRINE.md` §2 (6 terms, incomplete — needs update to reference this doc)
-- `~/.agents/rules/bus-lexicon.md` (244 lines, CANONICAL operational source — this doc formalizes what that doc governs)
-- `~/.agents/rules/bus-protocol.md` (68 lines, CANONICAL protocol mechanics)
-- `~/.agents/ROSTER.md` (201 lines, CANONICAL agent identities)
+- `rules/bus-lexicon.md` in the private `hummbl-io/agents` repository (244 lines, CANONICAL operational source — this doc formalizes what that doc governs)
+- `rules/bus-protocol.md` in the private `hummbl-io/agents` repository (68 lines, CANONICAL protocol mechanics)
+- `ROSTER.md` in the private `hummbl-io/agents` repository (201 lines, CANONICAL agent identities)
 - `FLEET_VOCABULARY_MAP.md` (fleet-facing index of all vocabulary surfaces)
 
 ---
@@ -174,8 +174,8 @@ classification.**
 
 ### 1.7 Existing Operational Lexicon (exploration finding)
 
-A 244-line operational lexicon already exists at `~/.agents/rules/bus-lexicon.md`
-(codified 2026-05-01, mirrored to `~/.claude/rules/`). This document was not
+A 244-line operational lexicon already exists at `rules/bus-lexicon.md`
+in the private `hummbl-io/agents` repository (codified 2026-05-01). This document was not
 known when §1.1-1.5 were written. It is the **de facto canonical source** for
 bus protocol vocabulary and is loaded as a rule for all agents.
 
@@ -422,7 +422,7 @@ canonical bytes that were signed). They are not interchangeable.
 5. **Mark `COORDINATION_LEXICON.md` as superseded** — add a header noting it
    is stale (2026-03-02) and pointing to `bus-lexicon.md` + this document.
 6. **Correct the vernacular path in `api-reference.md`** — change
-   `.claude/rules/bus-lexicon.md` to `~/.agents/rules/bus-lexicon.md`
+   `.claude/rules/bus-lexicon.md` to `rules/bus-lexicon.md` in the agents repository
    (the `.agents` path is canonical; `.claude` is a mirror).
 
 ### 4.2 Standardize (code change, backward-compatible)

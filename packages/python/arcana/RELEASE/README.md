@@ -34,7 +34,7 @@ workspaces.
 ## Personas (v0.2)
 
 RELEASE has 3 personas inlined in `scripts/lenses.json` under the `lenses` key.
-All 3 have SOUL.md files in `~/.agents/agents/souls/`.
+All 3 have SOUL.md files in the fleet agent registry (private `hummbl-io/agents` repository, `agents/souls/`).
 
 ### `hermes_gatekeeper` — The Threshold of Publication
 **School**: RELEASE / threshold-of-publication

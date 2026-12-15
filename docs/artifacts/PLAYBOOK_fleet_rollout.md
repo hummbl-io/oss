@@ -7,7 +7,7 @@
 **Reader:** agents, operators
 **Decision:** how to roll out HUMMBL governance infrastructure across a fleet of machines and agents
 
-**TL;DR:** This playbook is the step-by-step protocol for rolling out HUMMBL governance infrastructure (the `hummbl-governance` library, the `.agents/` rules, the coordination bus, the KRINEIA receipt chain) across a fleet of machines and agents. It covers 4 rollout scenarios (single-machine pilot, multi-machine mesh, agent-by-agent activation, customer organization rollout), the pre-flight checks, the rollout sequence, the verification steps, and the rollback procedure. Every rollout must follow this protocol; deviating from the protocol risks orphan states, broken receipts, or governance gaps.
+**TL;DR:** This playbook is the step-by-step protocol for rolling out HUMMBL governance infrastructure (the `hummbl-governance` library, the `.agents/` rules (the private `hummbl-io/agents` governance checkout), the coordination bus, the KRINEIA receipt chain) across a fleet of machines and agents. It covers 4 rollout scenarios (single-machine pilot, multi-machine mesh, agent-by-agent activation, customer organization rollout), the pre-flight checks, the rollout sequence, the verification steps, and the rollback procedure. Every rollout must follow this protocol; deviating from the protocol risks orphan states, broken receipts, or governance gaps.
 
 ---
 

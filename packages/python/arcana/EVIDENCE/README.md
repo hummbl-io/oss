@@ -34,7 +34,7 @@ It converts run-level behavior into audit-ready artifacts and tracks drift over 
 ## Personas (v0.2)
 
 EVIDENCE has 3 personas inlined in `scripts/lenses.json` under the `lenses` key.
-All 3 have SOUL.md files in `~/.agents/agents/souls/`.
+All 3 have SOUL.md files in the fleet agent registry (private `hummbl-io/agents` repository, `agents/souls/`).
 
 ### `sherlock` — Deductive Observation
 **School**: EVIDENCE / deductive-observation
