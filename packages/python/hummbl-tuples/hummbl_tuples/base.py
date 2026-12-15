@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import hmac
-import json
 import uuid
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Type, TypeVar
+from typing import Any, Dict, Optional, Sequence, Type, TypeVar
+
+from .canonical import (
+    canonical_content_hash,
+    canonical_hash,
+    canonical_json,
+    sha256_hex,
+)
 
 T = TypeVar("T", bound="TypedTuple")
 
@@ -22,7 +27,7 @@ def _short_id() -> str:
 
 def _sha256_hex(payload: str) -> str:
     """SHA-256 hex digest of a UTF-8 encoded string."""
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return sha256_hex(payload)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -69,31 +74,37 @@ class TypedTuple:
         return envelope
 
     def to_json(self) -> str:
-        """Deterministic JSON representation for hashing.
+        """Deterministic RFC 8785 (JCS) JSON representation.
 
-        Canonical serialization per CANONICAL_SERIALIZATION_v1.md:
+        Canonical serialization per CANONICAL_SERIALIZATION_v1.md (v2 / RFC 8785):
         - Compact separators (no whitespace)
-        - Keys sorted by UTF-8 code point order
-        - Non-ASCII emitted as raw UTF-8 (ensure_ascii=False)
+        - Keys sorted by UTF-16BE code-unit order (RFC 8785 §3.2.3)
+        - ES6 shortest round-trip numbers (rejects NaN/Infinity)
+        - Non-ASCII emitted as raw UTF-8
+        - Null/None object properties omitted recursively
         """
-        return json.dumps(self.to_dict(), separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+        return canonical_json(self.to_dict())
 
     @property
     def hash(self) -> str:
-        """SHA-256 hash of the tuple content.
+        """Transitive SHA-256 hash over RFC 8785 canonical JSON.
 
-        Per CANONICAL_SERIALIZATION_v1.md §5: excludes integrity-layer fields
-        (previous_hash, args_hash, signature) so the hash is stable regardless
-        of chaining state. Uses canonical serialization (compact, sorted, UTF-8).
+        Excludes only ``signature``. Because ``previous_hash`` IS included,
+        every chained tuple's hash commits transitively to its full ancestry
+        (Git-commit model). For unchained tuples (``previous_hash is None``),
+        ``hash == content_hash`` (unless ``args_hash`` is set).
         """
-        d = self.to_dict()
-        # Exclude integrity-layer fields from hash computation so that
-        # the hash is stable regardless of chaining state.
-        d.pop("previous_hash", None)
-        d.pop("args_hash", None)
-        d.pop("signature", None)
-        stable_json = json.dumps(d, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
-        return _sha256_hex(stable_json)
+        return canonical_hash(self.to_dict())
+
+    @property
+    def content_hash(self) -> str:
+        """Chain-independent SHA-256 content hash over RFC 8785 canonical JSON.
+
+        Excludes ``previous_hash``, ``args_hash``, and ``signature`` so
+        identical tuple content yields the same digest regardless of chain
+        position.
+        """
+        return canonical_content_hash(self.to_dict())
 
     def with_chain(self, previous_hash: str | None) -> "TypedTuple":
         """Return a new tuple with ``previous_hash`` set to link it into a chain.
@@ -276,3 +287,32 @@ class NodezeroExperimentTuple(NodezeroTuple):
     @classmethod
     def _envelope_fields(cls) -> tuple[str, ...]:
         return ("tuple_type", "id", "time", "problem_id", "run_id")
+
+
+def verify_sequence(
+    tuples: Sequence[TypedTuple],
+    *,
+    require_genesis: bool = True,
+) -> bool:
+    """Verify full transitive hash-chain integrity across an ordered sequence.
+
+    Checks that:
+    - If ``require_genesis`` is True (default), ``tuples[0].previous_hash`` is None.
+    - For every ``i >= 1``, ``tuples[i].verify_chain(tuples[i - 1].hash)`` is True.
+
+    Returns True for an empty sequence.
+    Raises TypeError if any tuple in the sequence does not support chaining.
+    """
+    if not tuples:
+        return True
+    first = tuples[0]
+    if not hasattr(type(first), "previous_hash"):
+        raise TypeError(
+            f"{type(first).__name__} does not support hash chaining (no previous_hash field)"
+        )
+    if require_genesis and getattr(first, "previous_hash", None) is not None:
+        return False
+    for prev, curr in zip(tuples, tuples[1:]):
+        if not curr.verify_chain(prev.hash):
+            return False
+    return True
