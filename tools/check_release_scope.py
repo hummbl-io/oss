@@ -134,7 +134,7 @@ def _check_scope(scope: dict, pkg_root: Path,
     # so surface hygiene is still enforced.
     pkg_dir = _resolve_pkg_dir(scope, pkg_root)
     if pkg_dir is None:
-        warnings.append(f"{dist}: no oss package dir found, skipped")
+        failures.append(f"{dist}: no oss package dir found for active scope")
         return
 
     surface = scope.get("surface") or []

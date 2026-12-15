@@ -1,10 +1,13 @@
 """Regression tests for mirror comparison and preflight."""
 from pathlib import Path
+import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import check_package_mirror_drift as drift
+import check_release_scope as scope
 import sync_package as sync
 
 
@@ -38,8 +41,70 @@ class MirrorDriftTests(unittest.TestCase):
             self.assertEqual(drift.diff_code_paths(source, target, entry, []),
                              ["oss-only: packages/example/pkg/extra.py"])
 
+    def test_active_scope_missing_directory_is_a_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            failures, warnings = [], []
+            scope._check_scope({"dist_name": "missing", "status": "scoped"},
+                               Path(directory), failures, warnings)
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(warnings, [])
+            failures.clear()
+            scope._check_scope({"dist_name": "missing", "status": "blocked"},
+                               Path(directory), failures, warnings)
+            self.assertEqual(failures, [])
+
 
 class MirrorSyncTests(unittest.TestCase):
+    def test_source_tree_checks_bytes_even_when_git_hides_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            def git(*args, input=None):
+                return subprocess.run(["git", "-C", str(root), *args], input=input,
+                                      capture_output=True, text=True, check=True).stdout.strip()
+            git("init", "-q")
+            (root / "pkg").mkdir()
+            (root / "pkg" / "source.py").write_bytes(b"reviewed\n")
+            (root / ".gitignore").write_text("__pycache__/\n")
+            git("add", ".gitignore", "pkg/source.py")
+            tree = git("write-tree")
+            env = dict(os.environ, GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.invalid",
+                       GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.invalid")
+            commit = subprocess.run(["git", "-C", str(root), "commit-tree", tree],
+                                    input="fixture\n", capture_output=True, text=True,
+                                    check=True, env=env).stdout.strip()
+            git("update-ref", "HEAD", commit)
+            cache = root / "pkg" / "__pycache__"
+            cache.mkdir()
+            (cache / "ignored.pyc").write_bytes(b"ignored")
+            self.assertEqual(sync._canonical_sha(root, None, ["pkg"], ["__pycache__"]), commit)
+            for flag in ("--assume-unchanged", "--skip-worktree"):
+                git("update-index", flag, "pkg/source.py")
+                (root / "pkg" / "source.py").write_bytes(b"unreviewed\n")
+                with self.assertRaisesRegex(ValueError, "differs from approved tree"):
+                    sync._canonical_sha(root, None, ["pkg"], ["__pycache__"])
+                with patch.object(sync, "REPO_ROOT", root):
+                    sync._copy_if_changed(root / "pkg" / "source.py", root / "target.py",
+                                          False, root, commit)
+                self.assertEqual((root / "target.py").read_bytes(), b"reviewed\n")
+                (root / "pkg" / "source.py").write_bytes(b"reviewed\n")
+                git("update-index", "--no-" + flag[2:], "pkg/source.py")
+
+    def test_destination_link_is_rejected_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            target = root / "outside.txt"
+            target.write_text("unchanged")
+            destination = root / "packages" / "example"
+            destination.mkdir(parents=True)
+            try:
+                (destination / "source.py").symlink_to(target)
+            except OSError:
+                self.skipTest("symbolic links unavailable")
+            with patch.object(sync, "REPO_ROOT", root):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    sync._validate_destination(destination, ["source.py"])
+            self.assertEqual(target.read_text(), "unchanged")
+
     def test_map_update_handles_quoted_names_and_preserves_other_entries(self):
         original = ('mirrors:\n  - dist_name: "@hummbl/mcp-server"\n'
                     '    last_synced_commit: "old"  # keep\n'
@@ -108,6 +173,7 @@ class MirrorSyncTests(unittest.TestCase):
                                f'    approved_source_commit: "{"a" * 40}"\n')
             (source / "source.py").write_text("reviewed")
             with patch.object(sync, "_canonical_sha", return_value="a" * 40), \
+                 patch.object(sync.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"reviewed")), \
                  patch.object(sync, "REPO_ROOT", destination):
                 self.assertEqual(sync.main(["--dist", "example", "--src", str(source),
                                             "--map", str(mapping)]), 0)

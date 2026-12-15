@@ -11,6 +11,7 @@ name: Release scope
   pull_request:
     paths:
       - packages/python/**
+      - packages/node/**
       - package-release-scopes.yaml
       - package-mirrors.yaml
       - tools/check_release_scope.py
@@ -22,6 +23,7 @@ name: Release scope
     branches: [main]
     paths:
       - packages/python/**
+      - packages/node/**
       - package-release-scopes.yaml
       - package-mirrors.yaml
       - tools/check_release_scope.py

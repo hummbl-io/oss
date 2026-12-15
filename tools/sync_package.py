@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import os
 import re
 import shutil
 import subprocess
@@ -44,17 +45,24 @@ def iter_files(root: Path, patterns: list[str]):
             yield p
 
 
-def _copy_if_changed(src: Path, dst: Path, dry: bool) -> str | None:
-    if dst.exists() and src.read_bytes() == dst.read_bytes():
+def _copy_if_changed(src: Path, dst: Path, dry: bool, source_root=None, revision=None) -> str | None:
+    if revision is None:
+        content = src.read_bytes()
+    else:
+        rel = src.relative_to(source_root).as_posix()
+        content = subprocess.run(["git", "-C", str(source_root), "cat-file", "blob",
+                                  f"{revision}:{rel}"], capture_output=True, check=True).stdout
+    if dst.exists() and content == dst.read_bytes():
         return None
     if not dry:
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        dst.write_bytes(content)
+        shutil.copystat(src, dst)
     return str(dst.relative_to(REPO_ROOT))
 
 
-def mirror_file(src: Path, dst: Path, dry: bool) -> list[str]:
-    changed = _copy_if_changed(src, dst, dry)
+def mirror_file(src: Path, dst: Path, dry: bool, source_root=None, revision=None) -> list[str]:
+    changed = _copy_if_changed(src, dst, dry, source_root, revision)
     return [changed] if changed else []
 
 
@@ -78,12 +86,12 @@ def _prune_empty_dirs(dst: Path) -> None:
 
 
 def mirror_dir(src: Path, dst: Path, patterns: list[str], dry: bool,
-               deletions: list[str]) -> list[str]:
+               deletions: list[str], source_root=None, revision=None) -> list[str]:
     changed = []
     src_files = {p.relative_to(src) for p in iter_files(src, patterns)}
     _delete_stale(dst, src_files, patterns, dry, deletions)
     for rel in src_files:
-        rel_changed = _copy_if_changed(src / rel, dst / rel, dry)
+        rel_changed = _copy_if_changed(src / rel, dst / rel, dry, source_root, revision)
         if rel_changed:
             changed.append(rel_changed)
     if not dry:
@@ -92,11 +100,11 @@ def mirror_dir(src: Path, dst: Path, patterns: list[str], dry: bool,
 
 
 def mirror_path(src: Path, dst: Path, patterns: list[str], dry: bool,
-                deletions: list[str]):
+                deletions: list[str], source_root=None, revision=None):
     """Mirror src file/dir into dst. Returns list of changed relpaths."""
     if src.is_file():
-        return mirror_file(src, dst, dry)
-    return mirror_dir(src, dst, patterns, dry, deletions)
+        return mirror_file(src, dst, dry, source_root, revision)
+    return mirror_dir(src, dst, patterns, dry, deletions, source_root, revision)
 
 
 def _find_entry(doc: dict, dist: str) -> dict | None:
@@ -125,7 +133,7 @@ def _plan(entry: dict, src_root: Path, oss_path: Path,
     return changed, deletions
 
 
-def _canonical_sha(src_root: Path, ref: str | None, code_paths: list[str]) -> str:
+def _canonical_sha(src_root: Path, ref: str | None, code_paths: list[str], patterns: list[str]) -> str:
     def git(*args):
         return subprocess.run(["git", "-C", str(src_root), *args],
                               capture_output=True, text=True, check=True).stdout.strip()
@@ -134,8 +142,8 @@ def _canonical_sha(src_root: Path, ref: str | None, code_paths: list[str]) -> st
     head = git("rev-parse", "--verify", "HEAD^{commit}")
     if ref and git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}") != head:
         raise ValueError("--ref must identify the checked-out canonical commit")
-    if git("status", "--porcelain", "--untracked-files=all", "--ignored", "--", *code_paths):
-        raise ValueError("canonical code_paths contain uncommitted changes")
+    if not code_paths:
+        raise ValueError("canonical code_paths must not be empty")
     for rel in code_paths:
         relative = Path(rel)
         if relative.is_absolute() or ".." in relative.parts:
@@ -147,7 +155,69 @@ def _canonical_sha(src_root: Path, ref: str | None, code_paths: list[str]) -> st
                 raise ValueError("canonical code_paths contain symbolic links")
         if path.is_dir() and any(p.is_symlink() for p in path.rglob("*")):
             raise ValueError("canonical code_paths contain symbolic links")
+    actual = set()
+    for rel in code_paths:
+        path = src_root / rel
+        if path.is_file():
+            actual.add(path.relative_to(src_root).as_posix())
+        elif path.is_dir():
+            actual.update(p.relative_to(src_root).as_posix() for p in iter_files(path, patterns))
+        else:
+            raise ValueError("canonical code_path is missing")
+    tree = subprocess.run(["git", "-C", str(src_root), "ls-tree", "-rz", "--full-tree",
+                           head, "--", *code_paths], capture_output=True, check=True).stdout
+    expected = {}
+    for item in tree.split(b"\0"):
+        if not item:
+            continue
+        metadata, raw_path = item.split(b"\t", 1)
+        mode, kind, oid = metadata.decode("ascii").split(" ")
+        rel = raw_path.decode("utf-8")
+        include = any(rel == root or (rel.startswith(root.rstrip("/") + "/") and
+                      not excluded(Path(rel[len(root.rstrip('/')) + 1:]), patterns))
+                      for root in code_paths)
+        if include:
+            if kind != "blob" or mode not in ("100644", "100755"):
+                raise ValueError("canonical tree contains unsupported file types")
+            expected[rel] = oid
+    if actual != set(expected):
+        raise ValueError("canonical code_paths differ from approved tree")
+    for rel, oid in expected.items():
+        if git("hash-object", "--no-filters", "--", str(src_root / rel)) != oid:
+            raise ValueError("canonical file differs from approved tree")
+    staged = subprocess.run(["git", "-C", str(src_root), "diff", "--cached", "--quiet",
+                             head, "--", *code_paths], check=False)
+    if staged.returncode != 0:
+        raise ValueError("canonical code_paths contain staged changes")
     return head
+
+
+def _validate_destination(oss_path: Path, code_paths: list[str]) -> None:
+    root = REPO_ROOT.resolve()
+    def check(path):
+        if path.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(path)):
+            raise ValueError("destination contains a symbolic link or junction")
+    try:
+        relative = oss_path.relative_to(root)
+    except ValueError:
+        raise ValueError("destination must be inside the repository") from None
+    path = root
+    for part in relative.parts:
+        if part == "..":
+            raise ValueError("destination must be inside the repository")
+        path = path / part
+        check(path)
+    for rel in code_paths:
+        relative = Path(rel)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("code_paths must stay inside the destination")
+        path = oss_path
+        for part in relative.parts:
+            path = path / part
+            check(path)
+        if path.is_dir():
+            for child in path.rglob("*"):
+                check(child)
 
 
 def _updated_map_text(text: str, dist: str, sha: str) -> str:
@@ -218,10 +288,16 @@ def main(argv=None):
     oss_path = REPO_ROOT / entry["oss_path"]
     patterns = entry.get("exclude", [])
 
+    try:
+        _validate_destination(oss_path, entry.get("code_paths", []))
+    except (ValueError, OSError) as exc:
+        print(f"error: destination preflight failed: {exc}", file=sys.stderr)
+        return 2
+
     updated_map = None
     if args.update_map or not args.dry_run:
         try:
-            sha = _canonical_sha(src_root, args.ref, entry.get("code_paths", []))
+            sha = _canonical_sha(src_root, args.ref, entry.get("code_paths", []), patterns)
             approved = entry.get("approved_source_commit", "")
             if not args.dry_run and (not re.fullmatch(r"[0-9a-f]{40}", str(approved)) or sha != approved):
                 raise ValueError("source commit has not been approved for this mirror")
@@ -244,7 +320,7 @@ def main(argv=None):
     all_changed, all_deletions = [], []
     for rel in entry.get("code_paths", []):
         all_changed += mirror_path(src_root / rel, oss_path / rel,
-                                   patterns, False, all_deletions)
+                                   patterns, False, all_deletions, src_root, sha)
     _print_sync_plan(all_changed, all_deletions)
     if updated_map is not None:
         args.map.write_text(updated_map, encoding="utf-8")
