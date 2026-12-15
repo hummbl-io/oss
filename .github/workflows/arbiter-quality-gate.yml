@@ -1,6 +1,6 @@
-# Inline variant, retained as a self-hosted fallback.
-# Runs on [self-hosted, Linux] like the rest of CI -- the org has no
-# GitHub-hosted compute, so ubuntu-* labels never schedule.
+# Inline variant of the Code Quality gate.
+# Runs on GitHub-hosted Linux (hummbl-io/agents#2695): hosted runners are
+# free for public repositories.
 # SHA-pinned actions per oss validate-workflows.yml.
 name: Code Quality (Arbiter)
 
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   quality:
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       ARBITER_DIFF_THRESHOLD: "45"
