@@ -28,7 +28,7 @@ jobs:
   # ---------------------------------------------------------------------------
   changes:
     name: Compute test matrix
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.json }}
     steps:
@@ -85,7 +85,7 @@ jobs:
   # ---------------------------------------------------------------------------
   test:
     name: test (${{ matrix.package }}, ${{ matrix.python-version }})
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     needs: changes
     strategy:
       fail-fast: false
@@ -153,7 +153,7 @@ jobs:
   # ---------------------------------------------------------------------------
   revdeps:
     name: revdeps
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     needs: changes
     if: github.event_name == 'pull_request'
     outputs:
@@ -201,7 +201,7 @@ jobs:
 
   test-revdeps:
     name: test-revdeps (${{ matrix.package }}, ${{ matrix.python-version }})
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     needs: revdeps
     if: github.event_name == 'pull_request' && needs.revdeps.outputs.count != '0'
     strategy:
@@ -257,7 +257,7 @@ jobs:
   # ---------------------------------------------------------------------------
   test-preview:
     name: test-preview (${{ matrix.package }}, 3.15-dev)
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     # Informational only - runs on push to main, not on PRs.
     # Cuts 46 jobs from every PR while preserving full preview coverage on main.
     if: github.event_name != 'pull_request'
@@ -291,7 +291,7 @@ jobs:
 
   test-node:
     name: test (node, ${{ matrix.package }})
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -331,7 +331,7 @@ jobs:
 
   pip-audit:
     name: pip-audit
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -375,7 +375,7 @@ jobs:
 
   build-lock-check:
     name: build-lock-check
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -392,7 +392,7 @@ jobs:
 
   package-parity:
     name: package-parity
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -415,7 +415,7 @@ jobs:
 
   claim-drift-check:
     name: claim-drift-check
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -433,7 +433,7 @@ jobs:
 
   claim-integrity:
     name: claim-integrity
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -464,7 +464,7 @@ jobs:
   # ---------------------------------------------------------------------------
   docker-test:
     name: docker-test (hummbl-governance)
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -485,7 +485,7 @@ jobs:
     name: ci-ok
     if: always()
     needs: [test, test-node, test-preview, revdeps, test-revdeps, pip-audit, build-lock-check, package-parity, claim-drift-check, claim-integrity, docker-test]
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - name: Require upstream jobs to succeed
         run: |
