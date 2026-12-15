@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import dataclasses
 import hmac
+import json
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Sequence, Type, TypeVar
+from types import MappingProxyType
+from typing import Any, Dict, Optional, Type, TypeVar
 
 from .canonical import (
     canonical_content_hash,
@@ -13,8 +16,32 @@ from .canonical import (
     canonical_json,
     sha256_hex,
 )
+from .validation import TupleValidationError, validate_tuple
 
 T = TypeVar("T", bound="TypedTuple")
+
+
+def _freeze_value(value: Any) -> Any:
+    """Recursively freeze mutable containers so post-construction mutation cannot alter hashes."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _freeze_value(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_value(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_freeze_value(item) for item in value)
+    return value
+
+
+def _thaw_value(value: Any) -> Any:
+    """Recursively convert frozen containers back to plain JSON-native dict/list for to_dict()."""
+    if isinstance(value, Mapping):
+        return {k: _thaw_value(v) for k, v in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_thaw_value(item) for item in value]
+    if isinstance(value, (frozenset, set)):
+        items = [_thaw_value(item) for item in value]
+        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False, default=str))
+    return value
 
 
 def _utc_now() -> str:
@@ -45,6 +72,39 @@ class TypedTuple:
     id: str = field(default_factory=_short_id)
     time: str = field(default_factory=_utc_now)
 
+    @classmethod
+    def _expected_tuple_type(cls) -> Optional[str]:
+        """Return the locked ``tuple_type`` constant declared by a concrete subclass, if any."""
+        for f in fields(cls):
+            if f.name == "tuple_type" and isinstance(f.default, str):
+                return f.default
+        return None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.tuple_type, str) or not self.tuple_type:
+            raise ValueError(
+                f"{type(self).__name__}: 'tuple_type' must be a non-empty string, "
+                f"got {self.tuple_type!r}"
+            )
+        expected = self._expected_tuple_type()
+        if expected is not None and self.tuple_type != expected:
+            raise ValueError(
+                f"{type(self).__name__} requires tuple_type={expected!r}, got {self.tuple_type!r}"
+            )
+        for f in fields(self):
+            val = getattr(self, f.name)
+            frozen = _freeze_value(val)
+            if frozen is not val:
+                object.__setattr__(self, f.name, frozen)
+
+    def validate(self, *, raise_on_error: bool = True) -> list[str]:
+        """Validate this tuple against its runtime schema constraints.
+
+        Returns a list of violations (empty when valid). Raises
+        ``TupleValidationError`` if ``raise_on_error=True`` and violations exist.
+        """
+        return validate_tuple(self, raise_on_error=raise_on_error)
+
     # -- serialisation helpers ------------------------------------------------
 
     @classmethod
@@ -59,17 +119,17 @@ class TypedTuple:
         return tuple(f.name for f in fields(cls) if f.name not in envelope)
 
     def to_dict(self) -> Dict[str, Any]:
-        """Produce the canonical envelope + tuple_data dict."""
+        """Produce the canonical envelope + tuple_data dict (plain JSON-native containers)."""
         envelope: Dict[str, Any] = {}
         for name in self._envelope_fields():
             val = getattr(self, name)
             if val is not None:
-                envelope[name] = val
+                envelope[name] = _thaw_value(val)
         data: Dict[str, Any] = {}
         for name in self._data_fields():
             val = getattr(self, name)
             if val is not None:
-                data[name] = val
+                data[name] = _thaw_value(val)
         envelope["tuple_data"] = data
         return envelope
 
@@ -170,23 +230,45 @@ class TypedTuple:
         return flat
 
     @classmethod
-    def from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
+    def from_dict(cls: Type[T], data: Dict[str, Any], *, strict: bool = False) -> T:
         """Create a tuple from an envelope + tuple_data dictionary.
 
         Accepts the canonical schema shape (top-level envelope keys plus a
         nested ``tuple_data`` object) and flattens it into keyword arguments
         for the dataclass constructor.
 
-        Raises ValueError with field-level detail if input is invalid.
+        When ``strict=True``:
+        - Rejects unknown top-level keys (outside envelope + ``tuple_data``)
+        - Rejects unknown ``tuple_data`` keys not declared on ``cls``
+        - Runs ``instance.validate(raise_on_error=True)`` before returning
+
+        Raises ValueError / TupleValidationError with field-level detail on error.
         """
         if not isinstance(data, dict):
             raise ValueError(
                 f"{cls.__name__}.from_dict() expected dict, got {type(data).__name__}"
             )
         envelope_names = set(cls._envelope_fields())
+        valid = {f.name for f in fields(cls)}
+        data_field_names = set(cls._data_fields())
+
+        if strict:
+            unknown_top = sorted(set(data.keys()) - (envelope_names | {"tuple_data"}))
+            if unknown_top:
+                raise TupleValidationError(
+                    cls.__name__,
+                    [f"unknown top-level envelope key(s): {unknown_top}"],
+                )
+            if "tuple_data" in data and isinstance(data["tuple_data"], dict):
+                unknown_td = sorted(set(data["tuple_data"].keys()) - data_field_names)
+                if unknown_td:
+                    raise TupleValidationError(
+                        cls.__name__,
+                        [f"unknown tuple_data key(s): {unknown_td}"],
+                    )
+
         flat = cls._flatten_payload(data, envelope_names)
         # Only pass keys that correspond to declared fields.
-        valid = {f.name for f in fields(cls)}
         kwargs = {k: v for k, v in flat.items() if k in valid}
         # Check for required fields without defaults.
         for f in fields(cls):
@@ -197,7 +279,10 @@ class TypedTuple:
                 raise ValueError(
                     f"{cls.__name__}.from_dict(): missing required field '{f.name}'"
                 )
-        return cls(**kwargs)
+        instance = cls(**kwargs)
+        if strict:
+            instance.validate(raise_on_error=True)
+        return instance
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +313,7 @@ class IDPTuple(TypedTuple):
     # Layer 4 — Integrity
     signature: Optional[str] = None
     previous_hash: Optional[str] = None
+    args_hash: Optional[str] = None
 
     @classmethod
     def _envelope_fields(cls) -> tuple[str, ...]:
@@ -244,6 +330,7 @@ class IDPTuple(TypedTuple):
             "task_id",
             "signature",
             "previous_hash",
+            "args_hash",
         )
 
 

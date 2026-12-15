@@ -10,10 +10,10 @@
 
 package:
   name: hummbl-tuples
-  version: 0.2.0
+  version: 0.3.0
   license: Apache-2.0
   publisher: HUMMBL
-  description: Governed IDP tuples for the HUMMBL reasoning mesh
+  description: Governed IDP and BaseN typed tuples for the HUMMBL reasoning mesh
 
 safety:
   kill_switch:
@@ -61,4 +61,3 @@ provenance:
   license: Apache-2.0
   supply_chain_risk: none
   dependencies: zero
-  tests: 30
