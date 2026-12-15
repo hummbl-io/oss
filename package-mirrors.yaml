@@ -173,15 +173,14 @@ mirrors:
                  POINTER-CANONICAL-HOME.md, governance, reference_impl,
                  registry, conformance, docs]
     exclude: [__pycache__, "*.pyc", .pytest_cache]
-    status: pending-reconcile
+    status: exempt
     last_synced_commit: ""
     notes: >-
-      PyPI 0.2.2 ahead of repo 0.2.0; 10/13 modules differ; repo-only
-      core.py, oss-only base.py. CAUTION: repo retired its publisher
-      2026-12-08 (#137) but oss received feature commits AFTER that
-      (oss#691 P0 canonical serialization + RFC 8785 JCS, 2026-12-14)
-      — development may have already moved to oss. Verify canonical
-      direction before mirroring; may belong in exempt with kernel.
+      OSS DE-FACTO CANONICAL 2026-12-15: repo last pushed 2026-12-08
+      (publisher retirement #137); oss received P0 canonical
+      serialization + RFC 8785 JCS feature work after that (oss#691,
+      Dec-14). Same pattern as kernel — recommend archive +
+      SUPERSEDED pointer (operator decision).
     last_verified: "2026-12-15"
 
   - dist_name: "@hummbl/mcp-server"
