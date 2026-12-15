@@ -21,9 +21,10 @@ at least one OWNER of that package.
 
 For this section, *review* means an accepting review from an eligible
 non-author reviewer — a bus `REVIEW` row or a PR comment carrying the same
-verdict — not a per-PR human approval. `OWNERS` names the accountable
-maintainer; the operator's personal review is not required unless the
-operator asks for it on a named PR.
+verdict. That peer review satisfies the OWNER-review requirement above; a
+separate OWNER or operator approval is not required. `OWNERS` names the
+accountable maintainer; the operator's personal review is not required
+unless the operator asks for it on a named PR.
 
 ### 1.2 PROVENANCE.md
 
