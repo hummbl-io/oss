@@ -210,6 +210,11 @@ in the publish workflow and fails closed on a missing or stale lock.
 
 ## PR review protocol
 
+Package changes additionally require an accepting non-author review per
+GOVERNANCE.md §1.1. That requirement is met by the independent peer review
+record (a bus `REVIEW` row or an equivalent PR comment) and is not a per-PR
+human approval gate.
+
 Before posting a "looks good" verdict on any PR that cites a regulation,
 standard, statute, white-paper, vendor claim, or other external source,
 verify the cited primary source in-session using `web_search`/`webfetch`

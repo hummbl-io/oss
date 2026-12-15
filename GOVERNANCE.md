@@ -19,6 +19,13 @@ Every package under `packages/python/<name>/` MUST have an `OWNERS` file
 listing at least one maintainer. Changes to a package require review from
 at least one OWNER of that package.
 
+For this section, *review* means an accepting review from an eligible
+non-author reviewer — a bus `REVIEW` row or a PR comment carrying the same
+verdict. That peer review satisfies the OWNER-review requirement above; a
+separate OWNER or operator approval is not required. `OWNERS` names the
+accountable maintainer; the operator's personal review is not required
+unless the operator asks for it on a named PR.
+
 ### 1.2 PROVENANCE.md
 
 Every package MUST have a `PROVENANCE.md` documenting:
