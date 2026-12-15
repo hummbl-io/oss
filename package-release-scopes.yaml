@@ -1,13 +1,14 @@
 # Package release scopes — the public-edition contract for hummbl-io/oss.
 #
-# POLICY (operator ruling pending, drafted 2026-12-15):
+# POLICY (owner decision SF-033, 2026-12-15):
 #   Canonical dev repos declare PROPRIETARY licenses. Packages published
 #   from oss/packages/** carry Apache-2.0 or MIT. The divergence between
 #   a canonical repo and its oss package is therefore EXPECTED — oss is
 #   a curated public edition, not a mirror.
 #
-#   package-mirrors.yaml (repo->oss verbatim sync) is SUSPENDED for every
-#   proprietary repo. This file replaces it as the governing artifact.
+#   Verbatim sync of proprietary code is suspended. A split-license repo
+#   may sync reviewed open-scope content under package-mirrors.yaml; the
+#   sync tool pins the reviewed source revision. This file governs editions.
 #
 # CHECKER SEMANTICS (tools/check_release_scope.py):
 #   - FAIL if a file appears under an oss package dir that is not covered
