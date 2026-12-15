@@ -26,7 +26,7 @@ permissions:
 jobs:
   gitleaks:
     name: gitleaks
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install gitleaks
-        # Install into a job-local directory: the self-hosted runner user
+        # Install into a job-local directory: the runner user
         # cannot write /usr/local/bin ("tar: Cannot open: Permission denied"),
         # so writing there made this gate unavailable on every run.
         run: |
@@ -49,7 +49,7 @@ jobs:
 
   pattern-denylist:
     name: pattern-denylist
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -67,7 +67,7 @@ jobs:
 
   rights-invariant:
     name: rights-invariant
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -85,7 +85,7 @@ jobs:
 
   script-contracts:
     name: script-contracts
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
