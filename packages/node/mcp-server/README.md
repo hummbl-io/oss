@@ -107,4 +107,4 @@ npm run typecheck
 
 ## License
 
-Apache-2.0. See [LICENSE](../../LICENSE) at the repository root.
+Apache-2.0. See [LICENSE](../../../LICENSE) at the repository root.

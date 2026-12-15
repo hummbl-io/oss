@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-An exhaustive audit of the 11 compliance dimensions across `hummbl-governance` was executed following the interruption of the prior Devin session. 
+An exhaustive audit of the 11 compliance dimensions across `hummbl-governance` was executed following the interruption of the prior Devin session.
 
 `hummbl-governance` maintains an extraordinarily mature, declarative compliance engine (`compliance_frameworks.py` and `compliance_mapper.py`) covering **18 distinct frameworks** and **154 individual controls**, supported by 99 jurisdictional coverage documents in `docs/coverage/` and 51 comprehensive vendor AI reviews in `_internal/compliance/`.
 

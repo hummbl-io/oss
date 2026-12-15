@@ -164,4 +164,3 @@ The issue intake for #162 cited these source candidates for later hardening:
 - Accountability Horizon
 
 They support this draft as research context, not as separately adopted canon.
-

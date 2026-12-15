@@ -190,4 +190,3 @@ Minimum gate:
 - Context summaries do not automatically satisfy deletion rights.
 - Eval conversion is not automatically safe.
 - Public source-candidate analysis does not authorize private-data reuse.
-

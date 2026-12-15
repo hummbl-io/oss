@@ -2,7 +2,7 @@
 
 **By:** Operator & the HUMMBL Fleet  
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance) / [`hummbl-io/oss`](https://github.com/hummbl-io/oss)  
+**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance) / [`hummbl-io/oss`](https://github.com/hummbl-io/oss)
 
 ---
 
@@ -12,7 +12,7 @@
 
 ## 1. The Theatre of Artificial Competence
 
-In his classic treatise on human folly, Michel de Montaigne observed that human beings are never so vulnerable to catastrophe as when they mistake their descriptions of reality for reality itself. 
+In his classic treatise on human folly, Michel de Montaigne observed that human beings are never so vulnerable to catastrophe as when they mistake their descriptions of reality for reality itself.
 
 Today, the artificial intelligence industry is caught in a sweeping cycle of technological vanity:
 - We train models on billions of tokens and label their statistical completions "reasoning."

@@ -4,7 +4,7 @@
 
 **By:** Operator & the HUMMBL Fleet
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance) / [`hummbl-io/oss`](https://github.com/hummbl-io/oss)  
+**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance) / [`hummbl-io/oss`](https://github.com/hummbl-io/oss)
 
 ---
 
@@ -14,7 +14,7 @@ The modern enterprise software market is flooded with dashboards promising "100%
 
 In this paradigm, compliance is treated as a cosmetic layer. Organizations purchase monolithic governance platforms that wrap complex, stochastic, non-deterministic agent workflows in static questionnaires, point-in-time checklists, and synthetic confidence percentages. These platforms promise legal immunity through visual assurance.
 
-Yet, when an autonomous agent encounters a goal-hijacking prompt injection, exceeds its delegated economic authority, or hallucinates a catastrophic database drop, a green dashboard score prevents nothing. 
+Yet, when an autonomous agent encounters a goal-hijacking prompt injection, exceeds its delegated economic authority, or hallucinates a catastrophic database drop, a green dashboard score prevents nothing.
 
 The fundamental failure of conventional AI compliance tools stems from a category error: **treating AI governance as an after-the-fact reporting problem rather than an active, real-time runtime constraint.**
 

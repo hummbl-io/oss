@@ -4,7 +4,7 @@
 **Form Factor:** Single Self-Contained Archive / USB Key / CD-R ISO  
 **Total Payload Size:** **~5.1 MB** (Compressed Tarball)  
 **Target Environment:** SCIFs, nuclear/utility industrial control rooms, air-gapped financial signing vaults, isolated military compute  
-**Zero-Network Invariant:** 100% operational with no internet, no LAN uplinks, and zero package manager queries  
+**Zero-Network Invariant:** 100% operational with no internet, no LAN uplinks, and zero package manager queries
 
 ---
 

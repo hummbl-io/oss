@@ -3,7 +3,7 @@
 **Author:** Operator & the HUMMBL Fleet  
 **Date:** August 2026  
 **Canonical Surface:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)  
-**Status:** Foundational Architecture Treatise  
+**Status:** Foundational Architecture Treatise
 
 ---
 

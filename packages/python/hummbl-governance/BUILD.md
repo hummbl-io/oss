@@ -97,4 +97,3 @@ Receipt-format mapping to in-toto:
   the interpreter or OS.
 - Attestation verification requires the artifact to have been published
   by the tag workflow; locally-built wheels have no attestation.
-
