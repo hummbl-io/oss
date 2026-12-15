@@ -1,7 +1,7 @@
 # Frontier Research: Physical AI Safety Kernels, Formal Protocol Synthesis & Proof-of-Governance (2026)
 
-**Research Focus:** Divergent technical landscape at the intersection of Embodied/Physical AI, Formal Verification (TLA+), and Cryptographic Proofs of Governance.
-**Date:** August 2026
+**Research Focus:** Divergent technical landscape at the intersection of Embodied/Physical AI, Formal Verification (TLA+), and Cryptographic Proofs of Governance.  
+**Date:** August 2026  
 **Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-physical-ai`](https://github.com/hummbl-io/hummbl-physical-ai), [`krineia`](https://github.com/hummbl-io/krineia)
 
 ---

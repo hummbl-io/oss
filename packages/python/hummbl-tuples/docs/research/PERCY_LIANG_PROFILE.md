@@ -24,21 +24,21 @@ For HUMMBL, he is the strongest contributor in this batch for benchmark design a
 
 ## Primary Sources
 
-- `Stanford profile`
+- `Stanford profile`  
   https://profiles.stanford.edu/percy-liang
-- `HELM: Holistic Evaluation of Language Models`
+- `HELM: Holistic Evaluation of Language Models`  
   https://crfm.stanford.edu/2022/11/17/helm.html
-- `HELM Instruct`
+- `HELM Instruct`  
   https://crfm.stanford.edu/2024/02/18/helm-instruct.html
-- `HELM Safety v1.0`
+- `HELM Safety v1.0`  
   https://crfm.stanford.edu/2024/11/08/helm-safety.html
-- `CRFM Foundation Model Report`
+- `CRFM Foundation Model Report`  
   https://crfm.stanford.edu/report.html
-- `Foundation Model Transparency Index`
+- `Foundation Model Transparency Index`  
   https://arxiv.org/abs/2310.12941
-- `Foundation Model Transparency Reports`
+- `Foundation Model Transparency Reports`  
   https://arxiv.org/abs/2402.16268
-- `Responses to NTIA's Request for Comment on AI Accountability Policy`
+- `Responses to NTIA's Request for Comment on AI Accountability Policy`  
   https://hai.stanford.edu/policy/responses-ntias-request-comment-ai-accountability-policy
 
 ## What HUMMBL Should Borrow
@@ -59,13 +59,13 @@ For HUMMBL, he is the strongest contributor in this batch for benchmark design a
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Percy reinforces that BaseN needs measurable evaluation and not just a richer taxonomy.
-- tuples / governance
+- tuples / governance  
   Tuples fit his agenda well because governance depends on inspectable artifacts, provenance, and comparable metrics.
-- world models / reasoning traces
+- world models / reasoning traces  
   He is not a world-model theorist, but his work is relevant to evaluating reasoning traces and model behavior across contexts.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   Strong fit on readiness and governance, because he consistently emphasizes transparency, standardization, and accountability.
 
 ## Ranking Snapshot

@@ -24,15 +24,15 @@ For HUMMBL, she is especially useful as the bridge between wickedness, readiness
 
 ## Primary Sources
 
-- `Leverage Points: Places to Intervene in a System`
+- `Leverage Points: Places to Intervene in a System`  
   https://donellameadows.org/wp-content/userfiles/Leverage_Points.pdf
-- `Systems Thinking Resources`
+- `Systems Thinking Resources`  
   https://donellameadows.org/systems-thinking-resources/
-- `The Limits to Growth`
+- `The Limits to Growth`  
   https://donellameadows.org/the-limits-to-growth-now-available-to-read-online/
-- `A Synopsis: Limits to Growth: The 30-Year Update`
+- `A Synopsis: Limits to Growth: The 30-Year Update`  
   https://donellameadows.org/archives/a-synopsis-limits-to-growth-the-30-year-update/
-- `Thinking in Systems`
+- `Thinking in Systems`  
   https://donellameadows.org/systems-thinking-resources/
 
 ## What HUMMBL Should Borrow
@@ -53,13 +53,13 @@ For HUMMBL, she is especially useful as the bridge between wickedness, readiness
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Meadows suggests BaseN should be used as a leverage-oriented reasoning system, not just a taxonomy.
-- tuples / governance
+- tuples / governance  
   Tuples can encode system state, rules, information flows, interventions, and outcomes, making leverage choices inspectable.
-- world models / reasoning traces
+- world models / reasoning traces  
   She is not about world models in the ML sense, but she is very relevant to reasoning traces because she forces the distinction between surface events and the deeper system generating them.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   Very strong fit. BKI is the part of the system that shapes shared understanding, information access, and interpretive alignment.
 
 ## Ranking Snapshot

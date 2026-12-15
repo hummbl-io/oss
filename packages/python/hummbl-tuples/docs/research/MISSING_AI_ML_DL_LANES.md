@@ -44,8 +44,8 @@ Why it matters:
 
 Useful entry points:
 
-- Anthropic on circuit tracing and model internals
-  https://www.anthropic.com/research/mapping-mind-language-model
+- Anthropic on circuit tracing and model internals  
+  https://www.anthropic.com/research/mapping-mind-language-model  
   https://www.anthropic.com/research/tracing-thoughts-language-model
 
 ### 2. Post-Training Optimization And Verifier Systems
@@ -60,9 +60,9 @@ Why it matters:
 
 Useful entry points:
 
-- `Trust, But Verify` on RLVR and self-verification
+- `Trust, But Verify` on RLVR and self-verification  
   https://arxiv.org/abs/2505.13445
-- EMNLP 2025 verification engineering work
+- EMNLP 2025 verification engineering work  
   https://aclanthology.org/2025.emnlp-main.1542.pdf
 
 ### 3. Retrieval, Memory, And Agentic Knowledge Systems
@@ -77,11 +77,11 @@ Why it matters:
 
 Useful entry points:
 
-- Agentic RAG survey
+- Agentic RAG survey  
   https://arxiv.org/abs/2501.09136
-- broader RAG survey
+- broader RAG survey  
   https://arxiv.org/abs/2506.00054
-- memory poisoning on LLM agents
+- memory poisoning on LLM agents  
   https://arxiv.org/abs/2512.16962
 
 ### 4. Multimodal And Embodied Foundation Models
@@ -96,9 +96,9 @@ Why it matters:
 
 Useful entry points:
 
-- robot learning survey in the foundation-model era
+- robot learning survey in the foundation-model era  
   https://www.sciencedirect.com/science/article/pii/S0925231225006356
-- CVPR 2026 embodied foundation-model workshop
+- CVPR 2026 embodied foundation-model workshop  
   https://wdfm-eai.github.io/CVPR26/
 
 ### 5. Evaluation And Benchmark Design For Agents
@@ -118,8 +118,8 @@ Why it matters:
 
 Useful entry points:
 
-- HELM capabilities and safety efforts at CRFM
-  https://crfm.stanford.edu/2025/03/20/helm-capabilities.html
+- HELM capabilities and safety efforts at CRFM  
+  https://crfm.stanford.edu/2025/03/20/helm-capabilities.html  
   https://crfm.stanford.edu/2024/11/08/helm-safety.html
 
 ### 6. Data Curation, Synthetic Data, And Curriculum Design

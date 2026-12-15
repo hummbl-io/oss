@@ -1,8 +1,8 @@
 # Source Packet: Secret Service Bodyguard Exposure Reporting
 
-**incident_id:** `wearable-opsec-06`
-**short_name:** `Secret Service / bodyguard exposure report`
-**status:** pending full source URL verification
+**incident_id:** `wearable-opsec-06`  
+**short_name:** `Secret Service / bodyguard exposure report`  
+**status:** pending full source URL verification  
 **source_type:** report summary
 
 ## Reported narrative
@@ -22,7 +22,7 @@ through predictable wearable or routine-linked activity data.
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: routine-aware controls and explicit opt-out behavior remain necessary in sensitive deployments.
+- `what_can_be_inferred`: routine-aware controls and explicit opt-out behavior remain necessary in sensitive deployments.  
 - `what_must_not_be_inferred`: no claim of universal federal-grade readiness from this report.
 
 ## Open follow-up tasks

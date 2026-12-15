@@ -1,6 +1,6 @@
 # Public Content Hub — Design Specification
-**Domains:** hummbl.io · operator.com
-**Adjacent:** hummbl-dev.com (staging) · kernelclothing.com
+**Domains:** hummbl.io · operator.com  
+**Adjacent:** hummbl-dev.com (staging) · kernelclothing.com  
 **Status:** Design Draft — 2026-08-23
 
 ---

@@ -23,15 +23,15 @@ For HUMMBL, cybernetics explains why a reasoning system needs internal models, c
 
 ## Primary Sources
 
-- `Cybernetics: Or Control and Communication in the Animal and the Machine`
+- `Cybernetics: Or Control and Communication in the Animal and the Machine`  
   https://monoskop.org/File%3AWiener_Norbert_1948_Cybernetics.pdf
-- `The Human Use of Human Beings`
+- `The Human Use of Human Beings`  
   https://www.organism.earth/library/document/human-use-of-human-beings
-- `An Introduction to Cybernetics`
+- `An Introduction to Cybernetics`  
   https://pespmc1.vub.ac.be/ASHBBOOK.html
-- `Every good regulator of a system must be a model of that system`
+- `Every good regulator of a system must be a model of that system`  
   https://www.tandfonline.com/doi/abs/10.1080/00207727008920220
-- `Viable System Model`
+- `Viable System Model`  
   https://metaphorum.org/viable-system-model
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, cybernetics explains why a reasoning system needs internal models, c
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Best understood as a set of control operators for selecting responses under constrained variety.
-- tuples / governance
+- tuples / governance  
   Very strong fit for control state, feedback, disturbances, and model assumptions.
-- world models / reasoning traces
+- world models / reasoning traces  
   Cybernetics says a regulator needs a compressed model of the system; traces are telemetry unless they improve regulation.
-- readiness / BKI
+- readiness / BKI  
   Readiness is viability under disturbance, and BKI is the shared information and control surface that makes adaptation possible.
 
 ## Confidence

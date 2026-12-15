@@ -1,6 +1,6 @@
 # BaseN Formal Spec
 
-Status: draft
+Status: draft  
 Scope: formal definition of BaseN as a governed reasoning-path system
 
 See also:

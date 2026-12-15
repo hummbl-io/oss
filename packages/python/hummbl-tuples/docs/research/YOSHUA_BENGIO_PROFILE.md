@@ -24,23 +24,23 @@ For HUMMBL, he is strong support for treating reasoning as something that should
 
 ## Primary Sources
 
-- `Research`
+- `Research`  
   https://yoshuabengio.org/en/research
-- `Scaling in the service of reasoning & model-based ML`
+- `Scaling in the service of reasoning & model-based ML`  
   https://yoshuabengio.org/en/blog/scaling-service-reasoning-model-based-ml
-- `Introducing LawZero`
+- `Introducing LawZero`  
   https://yoshuabengio.org/en/blog/introducing-lawzero
-- `The International Scientific Report on the Safety of Advanced AI`
+- `The International Scientific Report on the Safety of Advanced AI`  
   https://yoshuabengio.org/en/blog/the-international-scientific-report-on-the-safety-of-advanced-ai
-- `Reasoning through arguments against taking AI safety seriously`
+- `Reasoning through arguments against taking AI safety seriously`  
   https://yoshuabengio.org/en/blog/reasoning-through-arguments-against-taking-ai-safety-seriously
-- `Deliberative Alignment: Reasoning Enables Safer Language Models`
+- `Deliberative Alignment: Reasoning Enables Safer Language Models`  
   https://arxiv.org/abs/2412.16339
-- `Imagining and building wise machines: The centrality of AI metacognition`
+- `Imagining and building wise machines: The centrality of AI metacognition`  
   https://arxiv.org/abs/2411.02478
-- `Representation Learning: A Review and New Perspectives`
+- `Representation Learning: A Review and New Perspectives`  
   https://arxiv.org/abs/1206.5538
-- `The Consciousness Prior`
+- `The Consciousness Prior`  
   https://arxiv.org/abs/1709.08568
 
 ## What HUMMBL Should Borrow
@@ -61,13 +61,13 @@ For HUMMBL, he is strong support for treating reasoning as something that should
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Best framed as a reasoning-control and interpretive layer over learned representations, not as a substitute for learning.
-- tuples / governance
+- tuples / governance  
   Bengio's recent work implies the need for explicit, inspectable reasoning and safety artifacts, which tuples can encode well.
-- world models / reasoning traces
+- world models / reasoning traces  
   His reasoning and model-based ML framing maps closely to HUMMBL's split between world models and mental-model operators.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   Strong fit on readiness and governance; moderate fit on BKI and operator culture because his emphasis is more architectural than social.
 
 ## Ranking Snapshot

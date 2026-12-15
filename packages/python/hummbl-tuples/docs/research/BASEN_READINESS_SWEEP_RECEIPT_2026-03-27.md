@@ -1,6 +1,6 @@
 # BaseN Readiness Sweep Receipt 2026-03-27
 
-Status: initialization and epoch sweep for the readiness-only clean lane
+Status: initialization and epoch sweep for the readiness-only clean lane  
 Scope: `<local-path>`
 
 ## Goal

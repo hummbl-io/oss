@@ -24,25 +24,25 @@ For HUMMBL, that makes him a useful counterweight to purely symbolic or purely p
 
 ## Primary Sources
 
-- `Generative Models`
+- `Generative Models`  
   https://openai.com/index/generative-models/
-- `Sequence to Sequence Learning with Neural Networks`
+- `Sequence to Sequence Learning with Neural Networks`  
   https://arxiv.org/abs/1409.3215
-- `OpenAI Five`
+- `OpenAI Five`  
   https://openai.com/index/openai-five/
-- `Emergent Complexity via Multi-Agent Competition`
+- `Emergent Complexity via Multi-Agent Competition`  
   https://arxiv.org/abs/1710.03748
-- `Introducing Superalignment`
+- `Introducing Superalignment`  
   https://openai.com/index/introducing-superalignment/
-- `Weak-to-strong generalization`
+- `Weak-to-strong generalization`  
   https://openai.com/index/weak-to-strong-generalization/
-- `Safe Superintelligence Inc.`
+- `Safe Superintelligence Inc.`  
   https://ssi.inc/
-- `Inside OpenAI`
+- `Inside OpenAI`  
   https://stvp.stanford.edu/blog/videos/inside-openai-entire-talk
-- `The Future of Deep Learning`
+- `The Future of Deep Learning`  
   https://ecorner.stanford.edu/clips/the-future-of-deep-learning/
-- `Ilya Sutskever: AI, Superintelligence, and the Future of Humanity`
+- `Ilya Sutskever: AI, Superintelligence, and the Future of Humanity`  
   https://www.dwarkesh.com/p/ilya-sutskever-2
 
 ## What HUMMBL Should Borrow
@@ -61,13 +61,13 @@ For HUMMBL, that makes him a useful counterweight to purely symbolic or purely p
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   BaseN should not be framed as a substitute for learning. It is stronger as a reasoning-control layer over learned predictive systems.
-- tuples / governance
+- tuples / governance  
   Sutskever's deployment and oversight instincts map well to HUMMBL's tuple-governed evidence and gating surfaces.
-- world models / reasoning traces
+- world models / reasoning traces  
   Learned prediction and post-training should sit under reasoning traces, not be replaced by them.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   His gradual-release stance supports mission-governed deployment with stronger telemetry and staged risk controls.
 
 ## Ranking Snapshot

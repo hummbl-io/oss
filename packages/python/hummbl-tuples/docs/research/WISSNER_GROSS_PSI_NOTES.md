@@ -23,13 +23,13 @@ The closest current public product-like signal I found is a recent announcement 
 
 ## Primary Sources
 
-- `Alex Wissner-Gross`
+- `Alex Wissner-Gross`  
   https://www.alexwg.org/
-- `Physical Superintelligence (PSI)`
+- `Physical Superintelligence (PSI)`  
   https://www.psi.inc/
-- `The first open-source agentic AI physicist`
+- `The first open-source agentic AI physicist`  
   https://www.linkedin.com/pulse/first-open-source-agentic-ai-physicist-alex-wissner-gross-xnjae
-- `Physicist Proposes New Way To Think About Intelligence`
+- `Physicist Proposes New Way To Think About Intelligence`  
   https://www.aip.org/inside-science/physicist-proposes-new-way-to-think-about-intelligence
 
 ## What HUMMBL Should Borrow
@@ -47,13 +47,13 @@ The closest current public product-like signal I found is a recent announcement 
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Scientific and physics workflows are strong testbeds for controlled reasoning and operator selection.
-- tuples / governance
+- tuples / governance  
   Very strong fit for derivations, assumptions, physical constraints, simulation results, and verification steps.
-- world models / reasoning traces
+- world models / reasoning traces  
   PSI-like scientific systems make the distinction sharp: traces need to connect to formal models and simulation checks.
-- readiness / BKI
+- readiness / BKI  
   Moderate fit, mostly around the institutional and collaborative infrastructure needed for scientific work.
 
 ## Confidence

@@ -1,6 +1,6 @@
 # BaseN Rubric Holdout V2 Receipt 2026-03-27
 
-Status: stricter rebuilt rubric holdout surfaced a regression in the projected-field win
+Status: stricter rebuilt rubric holdout surfaced a regression in the projected-field win  
 Scope: `<local-path>/autoresearch-yolo`
 
 ## Why This Exists

@@ -24,17 +24,17 @@ For HUMMBL, Pearl is the strongest contributor for causal structure, explanation
 
 ## Primary Sources
 
-- `Causality, 2nd Edition`
+- `Causality, 2nd Edition`  
   https://bayes.cs.ucla.edu/BOOK-2K/
-- `Causal Inference in Statistics: A Primer`
+- `Causal Inference in Statistics: A Primer`  
   https://bayes.cs.ucla.edu/PRIMER/
-- `The Do-Calculus Revisited`
+- `The Do-Calculus Revisited`  
   https://arxiv.org/abs/1210.4852
-- `Causes and Explanations: A Structural-Model Approach -- Part 1: Causes`
+- `Causes and Explanations: A Structural-Model Approach -- Part 1: Causes`  
   https://arxiv.org/abs/1301.2275
-- `Causal Inference: History, Perspectives and Unification`
+- `Causal Inference: History, Perspectives and Unification`  
   https://bayes.cs.ucla.edu/csl_papers.html
-- `Judea Pearl publications and current technical reports`
+- `Judea Pearl publications and current technical reports`  
   https://bayes.cs.ucla.edu/csl_papers.html
 
 ## What HUMMBL Should Borrow
@@ -54,13 +54,13 @@ For HUMMBL, Pearl is the strongest contributor for causal structure, explanation
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Pearl gives BaseN a stronger semantics for transformation choice, override, and action consequence.
-- tuples / governance
+- tuples / governance  
   Tuples can represent causal graph fragments, intervention records, counterfactual branches, and explanation claims.
-- world models / reasoning traces
+- world models / reasoning traces  
   Pearl is less about world models in the predictive-simulation sense and more about the logic of interventions over structured models.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   His framework is useful for governance because it sharpens the difference between observed readiness, intervention readiness, and post-hoc explanation.
 
 ## Ranking Snapshot

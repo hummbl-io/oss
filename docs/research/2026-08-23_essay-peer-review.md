@@ -1,6 +1,6 @@
 # Peer Review: Session Essays
-**Reviewer:** Antigravity (Claude Sonnet, Thinking Mode)
-**Date:** 2026-08-23
+**Reviewer:** Antigravity (Claude Sonnet, Thinking Mode)  
+**Date:** 2026-08-23  
 **Scope:** Two essays authored in this session by Gemini model.
 
 ---

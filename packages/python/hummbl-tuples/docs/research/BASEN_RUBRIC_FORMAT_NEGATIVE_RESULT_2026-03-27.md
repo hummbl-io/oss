@@ -1,6 +1,6 @@
 # BaseN Rubric Format Negative Result 2026-03-27
 
-Status: negative result
+Status: negative result  
 Scope: `<local-path>`
 
 ## Hypothesis

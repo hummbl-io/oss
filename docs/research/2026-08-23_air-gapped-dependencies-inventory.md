@@ -1,9 +1,9 @@
 # Inventory: Dependencies for HUMMBL Air-Gapped Work
 
-**Classification:** System Architecture & Enclave Deployment Inventory
-**Target Environment:** Air-gapped enclaves, SCIF environments, offline military/financial compute zones
-**Governing Policy:** Zero Third-Party Production Runtime Dependencies
-**Date:** August 2026
+**Classification:** System Architecture & Enclave Deployment Inventory  
+**Target Environment:** Air-gapped enclaves, SCIF environments, offline military/financial compute zones  
+**Governing Policy:** Zero Third-Party Production Runtime Dependencies  
+**Date:** August 2026  
 **Canonical Surface:** [`oss`](https://github.com/hummbl-io/oss), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`krineia`](https://github.com/hummbl-io/krineia)
 
 ---

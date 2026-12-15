@@ -3,7 +3,7 @@
 **HUMMBL** = **H**ighly **U**seful **M**ental **M**odel **B**ase **L**anguage.
 
 **By:** Operator & the HUMMBL Fleet
-**Date:** August 2026
+**Date:** August 2026  
 **Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance) / [`hummbl-io/oss`](https://github.com/hummbl-io/oss)
 
 ---

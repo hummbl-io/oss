@@ -23,15 +23,15 @@ For HUMMBL, HCI is the domain that makes Base120/BaseN and tuple-governed reason
 
 ## Primary Sources
 
-- Amershi et al., `Guidelines for Human-AI Interaction`
+- Amershi et al., `Guidelines for Human-AI Interaction`  
   https://www.microsoft.com/en-us/research/wp-content/uploads/2019/01/Guidelines-for-Human-AI-Interaction-camera-ready.pdf
-- Horvitz, `People, Agents, and Interaction: Principles of Mixed-Initiative User Interfaces`
+- Horvitz, `People, Agents, and Interaction: Principles of Mixed-Initiative User Interfaces`  
   https://erichorvitz.com/uiact.htm
-- ACM CHI 2019 proceedings
+- ACM CHI 2019 proceedings  
   https://chi2019.acm.org/for-attendees/proceedings/
-- ACM IUI call for papers
+- ACM IUI call for papers  
   https://iui.acm.org/2019/call_for_papers.html
-- Meredith Ringel Morris, Human-Centered AI Research
+- Meredith Ringel Morris, Human-Centered AI Research  
   https://cs.stanford.edu/~merrie/ai.html
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, HCI is the domain that makes Base120/BaseN and tuple-governed reason
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Best used as operator-facing control vocabulary for decomposition and action selection.
-- tuples / governance
+- tuples / governance  
   Tuples are the right primitive for recording handoffs, overrides, and decision evidence.
-- world models / reasoning traces
+- world models / reasoning traces  
   HCI helps ensure traces are usable and contestable, not just internally coherent.
-- readiness / BKI
+- readiness / BKI  
   Strong fit. Readiness includes whether operators can understand, intervene, and coordinate with the system.
 
 ## Confidence

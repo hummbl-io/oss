@@ -1,8 +1,8 @@
 # Source Packet: Strava Global Heatmap Military Exposure
 
-**incident_id:** `wearable-opsec-01`
-**short_name:** `Strava global heatmap military base exposure`
-**status:** pending full source URL verification
+**incident_id:** `wearable-opsec-01`  
+**short_name:** `Strava global heatmap military base exposure`  
+**status:** pending full source URL verification  
 **source_type:** incident report (public reporting + platform response synthesis)
 
 ## Reported narrative
@@ -23,7 +23,7 @@ Public reports described that location traces visible through public fitness hea
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: location data design can leak high-value movement context without intent to share precise coordinates.
+- `what_can_be_inferred`: location data design can leak high-value movement context without intent to share precise coordinates.  
 - `what_must_not_be_inferred`: no automatic equivalence between this incident and HUMBL design failure without deployment-specific receipt.
 
 ## Open follow-up tasks

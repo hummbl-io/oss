@@ -1,9 +1,9 @@
 # Privacy Policy Surface Plan
 
-**Status:** implementation and review packet for issue `#593`
-**Scope:** public disclosure surface, data-flow inventory, and linking requirements
-**Public copy changed:** contextual/discoverability links only
-**Legal policy drafting:** not completed by this packet
+**Status:** implementation and review packet for issue `#593`  
+**Scope:** public disclosure surface, data-flow inventory, and linking requirements  
+**Public copy changed:** contextual/discoverability links only  
+**Legal policy drafting:** not completed by this packet  
 **Last reviewed:** 2026-07-03
 
 ## Objective

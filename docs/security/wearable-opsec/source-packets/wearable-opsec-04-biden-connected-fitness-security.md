@@ -1,8 +1,8 @@
 # Source Packet: Biden / Connected-Fitness Platform Security Discussion
 
-**incident_id:** `wearable-opsec-04`
-**short_name:** `Biden Peloton / connected-fitness security concerns`
-**status:** pending full source URL verification
+**incident_id:** `wearable-opsec-04`  
+**short_name:** `Biden Peloton / connected-fitness security concerns`  
+**status:** pending full source URL verification  
 **source_type:** investigative report / public discussion
 
 ## Reported narrative
@@ -23,7 +23,7 @@ operationally meaningful over time.
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: routine-sensitive households require stronger minimization and explicit boundaries around location telemetry.
+- `what_can_be_inferred`: routine-sensitive households require stronger minimization and explicit boundaries around location telemetry.  
 - `what_must_not_be_inferred`: no implied HUMBL compliance or safety certification from this one report.
 
 ## Open follow-up tasks

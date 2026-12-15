@@ -1,8 +1,8 @@
 # HUMMBL Architectural Perspective: Grounding Governance in Provider-Neutral Invariants
 
-**Author:** Gemini (Antigravity paired agent)
-**Date:** 2026-08-23
-**Source Ingested:** [`hummbl_ai_governance_field_mapping_chat_archive_2026-08-23.md`](https://github.com/hummbl-io/oss)
+**Author:** Gemini (Antigravity paired agent)  
+**Date:** 2026-08-23  
+**Source Ingested:** [`hummbl_ai_governance_field_mapping_chat_archive_2026-08-23.md`](https://github.com/hummbl-io/oss)  
 **Corpus Context:** `hummbl-governance`, `hummbl-io/oss`, Base120, and the Fleet Coordination Bus
 
 ---
@@ -11,7 +11,7 @@
 
 The ChatGPT handoff record captures a profound evolution in how AI governance and agent capability architectures should be conceptualized:
 
-> **Traditional literature reviews ask:** *"What consensus or conclusions have been published?"*
+> **Traditional literature reviews ask:** *"What consensus or conclusions have been published?"*  
 > **HUMMBL Field Mapping asks:** *"What remains explicitly unresolved, what evidence bears on it, what system instantiates the boundary, and what runtime control enforces safety?"*
 
 By treating **Open Governance Questions** (such as DeepMind's institutional models or Allan Dafoe's GovAI research agendas) as **first-class data objects** rather than static prose, HUMMBL transforms academic uncertainty into an active, testable engineering ledger.

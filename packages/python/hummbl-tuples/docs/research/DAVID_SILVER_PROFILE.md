@@ -24,15 +24,15 @@ For HUMMBL, he is the best anchor for treating reasoning traces as plan-selectio
 
 ## Primary Sources
 
-- `Mastering the game of Go without human knowledge`
+- `Mastering the game of Go without human knowledge`  
   https://www.nature.com/articles/nature24270
-- `Mastering Atari, Go, chess and shogi by planning with a learned model`
+- `Mastering Atari, Go, chess and shogi by planning with a learned model`  
   https://www.nature.com/articles/s41586-020-03051-4
-- `MuZero: Mastering Go, chess, shogi and Atari without rules`
+- `MuZero: Mastering Go, chess, shogi and Atari without rules`  
   https://deepmind.google/en/blog/muzero-mastering-go-chess-shogi-and-atari-without-rules/
-- `Integrating Learning and Planning`
+- `Integrating Learning and Planning`  
   https://web.stanford.edu/class/cme241/lecture_slides/david_silver_slides/dyna.pdf
-- `10 years of AlphaGo`
+- `10 years of AlphaGo`  
   https://deepmind.google/blog/10-years-of-alphago/
 
 ## What HUMMBL Should Borrow
@@ -53,13 +53,13 @@ For HUMMBL, he is the best anchor for treating reasoning traces as plan-selectio
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Best framed as a reasoning-control layer that helps choose transformations and mental models during planning.
-- tuples / governance
+- tuples / governance  
   Silver's lecture material maps cleanly onto typed experience tuples, model tuples, and plan-selection tuples.
-- world models / reasoning traces
+- world models / reasoning traces  
   He strongly supports the idea that reasoning should sit on top of a learned predictive model, with search over consequences.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   His work is most relevant where HUMMBL needs disciplined sequential execution, feedback, and internal evaluation.
 
 ## Ranking Snapshot

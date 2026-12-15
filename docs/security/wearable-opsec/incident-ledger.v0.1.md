@@ -1,8 +1,8 @@
 # Wearable OPSEC Incident Ledger v0.1
 
-**Status:** candidate evidence ledger for issue `#569`
-**Scope:** wearable and fitness-device OPSEC incidents relevant to protected-person contexts
-**Purpose:** maintainable incident catalog for source-backed design and consulting use
+**Status:** candidate evidence ledger for issue `#569`  
+**Scope:** wearable and fitness-device OPSEC incidents relevant to protected-person contexts  
+**Purpose:** maintainable incident catalog for source-backed design and consulting use  
 **Last reviewed:** 2026-07-03
 
 ## Problem

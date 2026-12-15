@@ -23,15 +23,15 @@ For HUMMBL, this matters because reasoning systems often need to allocate attent
 
 ## Primary Sources
 
-- `Decision Analysis for the Professional`
+- `Decision Analysis for the Professional`  
   https://books.google.com/books/about/Decision_Analysis_for_the_Professional.html?id=RTx2QgAACAAJ
-- `Smart Choices`
+- `Smart Choices`  
   https://books.google.com/books/about/Smart_Choices.html?id=jC-17jEwN6cC
-- `The Foundations of Decision Analysis Revisited`
+- `The Foundations of Decision Analysis Revisited`  
   https://pubsonline.informs.org/doi/10.1287/deca.2014.0293
-- `Operations Research`
+- `Operations Research`  
   https://www.britannica.com/science/operations-research
-- `Decision Analysis and Behavioral Research`
+- `Decision Analysis and Behavioral Research`  
   https://books.google.com/books/about/Decision_Analysis_and_Behavioral_Resea.html?id=CI7ZAAAAMAAJ
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, this matters because reasoning systems often need to allocate attent
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Can help structure option generation, comparison, and reframing under constraint.
-- tuples / governance
+- tuples / governance  
   Very strong fit for assumptions, options, criteria, sensitivities, and chosen actions.
-- world models / reasoning traces
+- world models / reasoning traces  
   OR helps distinguish scenario modeling and decision comparison from free-form explanation.
-- readiness / BKI
+- readiness / BKI  
   Strong fit because readiness often depends on resource allocation, prioritization, and tradeoff management under uncertainty.
 
 ## Confidence

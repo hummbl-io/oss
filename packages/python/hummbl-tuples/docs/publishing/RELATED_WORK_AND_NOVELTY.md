@@ -14,13 +14,13 @@ In programming language theory, tuples are typed data structures used to express
 
 Examples:
 
-- `Decidable Tag-Based Semantic Subtyping for Nominal Types, Tuples, and Unions`
+- `Decidable Tag-Based Semantic Subtyping for Nominal Types, Tuples, and Unions`  
   https://arxiv.org/abs/1912.08255
-- TC39 record/tuple proposal
+- TC39 record/tuple proposal  
   https://github.com/tc39/proposal-record-tuple
-- ACL2 typed-tuples utility
+- ACL2 typed-tuples utility  
   https://github.com/acl2/acl2/blob/045c9b28cba1422dc2c45234f6e8171a344ccc76/books/kestrel/utilities/typed-tuples.lisp
-- General-purpose typed tuple libraries such as `solubris/typedtuples`
+- General-purpose typed tuple libraries such as `solubris/typedtuples`  
   https://github.com/solubris/typedtuples
 
 ### Relevance
@@ -37,7 +37,7 @@ In NLP and information extraction, typed tuples often mean extracted relational 
 
 Examples:
 
-- `Extracting Semantically Typed Relational Tuples from Complex Sentences`
+- `Extracting Semantically Typed Relational Tuples from Complex Sentences`  
   https://openreview.net/profile?id=~Christina_Niklaus1
 
 ### Relevance
@@ -54,7 +54,7 @@ In systems and database work, tuples are often used as compact structured encodi
 
 Examples:
 
-- FoundationDB tuple encoding
+- FoundationDB tuple encoding  
   https://github.com/josephg/fdb-tuple
 
 ### Relevance
@@ -71,15 +71,15 @@ Modern reasoning research increasingly distributes trace-like artifacts across p
 
 Relevant examples:
 
-- `Pretraining with Token-Level Adaptive Latent Chain-of-Thought`
+- `Pretraining with Token-Level Adaptive Latent Chain-of-Thought`  
   https://arxiv.org/abs/2602.08220
-- `PonderLM-2`
+- `PonderLM-2`  
   https://arxiv.org/abs/2509.23184
-- `Chain of Execution Supervision Promotes General Reasoning in Large Language Models`
+- `Chain of Execution Supervision Promotes General Reasoning in Large Language Models`  
   https://arxiv.org/abs/2510.23629
-- `CODI`
+- `CODI`  
   https://arxiv.org/abs/2502.21074
-- `SPOT`
+- `SPOT`  
   https://arxiv.org/abs/2603.06222
 
 ### Relevance

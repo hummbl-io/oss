@@ -1,8 +1,8 @@
 # Open-Weight Model Router Candidates (Draft)
 
-**Status:** candidate registry for issue `#566`
-**Scope:** routing candidate set only; not a performance or safety claim
-**Canon status:** candidate, not canonized
+**Status:** candidate registry for issue `#566`  
+**Scope:** routing candidate set only; not a performance or safety claim  
+**Canon status:** candidate, not canonized  
 **Last reviewed:** 2026-07-03
 
 ## Objective

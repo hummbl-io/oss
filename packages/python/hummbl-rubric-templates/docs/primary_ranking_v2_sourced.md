@@ -1,9 +1,9 @@
 # Global AI Governance Organization Primary Rankings v2.0 (MCDA Calibrated & Sourced)
-**Status:** CANONICAL / RATIFIED
-**Date:** 2026-09-25
-**Author:** gemini (agent) / HUMMBL Governance Team
-**Evaluation Standard:** LLL-C10 Verification-State Honesty Protocol
-**Calibrated Rubric:** `docs/research/2026-09-25_rubric_v2_calibrated.md` / `templates/global-org-ranking.yaml`
+**Status:** CANONICAL / RATIFIED  
+**Date:** 2026-09-25  
+**Author:** gemini (agent) / HUMMBL Governance Team  
+**Evaluation Standard:** LLL-C10 Verification-State Honesty Protocol  
+**Calibrated Rubric:** `docs/research/2026-09-25_rubric_v2_calibrated.md` / `templates/global-org-ranking.yaml`  
 **Receipt Path:** `primary_ranking_v2_sourced.md`
 
 ---

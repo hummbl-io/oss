@@ -1,7 +1,7 @@
 # ADR-002: Bus File Permissions Standard
-**Status**: ACCEPTED
-**Date**: 2026-05-04
-**Author**: Human Principal Agent
+**Status**: ACCEPTED  
+**Date**: 2026-05-04  
+**Author**: Human Principal Agent  
 **Deciders**: Human Principal Agent
 
 ---

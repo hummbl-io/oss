@@ -1,6 +1,6 @@
 # Assessor Pack v0
 
-**Status:** Alpha demo / competitive posture artifact
+**Status:** Alpha demo / competitive posture artifact  
 **Maturity:** Not production-certified. Confers no compliance status.
 
 Stdlib-only verifier for public `CONTRACT` × `DCT` × `EVIDENCE` JSONL

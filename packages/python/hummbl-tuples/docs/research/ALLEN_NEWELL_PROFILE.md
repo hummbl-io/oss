@@ -25,15 +25,15 @@ For HUMMBL, Newell is the strongest historical anchor for thinking about Base120
 
 ## Primary Sources
 
-- `Physical symbol system hypothesis`
+- `Physical symbol system hypothesis`  
   https://iiif.library.cmu.edu/file/Newell_box00048_fld04143_doc0001/Newell_box00048_fld04143_doc0001.pdf
-- `Human Problem Solving` archive copy
+- `Human Problem Solving` archive copy  
   https://iiif.library.cmu.edu/file/Newell_box00018_fld01306_doc0001/Newell_box00018_fld01306_doc0001.pdf
-- `Reflections on the Knowledge Level`
+- `Reflections on the Knowledge Level`  
   https://iiif.library.cmu.edu/file/Newell_box00011_fld00778_doc0002/Newell_box00011_fld00778_doc0002.pdf
-- `Unified Theories of Cognition`
+- `Unified Theories of Cognition`  
   https://iiif.library.cmu.edu/file/Newell_box00012_fld00859_doc0001/Newell_box00012_fld00859_doc0001.pdf
-- `Soar as a Unified Theory of Cognition` talk deck
+- `Soar as a Unified Theory of Cognition` talk deck  
   https://iiif.library.cmu.edu/file/Newell_box00018_fld01283_doc0002/Newell_box00018_fld01283_doc0002.pdf
 
 ## What HUMMBL Should Borrow
@@ -54,13 +54,13 @@ For HUMMBL, Newell is the strongest historical anchor for thinking about Base120
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Strong fit as a catalog of reasoning operators, stopping rules, heuristics, and problem-space transformations.
-- tuples / governance
+- tuples / governance  
   Strong fit for encoding problem states, operator selection, knowledge claims, and search branches.
-- world models / reasoning traces
+- world models / reasoning traces  
   Newell is more about symbolic problem spaces and knowledge than predictive world models, but his problem-space framing is a strong complement to HUMMBL's reasoning traces.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation  
   Strong fit because readiness depends on whether the organization can actually represent problems, search alternatives, and act under constraint.
 
 ## Ranking Snapshot

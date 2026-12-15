@@ -1,6 +1,6 @@
 # BaseN Rubric Split Receipt 2026-03-27
 
-Status: first disciplined rubric/BaseN split run on Windows
+Status: first disciplined rubric/BaseN split run on Windows  
 Scope: `<local-path>/autoresearch-yolo`
 
 ## Setup

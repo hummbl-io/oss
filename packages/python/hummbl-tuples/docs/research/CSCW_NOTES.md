@@ -23,17 +23,17 @@ For HUMMBL, that means tuples and Base120/BaseN become most useful when they hel
 
 ## Primary Sources
 
-- `ACM CSCW 2026 scope and submission guidelines`
+- `ACM CSCW 2026 scope and submission guidelines`  
   https://cscw.acm.org/2026/papers.html
-- `Groupware and social dynamics: eight challenges for developers`
+- `Groupware and social dynamics: eight challenges for developers`  
   https://cacm.acm.org/research/groupware-and-social-dynamics/
-- `Jonathan Grudin publications`
+- `Jonathan Grudin publications`  
   https://jonathangrudin.com/publications/
-- `Collaborative affordances of records for coordination`
+- `Collaborative affordances of records for coordination`  
   https://link.springer.com/article/10.1007/s10606-017-9298-5
-- `Shared desktop / artifact awareness work`
+- `Shared desktop / artifact awareness work`  
   https://grouplab.cpsc.ucalgary.ca/grouplab/uploads/Publications/Publications/2006-SharedDesktopVideo.CSCW.pdf
-- `Concurrent Human-Agent Collaboration in Shared Artifact Systems`
+- `Concurrent Human-Agent Collaboration in Shared Artifact Systems`  
   https://arxiv.org/abs/2603.02050
 
 ## What HUMMBL Should Borrow
@@ -54,13 +54,13 @@ For HUMMBL, that means tuples and Base120/BaseN become most useful when they hel
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Should function as a collaborative reasoning and action vocabulary, not only an internal taxonomy.
-- tuples / governance
+- tuples / governance  
   Very strong fit, because CSCW needs shared artifacts, provenance, status, ownership, and recovery paths.
-- world models / reasoning traces
+- world models / reasoning traces  
   CSCW makes traces operational for multiple humans and agents, not just inspectable in isolation.
-- readiness / BKI
+- readiness / BKI  
   Very strong fit. Readiness is partly whether a group can coordinate around shared state, awareness, and handoff.
 
 ## Confidence

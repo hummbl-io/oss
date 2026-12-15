@@ -33,13 +33,13 @@ Track contributors whose ideas may shape HUMMBL research, architecture, governan
 
 ## Working Buckets
 
-- `world-model line`
+- `world-model line`  
   contributors who sharpen predictive state, planning, simulation, and representation
-- `reasoning/governance line`
+- `reasoning/governance line`  
   contributors who sharpen oversight, evaluation, intervention, or control structures
-- `operator/system-design line`
+- `operator/system-design line`  
   contributors who sharpen the human side of using, steering, and integrating AI systems
-- `wickedness/change line`
+- `wickedness/change line`  
   contributors who sharpen systems change, coordination, or institutional adaptation
 
 ## Candidate Ranking Dimensions

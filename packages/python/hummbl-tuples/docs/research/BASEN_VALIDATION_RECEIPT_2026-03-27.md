@@ -1,6 +1,6 @@
 # BaseN Validation Receipt 2026-03-27
 
-Status: first executable validator receipt
+Status: first executable validator receipt  
 Scope: March 27 Windows BaseN corpora
 
 Validator:

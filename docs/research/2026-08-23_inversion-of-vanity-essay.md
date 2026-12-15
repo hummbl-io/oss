@@ -1,7 +1,7 @@
 # The Inversion of Vanity: An Epistemology of Humility in AI Engineering
 
-**By:** Operator & the HUMMBL Fleet
-**Date:** August 2026
+**By:** Operator & the HUMMBL Fleet  
+**Date:** August 2026  
 **Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance) / [`hummbl-io/oss`](https://github.com/hummbl-io/oss)
 
 ---

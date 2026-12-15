@@ -1,6 +1,6 @@
 # BaseN Peer Review 2026-03-27
 
-Status: review memo
+Status: review memo  
 Scope: Windows-side BaseN trace generation, SFT dataset construction, and alignment scripts observed on 2026-03-27
 
 Primary review targets:

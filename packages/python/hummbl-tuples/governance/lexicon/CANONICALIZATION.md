@@ -1,6 +1,6 @@
 # Lexicon JSON Canonicalization Rules
 
-**Version:** v0.1.0
+**Version:** v0.1.0  
 **Purpose:** Deterministic serialization for checksum stability
 
 ---

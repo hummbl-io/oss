@@ -31,15 +31,15 @@ Earth observation and biodiversity are the next best lanes. Digital pathology an
 
 ## Why Astronomy Ranks First
 
-- Matteo Paz used machine learning on the NEOWISE archive and surfaced about 1.5 million candidate variable objects from roughly 200 billion entries. That is a clear example of archive-scale discovery using modern ML.
+- Matteo Paz used machine learning on the NEOWISE archive and surfaced about 1.5 million candidate variable objects from roughly 200 billion entries. That is a clear example of archive-scale discovery using modern ML.  
   https://www.smithsonianmag.com/smart-news/high-school-student-discovers-1-5-million-potential-new-astronomical-objects-by-developing-an-ai-algorithm-180986429/
-- Rubin Observatory data volume is large enough that review and triage are an enduring bottleneck. Public descriptions cite roughly 15 to 20 TB per night and millions of alerts per night.
-  https://kipac.stanford.edu/research/projects/vera-rubin-observatorys-legacy-survey-space-and-time-lsst
-  https://issc.science.lsst.org/pages/DataScienceOverview.html
+- Rubin Observatory data volume is large enough that review and triage are an enduring bottleneck. Public descriptions cite roughly 15 to 20 TB per night and millions of alerts per night.  
+  https://kipac.stanford.edu/research/projects/vera-rubin-observatorys-legacy-survey-space-and-time-lsst  
+  https://issc.science.lsst.org/pages/DataScienceOverview.html  
   https://arxiv.org/abs/2404.06234
-- NASA citizen-science programs like Backyard Worlds continue to produce real discoveries from archival data, including brown dwarfs and solar-neighborhood census contributions.
-  https://science.nasa.gov/citizen-science/backyard-worlds-cool-neighbors/
-  https://science.nasa.gov/get-involved/citizen-science/a-solar-neighborhood-census-thanks-to-nasa-citizen-science/
+- NASA citizen-science programs like Backyard Worlds continue to produce real discoveries from archival data, including brown dwarfs and solar-neighborhood census contributions.  
+  https://science.nasa.gov/citizen-science/backyard-worlds-cool-neighbors/  
+  https://science.nasa.gov/get-involved/citizen-science/a-solar-neighborhood-census-thanks-to-nasa-citizen-science/  
   https://www.nsf.gov/news/citizen-astronomer-helps-identify-more-30-ultracool-dwarf
 
 ## Other Strong Lanes

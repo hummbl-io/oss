@@ -1,6 +1,6 @@
 # Nodezero Role
 
-Status: draft
+Status: draft  
 Scope: nodezero as the meta-governor for BaseN reasoning experiments
 
 ## 1. Purpose

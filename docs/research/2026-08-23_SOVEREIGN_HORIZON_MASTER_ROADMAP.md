@@ -1,9 +1,9 @@
 # Strategic Master Roadmap: Pursuing the Sovereign Horizon
 ## HUMMBL · KRINEIA · Base120 · Governed Autonomy
 
-**Owner:** Operator
-**Date:** August 23, 2026
-**Status:** Active Strategic Pursuit
+**Owner:** Operator  
+**Date:** August 23, 2026  
+**Status:** Active Strategic Pursuit  
 **Canonical Anchors:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production)
 
 ---

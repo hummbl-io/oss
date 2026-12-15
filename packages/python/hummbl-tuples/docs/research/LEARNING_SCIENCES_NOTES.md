@@ -23,15 +23,15 @@ For HUMMBL, the lesson is that Base120/BaseN should be usable as a learning scaf
 
 ## Primary Sources
 
-- National Academies, `How People Learn: Brain, Mind, Experience, and School`
+- National Academies, `How People Learn: Brain, Mind, Experience, and School`  
   https://www.nap.edu/catalog/9853/how-people-learn-brain-mind-experience-and-school-expanded-edition
-- National Academies, `How People Learn II: Learners, Contexts, and Cultures`
+- National Academies, `How People Learn II: Learners, Contexts, and Cultures`  
   https://nap.nationalacademies.org/catalog/24783/how-people-learn-ii-learners-contexts-and-cultures
-- National Academies, `Education for Life and Work`
+- National Academies, `Education for Life and Work`  
   https://nap.nationalacademies.org/catalog/13398/education-for-life-and-work-developing-transferable-knowledge-and
-- Ambrose et al., `How Learning Works`
+- Ambrose et al., `How Learning Works`  
   https://www.wiley.com/en-us/How+Learning+Works%3A+Seven+Research+Based+Principles+for+Smart+Teaching%2C+2nd+Edition-p-9781119724933
-- Scaffolding and metacognitive scaffolds review
+- Scaffolding and metacognitive scaffolds review  
   https://link.springer.com/article/10.1007/s11251-010-9154-1
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, the lesson is that Base120/BaseN should be usable as a learning scaf
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN  
   Strong fit as scaffolds for reasoning, reflection, and independent problem solving.
-- tuples / governance
+- tuples / governance  
   Strong fit for recording attempts, feedback, corrections, and transfer evidence.
-- world models / reasoning traces
+- world models / reasoning traces  
   Learning sciences helps HUMMBL evaluate whether traces support learning or merely log outputs.
-- readiness / BKI
+- readiness / BKI  
   Very strong fit. Readiness depends on whether humans can learn the system and the system can support human learning.
 
 ## Confidence

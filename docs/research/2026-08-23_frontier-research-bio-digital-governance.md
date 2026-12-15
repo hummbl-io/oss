@@ -1,7 +1,7 @@
 # Frontier Research: Bio-Digital Interfaces, Organoid Intelligence & Neuro-Symbolic Biosecurity (2026)
 
-**Research Focus:** Divergent frontier at the intersection of Synthetic Biology, Organoid Computing (OI), Brain-Computer Interfaces (BCI), and Runtime Neurorights Governance.
-**Date:** August 2026
+**Research Focus:** Divergent frontier at the intersection of Synthetic Biology, Organoid Computing (OI), Brain-Computer Interfaces (BCI), and Runtime Neurorights Governance.  
+**Date:** August 2026  
 **Canonical Surfaces:** [`hummbl-medical`](https://github.com/hummbl-io/hummbl-medical), [`peptide-check`](https://github.com/hummbl-io/peptide-check), [`hummbl-cognition`](https://github.com/hummbl-io/hummbl-cognition)
 
 ---
