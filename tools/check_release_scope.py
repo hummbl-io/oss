@@ -106,7 +106,18 @@ def main() -> int:
                 failures.append(
                     f"{dist}: {rel} not in declared public surface")
 
-        # internal candidates must never appear publicly
+        # never_publish: repo paths that must never appear in the public
+        # edition — enforced as failures (owner ruling 2026-12-15)
+        files = list(iter_package_files(pkg_dir))
+        for cand in scope.get("never_publish") or []:
+            cand_rel = cand.rstrip("/")
+            for rel in files:
+                if rel == cand_rel or (
+                        cand.endswith("/") and rel.startswith(cand_rel + "/")):
+                    failures.append(
+                        f"{dist}: NEVER-PUBLISH repo path in oss: {rel}")
+
+        # internal candidates warn only
         for cand in scope.get("repo_internal_candidates") or []:
             cand_rel = cand.split("/", 1)[-1] if "/" in cand else cand
             for rel in iter_package_files(pkg_dir):

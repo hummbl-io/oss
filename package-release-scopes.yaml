@@ -62,10 +62,10 @@ scopes:
              base120_productization_matrix_v0.2.csv,
              base120_productization_summary_v0.2.md,
              requirements-build.lock]
-    repo_internal_candidates:
-      - base120/radix.py          # v2 SDK, repo-only — publish or keep internal?
-      - base120/lesson.py         # repo-only
-      - base120/operators/        # repo-only package
+    never_publish:
+      - base120/radix.py
+      - base120/lesson.py
+      - base120/operators/
       - base120/data/radix_vectors.v1.json
     hygiene: []
     notes: >-
@@ -85,7 +85,7 @@ scopes:
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
              README.md, CHANGELOG.md, LICENSE, .gitignore, .gitattributes,
              requirements-build.lock, requirements.lock]
-    repo_internal_candidates:
+    never_publish:
       - src/hummbl_bus/operator_console.py
       - src/hummbl_bus/operator_static/
       - src/hummbl_bus/operator_webauthn.py
@@ -108,22 +108,22 @@ scopes:
     canonical_ref: main
     edition: sanitized
     license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0; PyPI archives carry MIT (see repo docs/release-scope-0.1.0.md)"
-    status: blocked
+    status: scoped
     surface: [src/, tests/, docs/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
              README.md, CHANGELOG.md, LICENSE, .gitignore,
              .pre-commit-config.yaml, requirements-build.lock,
              requirements.lock]
-    repo_internal_candidates:
+    never_publish:
       - src/hummbl_cognition/base120_loop.py
-      - src/hummbl_cognition/arsi_checkin.py   # oss-only; direction unclear
     hygiene: [.coverage, _state/, build/, .pytest_cache/, .ruff_cache/]
     notes: >-
-      LICENSE SPLIT flagged by the repo itself (hummbl-cognition#48):
-      current source proprietary, PyPI 0.0.1/0.1.0 archives MIT, oss
-      tree Apache-2.0. Three-way license question needs owner ruling
-      before any scope enforcement. oss also has committed _state/ and
-      build/ dirs — hygiene removal needed regardless.
+      OWNER RULING 2026-12-15: boundary confirmed — repo source
+      proprietary, public editions Apache-2.0. PyPI 0.0.1/0.1.0 MIT
+      archives are historical artifacts, not the current license.
+      arsi_checkin.py exists only in the public edition (already
+      published — grandfathered). _state//build/ are untracked local
+      residue, not committed.
 
   - dist_name: governed-compression
     ecosystem: pypi
@@ -180,7 +180,7 @@ scopes:
     notes: >-
       hummbl-io/hummbl-tuples last pushed 2026-12-08 (publisher
       retirement); oss received feature work after (oss#691). Treat
-      oss as source; repo archive decision pending operator.
+      oss as source; repo ARCHIVED 2026-12-15 with SUPERSEDED pointer.
 
   - dist_name: hummbl-kernel
     ecosystem: pypi
