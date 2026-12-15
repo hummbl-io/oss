@@ -24,25 +24,25 @@ For HUMMBL, Karpathy is less about world models than about practical model use: 
 
 ## Primary Sources
 
-- `Software 2.0`  
+- `Software 2.0`
   https://karpathy.medium.com/software-2-0-a64152b37c35
-- `A Recipe for Training Neural Networks`  
+- `A Recipe for Training Neural Networks`
   https://karpathy.github.io/2019/04/25/recipe/
-- `Visualizing and Understanding Recurrent Networks`  
+- `Visualizing and Understanding Recurrent Networks`
   https://arxiv.org/abs/1506.02078
-- `World of Bits: An Open-Domain Platform for Web-Based Agents`  
+- `World of Bits: An Open-Domain Platform for Web-Based Agents`
   https://proceedings.mlr.press/v70/shi17a.html
-- `Verifiability`  
+- `Verifiability`
   https://karpathy.bearblog.dev/verifiability/
-- `The space of minds`  
+- `The space of minds`
   https://karpathy.bearblog.dev/the-space-of-minds/
-- `Animals vs Ghosts`  
+- `Animals vs Ghosts`
   https://karpathy.bearblog.dev/animals-vs-ghosts/
-- `Eureka Labs`  
+- `Eureka Labs`
   https://eurekalabs.ai/
-- `Fave Tweets`  
+- `Fave Tweets`
   https://karpathy.ai/tweets.html
-- `Andrej Karpathy: Software Is Changing (Again)` transcript mirror  
+- `Andrej Karpathy: Software Is Changing (Again)` transcript mirror
   https://gist.github.com/nate-selzer/842514625486c2ee816ea0edb429629d
 
 ## What HUMMBL Should Borrow
@@ -61,13 +61,13 @@ For HUMMBL, Karpathy is less about world models than about practical model use: 
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Karpathy reinforces the need for a crisp operator language around transformations and mental models.
-- tuples / governance  
+- tuples / governance
   HUMMBL can extend his software-paradigm framing by making model choices, overrides, and evidence explicit tuple objects.
-- world models / reasoning traces  
+- world models / reasoning traces
   His work is more about using model systems well than about latent world-model architecture.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   He is strongest on operator readiness: how humans learn, steer, and collaborate with model systems in practice.
 
 ## Ranking Snapshot

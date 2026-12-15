@@ -1,9 +1,9 @@
 # HUMMBL Namespace Audit — Candidate Terms From Week of 2026-06-22
 
-**Status:** Draft v0.1 / candidate namespace audit  
-**Prepared date:** 2026-06-27  
-**Canonicality:** Not canon. Not legal trademark advice. Requires operator approval and final receipt.  
-**Primary issue:** #540  
+**Status:** Draft v0.1 / candidate namespace audit
+**Prepared date:** 2026-06-27
+**Canonicality:** Not canon. Not legal trademark advice. Requires operator approval and final receipt.
+**Primary issue:** #540
 **ACS follow-up:** hummbl-io/hummbl-admission-controlled-state#6
 
 ## Purpose
@@ -175,8 +175,8 @@ This note is preserved as raw source material only. It is not an approved rewrit
 
 ### Sound vs Breath
 
-Sound = audio identity, cue, signal, asset, sonic primitive.  
-Breath = bodily/metaphorical signal, state, or object.  
+Sound = audio identity, cue, signal, asset, sonic primitive.
+Breath = bodily/metaphorical signal, state, or object.
 Breathe = action/protocol.
 
 Decision: keep separate namespaces.

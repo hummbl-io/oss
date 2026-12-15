@@ -1,6 +1,6 @@
 # BaseN Readiness Key Discovery Receipt 2026-03-27
 
-Status: key-discovery and pruning loop for strict holdout v2  
+Status: key-discovery and pruning loop for strict holdout v2
 Scope: `<local-path>`
 
 ## Goal

@@ -1,6 +1,6 @@
 # BaseN Rubric Schema Receipt 2026-03-27
 
-Status: first schema-normalized rubric target pass  
+Status: first schema-normalized rubric target pass
 Scope: `<local-path>/autoresearch-yolo`
 
 ## Goal

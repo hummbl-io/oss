@@ -186,4 +186,3 @@ Use PyPI's pre-release handling — consumers must opt in with `--pre`.
 4. Add a row to README, `AGENTS.md`, and `docs/architecture/PACKAGES.md`
 5. Configure the trusted publisher on pypi.org (owner `hummbl-io`, repo `oss`, workflow `publish-pypi.yml`, environment `pypi`)
 6. Document the package in `packages/python/<name>/README.md`
-

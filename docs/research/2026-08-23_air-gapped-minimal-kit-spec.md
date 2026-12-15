@@ -1,10 +1,10 @@
 # HUMMBL Air-Gapped Minimal Kit (AGK-01) Specification
 
-**Designation:** `HUMMBL-AGK-01` (*Air-Gapped Governance Kit*)  
-**Form Factor:** Single Self-Contained Archive / USB Key / CD-R ISO  
-**Total Payload Size:** **~5.1 MB** (Compressed Tarball)  
-**Target Environment:** SCIFs, nuclear/utility industrial control rooms, air-gapped financial signing vaults, isolated military compute  
-**Zero-Network Invariant:** 100% operational with no internet, no LAN uplinks, and zero package manager queries  
+**Designation:** `HUMMBL-AGK-01` (*Air-Gapped Governance Kit*)
+**Form Factor:** Single Self-Contained Archive / USB Key / CD-R ISO
+**Total Payload Size:** **~5.1 MB** (Compressed Tarball)
+**Target Environment:** SCIFs, nuclear/utility industrial control rooms, air-gapped financial signing vaults, isolated military compute
+**Zero-Network Invariant:** 100% operational with no internet, no LAN uplinks, and zero package manager queries
 
 ---
 
@@ -24,7 +24,7 @@ hummbl-airgap-kit-v1.4.1/
 └── 5. bootstrap.sh / bootstrap.ps1               (  4 KB)  --> Single-Command Offline Self-Test & Verifier
 ```
 
-**Total Uncompressed Size:** ~5.0 MB  
+**Total Uncompressed Size:** ~5.0 MB
 **Compressed (`.tar.gz` / `.zip`):** **< 4.8 MB** *(fits on a 1990s floppy disk alternative or single optical disc)*
 
 ---

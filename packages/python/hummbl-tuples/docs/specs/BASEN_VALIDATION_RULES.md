@@ -1,6 +1,6 @@
 # BaseN Validation Rules
 
-Status: draft  
+Status: draft
 Scope: rules for validating BaseN traces before training or promotion
 
 ## 1. Purpose

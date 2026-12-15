@@ -24,19 +24,19 @@ For HUMMBL, she is a useful bridge between world-centered intelligence, human-ce
 
 ## Primary Sources
 
-- `Fei-Fei Li | Stanford HAI`  
+- `Fei-Fei Li | Stanford HAI`
   https://hai.stanford.edu/people/fei-fei-li
-- `Governing AI Through Acquisition and Procurement`  
+- `Governing AI Through Acquisition and Procurement`
   https://hai.stanford.edu/assets/files/2023-09/Fei-Fei-Li-Senate-Testimony.pdf
-- `Stanford HAI at Five: Pioneering the Future of Human-Centered AI`  
+- `Stanford HAI at Five: Pioneering the Future of Human-Centered AI`
   https://hai.stanford.edu/news/stanford-hai-five-pioneering-future-human-centered-ai
-- `About | Stanford HAI`  
+- `About | Stanford HAI`
   https://hai.stanford.edu/about
-- `Fei-Fei Li Wins Queen Elizabeth Prize for Engineering`  
+- `Fei-Fei Li Wins Queen Elizabeth Prize for Engineering`
   https://hai.stanford.edu/news/fei-fei-li-wins-queen-elizabeth-prize-for-engineering
-- `ImageNet Large Scale Visual Recognition Challenge`  
+- `ImageNet Large Scale Visual Recognition Challenge`
   https://arxiv.org/abs/1409.0575
-- `Human-Centered AI and Workforce Displacement`  
+- `Human-Centered AI and Workforce Displacement`
   https://www.gsb.stanford.edu/faculty-research/case-studies/human-centered-artificial-intelligence-workforce-displacement
 
 ## What HUMMBL Should Borrow
@@ -55,13 +55,13 @@ For HUMMBL, she is a useful bridge between world-centered intelligence, human-ce
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Li suggests the operator layer should be tied to human benefit, not just capability expansion.
-- tuples / governance  
+- tuples / governance
   Tuples are useful for documenting institutional context, human constraints, and evidence of accountable action.
-- world models / reasoning traces  
+- world models / reasoning traces
   She is useful as a bridge between world-centered representation and human-centered governance.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   This is one of the strongest fits: BKI and readiness should include legitimacy, inclusion, and public trust.
 
 ## Ranking Snapshot

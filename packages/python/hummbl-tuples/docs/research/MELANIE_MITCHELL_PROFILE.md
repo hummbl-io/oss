@@ -24,13 +24,13 @@ For HUMMBL, she is a strong counterweight to overclaiming what Base120, BaseN, t
 
 ## Primary Sources
 
-- `Melanie Mitchell`  
+- `Melanie Mitchell`
   https://melaniemitchell.me/
-- `Abstraction and Analogy-Making in Artificial Intelligence`  
+- `Abstraction and Analogy-Making in Artificial Intelligence`
   https://arxiv.org/abs/2102.10717
-- `Why AI is Harder Than We Think`  
+- `Why AI is Harder Than We Think`
   https://arxiv.org/abs/2104.12871
-- `The Future of Artificial Intelligence`  
+- `The Future of Artificial Intelligence`
   https://www.santafe.edu/events/future-artificial-intelligence-mm
 
 ## What HUMMBL Should Borrow
@@ -51,13 +51,13 @@ For HUMMBL, she is a strong counterweight to overclaiming what Base120, BaseN, t
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Best framed as abstraction and reasoning operators, not as proof of general intelligence.
-- tuples / governance  
+- tuples / governance
   Tuples can capture analogy choices, abstraction paths, and evaluation evidence, which aligns with Mitchell's emphasis on measurable progress.
-- world models / reasoning traces  
+- world models / reasoning traces
   She is a useful counterweight here; the system needs abstraction and analogy, not just predictive state.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   Strong fit because sociotechnical readiness depends on whether people can interpret, contest, and trust the system's abstractions.
 
 ## Ranking Snapshot

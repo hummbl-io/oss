@@ -23,13 +23,13 @@ For HUMMBL, epistemology is the clearest framework for deciding when a claim is 
 
 ## Primary Sources
 
-- Gettier, `Is Justified True Belief Knowledge?`  
+- Gettier, `Is Justified True Belief Knowledge?`
   https://academic.oup.com/analysis/article-pdf/23/6/121/256684/23-6-121.pdf
-- Stanford Encyclopedia of Philosophy, `Reliabilism`  
+- Stanford Encyclopedia of Philosophy, `Reliabilism`
   https://plato.stanford.edu/entries/reliabilism/
-- Stanford Encyclopedia of Philosophy, `Epistemology`  
+- Stanford Encyclopedia of Philosophy, `Epistemology`
   https://plato.sydney.edu.au/entries/epistemology/
-- Fricker, `Epistemic Injustice` overview  
+- Fricker, `Epistemic Injustice` overview
   https://iep.utm.edu/epistemic-injustice/
 
 ## What HUMMBL Should Borrow
@@ -50,13 +50,13 @@ For HUMMBL, epistemology is the clearest framework for deciding when a claim is 
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Should help structure justified reasoning, not just generate answers.
-- tuples / governance  
+- tuples / governance
   Strong fit for evidence, provenance, confidence, and epistemic status.
-- world models / reasoning traces  
+- world models / reasoning traces
   Epistemology helps distinguish the reasoned path from the warranted conclusion.
-- readiness / BKI  
+- readiness / BKI
   Very strong fit. BKI is partly about whether a system and its operators have trustworthy knowledge channels and fair interpretive standing.
 
 ## Confidence

@@ -23,19 +23,19 @@ That makes consciousness studies useful as an architectural discipline for `self
 
 ## Primary Sources
 
-- Baars, *A Cognitive Theory of Consciousness*  
+- Baars, *A Cognitive Theory of Consciousness*
   https://www.cambridge.org/core/books/cognitive-theory-of-consciousness/6E1D5B4C0D9D3A3A14A3E9E5B3A8D8E6
-- Dehaene and Naccache, *Towards a cognitive neuroscience of consciousness: basic evidence and a workspace framework*  
+- Dehaene and Naccache, *Towards a cognitive neuroscience of consciousness: basic evidence and a workspace framework*
   https://web.stanford.edu/class/cs379c/resources/inverted/content/Books_and_Journal_Articles_on_Consciousness/Theory_of_Mind_and_Language_Development_Articles/Publications_on_Consciousness_by_Stanislas_Dehaene/DehaeneandNaccacheCOGNITION-01.pdf
-- Mashour et al., *Conscious Processing and the Global Neuronal Workspace Hypothesis*  
+- Mashour et al., *Conscious Processing and the Global Neuronal Workspace Hypothesis*
   https://www.unicog.org/publications/1-s2.0-S0896627320300520-main.pdf
-- Rosenthal, *Higher-Order Theories of Consciousness*  
+- Rosenthal, *Higher-Order Theories of Consciousness*
   https://plato.stanford.edu/entries/consciousness-higher/
-- Metzinger, *Being No One: The Self-Model Theory of Subjectivity*  
+- Metzinger, *Being No One: The Self-Model Theory of Subjectivity*
   https://direct.mit.edu/books/monograph/1991/Being-No-OneThe-Self-Model-Theory-of-Subjectivity
-- Fleming and Dolan, *The neural basis of metacognitive ability*  
+- Fleming and Dolan, *The neural basis of metacognitive ability*
   https://pmc.ncbi.nlm.nih.gov/articles/PMC3318771/
-- Sandberg et al., *Metacognition: ideas and insights from neuro- and educational sciences*  
+- Sandberg et al., *Metacognition: ideas and insights from neuro- and educational sciences*
   https://www.nature.com/articles/s41539-021-00089-5
 
 ## What HUMMBL Should Borrow

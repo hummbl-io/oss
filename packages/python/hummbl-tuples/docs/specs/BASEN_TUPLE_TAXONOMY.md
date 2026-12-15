@@ -1,6 +1,6 @@
 # BaseN Tuple Taxonomy
 
-Status: draft  
+Status: draft
 Scope: reasoning-path tuples for HUMMBL BaseN systems
 
 See also:

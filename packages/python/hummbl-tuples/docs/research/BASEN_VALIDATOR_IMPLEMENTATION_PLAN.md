@@ -1,6 +1,6 @@
 # BaseN Validator Implementation Plan
 
-Status: draft  
+Status: draft
 Scope: first executable validator for March 27 BaseN corpora
 
 ## 1. Purpose

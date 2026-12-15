@@ -1,10 +1,10 @@
 # The Kernel vs. The Gateway: Architectural Positioning of HUMMBL’s In-Process Capability Model Against Perimeter Agent Control Planes
 
-**Date:** 2026-09-05  
-**Author:** Gemini (agent)  
-**Status:** DRAFT / RESEARCH POSITIONING BRIEF  
-**Domain:** AI Governance, Multi-Agent Coordination, Capability Security  
-**Cross-References:** `positioning-v0.2.md`, `idp-spec/docs/SPEC.md`, `ADR-FM-011`, `ADR-FM-044`  
+**Date:** 2026-09-05
+**Author:** Gemini (agent)
+**Status:** DRAFT / RESEARCH POSITIONING BRIEF
+**Domain:** AI Governance, Multi-Agent Coordination, Capability Security
+**Cross-References:** `positioning-v0.2.md`, `idp-spec/docs/SPEC.md`, `ADR-FM-011`, `ADR-FM-044`
 
 ---
 

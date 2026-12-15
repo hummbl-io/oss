@@ -1,6 +1,6 @@
 # TUPLES v1
 
-Status: superseded (see TUPLES_v2.md)  
+Status: superseded (see TUPLES_v2.md)
 Scope: HUMMBL governance tuples across delegation, control-plane execution, and evidence capture
 
 ## 1. Purpose

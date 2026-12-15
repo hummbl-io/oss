@@ -1,8 +1,8 @@
 # Public Surface Claim Sync Receipt
 
-**Status:** advisory receipt shape for issue `#571`  
-**Scope:** static fallback pages, AI-crawler-visible pages, and enterprise diligence surfaces  
-**Public copy changed:** no  
+**Status:** advisory receipt shape for issue `#571`
+**Scope:** static fallback pages, AI-crawler-visible pages, and enterprise diligence surfaces
+**Public copy changed:** no
 **Last reviewed:** 2026-07-03
 
 ## Objective

@@ -1,8 +1,8 @@
 # Source Packet: Polar Flow Investigation
 
-**incident_id:** `wearable-opsec-03`  
-**short_name:** `Polar Flow military/intelligence/diplomatic-adjacent exposure`  
-**status:** pending full source URL verification  
+**incident_id:** `wearable-opsec-03`
+**short_name:** `Polar Flow military/intelligence/diplomatic-adjacent exposure`
+**status:** pending full source URL verification
 **source_type:** investigative report
 
 ## Reported narrative
@@ -22,7 +22,7 @@ and routine disclosure for personnel in sensitive contexts.
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: routing and retention design must account for route-and-routine exposure patterns.  
+- `what_can_be_inferred`: routing and retention design must account for route-and-routine exposure patterns.
 - `what_must_not_be_inferred`: no general claim about HUMBL platform-level mitigation sufficiency.
 
 ## Open follow-up tasks

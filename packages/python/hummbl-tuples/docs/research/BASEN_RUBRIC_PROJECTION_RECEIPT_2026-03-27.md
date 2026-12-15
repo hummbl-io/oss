@@ -1,6 +1,6 @@
 # BaseN Rubric Projection Receipt 2026-03-27
 
-Status: first nonzero rubric field-level score via decode-time schema projection  
+Status: first nonzero rubric field-level score via decode-time schema projection
 Scope: `<local-path>/autoresearch-yolo`
 
 ## Goal

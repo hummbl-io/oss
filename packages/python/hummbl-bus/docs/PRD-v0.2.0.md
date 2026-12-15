@@ -1,8 +1,8 @@
 # PRD: hummbl-bus v0.2.0
-**Product**: hummbl-bus  
-**Version**: 0.2.0  
-**Date**: 2026-05-04  
-**Status**: APPROVED — execute Q2 2026  
+**Product**: hummbl-bus
+**Version**: 0.2.0
+**Date**: 2026-05-04
+**Status**: APPROVED — execute Q2 2026
 **Author**: Human Principal Agent
 
 ---

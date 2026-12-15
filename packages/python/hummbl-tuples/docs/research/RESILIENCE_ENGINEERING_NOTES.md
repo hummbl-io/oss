@@ -23,17 +23,17 @@ For HUMMBL, that maps directly onto governed reasoning systems that need to stay
 
 ## Primary Sources
 
-- `Resilience engineering (2004)`  
+- `Resilience engineering (2004)`
   https://erikhollnagel.com/ideas/resilience-engineering-2004
-- `Resilience Engineering`  
+- `Resilience Engineering`
   https://erikhollnagel.com/ideas/resilience-engineering.html
-- `Safety-I and Safety-II`  
+- `Safety-I and Safety-II`
   https://erikhollnagel.com/onewebmedia/SAFETY-I-AND-SAFETY-II.pdf
-- `The Theory of Graceful Extensibility`  
+- `The Theory of Graceful Extensibility`
   https://www.researchgate.net/publication/327427067_The_Theory_of_Graceful_Extensibility_Basic_rules_that_govern_adaptive_systems
-- `Resilience as Graceful Extensibility to Overcome Brittleness`  
+- `Resilience as Graceful Extensibility to Overcome Brittleness`
   https://irgc.org/wp-content/uploads/2018/09/Woods-Resilience-as-Graceful-Extensibility-to-Overcome-Brittleness.pdf
-- `Systems science: a primer on high reliability`  
+- `Systems science: a primer on high reliability`
   https://psnet.ahrq.gov/node/47458/psn-pdf
 
 ## What HUMMBL Should Borrow
@@ -54,13 +54,13 @@ For HUMMBL, that maps directly onto governed reasoning systems that need to stay
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Should function as adaptive response repertoires, not only reasoning taxonomies.
-- tuples / governance  
+- tuples / governance
   Strong fit for disturbances, response steps, recovery, and learning signals.
-- world models / reasoning traces  
+- world models / reasoning traces
   Should be judged by whether they improve monitoring and recovery, not just by coherence.
-- readiness / BKI  
+- readiness / BKI
   Very strong fit. Readiness is partly whether the system and its people can adapt without losing function.
 
 ## Confidence

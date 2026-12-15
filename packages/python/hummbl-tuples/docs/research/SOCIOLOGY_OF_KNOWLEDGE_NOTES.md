@@ -23,15 +23,15 @@ For HUMMBL, this matters because reasoning and governance are never only about t
 
 ## Primary Sources
 
-- `The Social Construction of Reality`  
+- `The Social Construction of Reality`
   https://books.google.com/books/about/The_Social_Construction_of_Reality.html?id=YfvlAAAAIAAJ
-- `Ideology and Utopia`  
+- `Ideology and Utopia`
   https://books.google.com/books/about/Ideology_and_Utopia.html?id=Gf0wDwAAQBAJ
-- `Outline of a Theory of Practice`  
+- `Outline of a Theory of Practice`
   https://books.google.com/books/about/Outline_of_a_Theory_of_Practice.html?id=6cH5DwAAQBAJ
-- `Social Epistemology`  
+- `Social Epistemology`
   https://plato.stanford.edu/entries/epistemology-social/
-- `Epistemic Injustice`  
+- `Epistemic Injustice`
   https://iep.utm.edu/epistemic-injustice/
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, this matters because reasoning and governance are never only about t
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   These should be treated as shared interpretive repertoires, not only private reasoning devices.
-- tuples / governance  
+- tuples / governance
   Strong fit for provenance, credibility, source type, disagreement, and institutional context.
-- world models / reasoning traces  
+- world models / reasoning traces
   Sociology of knowledge keeps traces from being mistaken for socially settled knowledge without attention to authority and uptake.
-- readiness / BKI  
+- readiness / BKI
   Extremely strong fit. BKI is partly a sociology-of-knowledge problem about shared categories, legitimacy, and interpretive standing.
 
 ## Confidence

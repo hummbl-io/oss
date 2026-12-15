@@ -15,9 +15,9 @@ That is an inference, not a formal title. The case is that he began outside the 
 
 Primary sources:
 
-- Britannica on William Herschel  
+- Britannica on William Herschel
   https://www.britannica.com/biography/William-Herschel
-- Britannica historical survey of nebulae, noting William Herschel's three catalogs totaling about 2,500 objects  
+- Britannica historical survey of nebulae, noting William Herschel's three catalogs totaling about 2,500 objects
   https://www.britannica.com/science/nebula/Historical-survey-of-the-study-of-nebulae
 
 ## Honorable Mention
@@ -32,20 +32,20 @@ Reasons:
 
 Sources:
 
-- UNESCO on Caroline Herschel  
+- UNESCO on Caroline Herschel
   https://www.unesco.org/en/virtual-science-museum/women-science/caroline-herschel
-- American Astronomical Society historical note  
+- American Astronomical Society historical note
   https://aas.org/posts/news/2018/03/month-astronomical-history
-- History.com summary  
+- History.com summary
   https://www.history.com/this-day-in-history/august-1/caroline-herschel-astronomer-first-woman-discover-comet
 
 ## Strong Modern Honorable Mentions
 
-- **Leslie Peltier**, whom AAVSO explicitly calls "the world's greatest amateur astronomer"  
+- **Leslie Peltier**, whom AAVSO explicitly calls "the world's greatest amateur astronomer"
   https://www.aavso.org/leslie-peltier-worlds-greatest-amateur-astronomer
-- **Gennady Borisov**, first amateur astronomer to discover an interstellar object  
+- **Gennady Borisov**, first amateur astronomer to discover an interstellar object
   https://www.guinnessworldrecords.com/world-records/603457-first-amateur-astronomer-to-discover-an-interstellar-object
-- **Kōichi Itagaki**, widely recognized as one of the most prolific supernova hunters  
+- **Kōichi Itagaki**, widely recognized as one of the most prolific supernova hunters
   https://www.science.org/content/article/starwatcher-amateur-astronomer-koichi-itagaki-one-most-prolific-supernova-hunters-all-time
 
 ## Why This Matters

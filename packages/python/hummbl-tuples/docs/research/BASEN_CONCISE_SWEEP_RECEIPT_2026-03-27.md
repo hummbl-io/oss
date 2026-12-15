@@ -1,6 +1,6 @@
 # BaseN Concise Sweep Receipt 2026-03-27
 
-Status: first small parameterized concise-lane sweep on Windows  
+Status: first small parameterized concise-lane sweep on Windows
 Scope: `<local-path>`
 
 ## Setup

@@ -1,6 +1,6 @@
 # BaseN Training Spec
 
-Status: draft  
+Status: draft
 Scope: how BaseN traces should become supervised learning signal
 
 ## 1. Purpose

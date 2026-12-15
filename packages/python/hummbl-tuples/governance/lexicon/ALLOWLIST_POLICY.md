@@ -1,14 +1,14 @@
 # Lexicon Allowlist Policy
 
-**Version:** v0.1  
+**Version:** v0.1
 **Scope:** What belongs in `acronym_allowlist.txt` vs the registry
 
 ---
 
 ## Hard Rule
 
-> **Allowlist = ubiquitous infra primitives ONLY.**  
-> **Domain acronyms MUST be registered.**  
+> **Allowlist = ubiquitous infra primitives ONLY.**
+> **Domain acronyms MUST be registered.**
 > **Vendor proper nouns default to allowlist unless architecture is vendor-coupled.**
 
 ---

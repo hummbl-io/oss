@@ -86,7 +86,7 @@ try {
   console.log(`Found ${models.count} models`);
 } catch (error) {
   const err = error as SanitizedError;
-  
+
   switch (err.code) {
     case ErrorCode.KILL_SWITCH_ENGAGED:
       console.log('Service unavailable: Kill switch engaged');
@@ -125,11 +125,11 @@ def custom_retry_with_backoff(func, *args, max_retries=3, **kwargs):
         except SanitizedError as e:
             if not e.is_retryable or attempt >= max_retries - 1:
                 raise
-            
+
             backoff = 2 ** attempt
             print(f"Retry {attempt + 1}/{max_retries} in {backoff}s...")
             time.sleep(backoff)
-    
+
     raise SanitizedError("Max retries exceeded", ErrorCode.INTERNAL_ERROR, False)
 
 # Usage
@@ -157,17 +157,17 @@ async function customRetryWithBackoff<T>(
       return await fn();
     } catch (error) {
       const err = error as SanitizedError;
-      
+
       if (!err.isRetryable || attempt >= maxRetries - 1) {
         throw err;
       }
-      
+
       const backoff = Math.pow(2, attempt) * 1000;
       console.log(`Retry ${attempt + 1}/${maxRetries} in ${backoff}ms...`);
       await new Promise(resolve => setTimeout(resolve, backoff));
     }
   }
-  
+
   throw {
     message: 'Max retries exceeded',
     code: ErrorCode.INTERNAL_ERROR,
@@ -195,12 +195,12 @@ client = HummblClient(admin_api_key="your-admin-api-key")
 def check_and_wait_for_kill_switch():
     """Check kill switch and wait if engaged."""
     state = client.get_kill_switch_state()
-    
+
     if state['state'] in [KillSwitchState.HALT_ALL, KillSwitchState.EMERGENCY]:
         print(f"Kill switch is {state['state']}. Waiting...")
         # Implement wait logic or alert operators
         return False
-    
+
     return True
 
 # Usage
@@ -223,13 +223,13 @@ const client = new HummblClient({ adminApiKey: 'your-admin-api-key' });
 
 async function checkAndWaitForKillSwitch(): Promise<boolean> {
   const state = await client.getKillSwitchState();
-  
+
   if (state.state === KillSwitchState.HALT_ALL || state.state === KillSwitchState.EMERGENCY) {
     console.log(`Kill switch is ${state.state}. Waiting...`);
     // Implement wait logic or alert operators
     return false;
   }
-  
+
   return true;
 }
 
@@ -289,7 +289,7 @@ async function getModelsWithFallback(): Promise<Model[]> {
     return models.data;
   } catch (error) {
     const err = error as SanitizedError;
-    
+
     if (err.code === ErrorCode.KILL_SWITCH_ENGAGED) {
       // Return cached data or empty list
       console.log('Using cached data (kill switch engaged)');
@@ -347,7 +347,7 @@ try {
   console.log(`Successfully retrieved ${models.count} models`);
 } catch (error) {
   const err = error as SanitizedError;
-  
+
   switch (err.code) {
     case ErrorCode.KILL_SWITCH_ENGAGED:
       console.error(`CRITICAL: Kill switch engaged: ${err.message}`);

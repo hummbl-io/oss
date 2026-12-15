@@ -23,15 +23,15 @@ For HUMMBL, this matters because reasoning systems need not only good outputs bu
 
 ## Primary Sources
 
-- `Postmortem culture: learning from failure`  
+- `Postmortem culture: learning from failure`
   https://sre.google/sre-book/postmortem-culture/
-- `Systems science: a primer on high reliability`  
+- `Systems science: a primer on high reliability`
   https://psnet.ahrq.gov/node/47458/psn-pdf
-- `How Complex Systems Fail`  
+- `How Complex Systems Fail`
   https://how.complexsystems.fail/
-- `Being Boring: Incident Review and Learning`  
+- `Being Boring: Incident Review and Learning`
   https://www.kitchensoap.com/2012/09/12/being-boring-a-postmortem-primer/
-- `A Tale of Two Postmortems`  
+- `A Tale of Two Postmortems`
   https://www.adaptivecapacitylabs.com/blog/a-tale-of-two-postmortems/
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, this matters because reasoning systems need not only good outputs bu
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Can support structured incident reframing, counterfactual review, and recovery-path analysis.
-- tuples / governance  
+- tuples / governance
   Very strong fit for timelines, hypotheses, actions, evidence, and recurrence-prevention tracking.
-- world models / reasoning traces  
+- world models / reasoning traces
   Incident learning makes traces useful when they help explain and prevent future breakdowns.
-- readiness / BKI  
+- readiness / BKI
   Strong fit because BKI depends on whether the organization can remember, share, and act on lessons learned.
 
 ## Confidence

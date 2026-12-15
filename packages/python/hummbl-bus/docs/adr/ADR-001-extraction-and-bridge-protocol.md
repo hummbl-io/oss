@@ -1,7 +1,7 @@
 # ADR-001: hummbl-bus Extraction and Bridge Protocol
-**Status**: ACCEPTED  
-**Date**: 2026-05-04  
-**Author**: Human Principal Agent  
+**Status**: ACCEPTED
+**Date**: 2026-05-04
+**Author**: Human Principal Agent
 **Deciders**: Human Principal Agent
 
 ---

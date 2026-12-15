@@ -1,9 +1,9 @@
 # Bleeding-Edge Marketing & Distribution Playbook (2026)
 ## Generative Engine Optimization (GEO), Agent-to-Agent (A2A) Marketing & MCP-Driven Distribution
 
-**Target Surfaces:** [`hummbl.io`](https://github.com/hummbl-io/hummbl-productionweb), [`operator.com`](https://hummbl.io), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance)  
-**Date:** August 2026  
-**Status:** Advanced Strategy Research  
+**Target Surfaces:** [`hummbl.io`](https://github.com/hummbl-io/hummbl-productionweb), [`operator.com`](https://hummbl.io), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance)
+**Date:** August 2026
+**Status:** Advanced Strategy Research
 
 ---
 

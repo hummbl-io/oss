@@ -42,11 +42,11 @@ client = HummblClient(admin_api_key="your-admin-api-key")
 def make_api_request():
     # Check kill switch state
     state = client.get_kill_switch_state()
-    
+
     if state['state'] in [KillSwitchState.HALT_ALL, KillSwitchState.EMERGENCY]:
         print("API unavailable: Kill switch engaged")
         return None
-    
+
     # Proceed with request
     try:
         models = client.get_models()
@@ -65,12 +65,12 @@ const client = new HummblClient({ adminApiKey: 'your-admin-api-key' });
 async function makeApiRequest() {
   // Check kill switch state
   const state = await client.getKillSwitchState();
-  
+
   if (state.state === KillSwitchState.HALT_ALL || state.state === KillSwitchState.EMERGENCY) {
     console.log('API unavailable: Kill switch engaged');
     return null;
   }
-  
+
   // Proceed with request
   try {
     const models = await client.getModels();
@@ -97,17 +97,17 @@ class KillSwitchMonitor:
         self.state = KillSwitchState.DISENGAGED
         self.last_check = 0
         self.check_interval = 60  # 60 seconds
-    
+
     def is_available(self):
         """Check if API is available (cached)."""
         now = time.time()
-        
+
         # Refresh if cache expired
         if now - self.last_check > self.check_interval:
             self._refresh_state()
-        
+
         return self.state not in [KillSwitchState.HALT_ALL, KillSwitchState.EMERGENCY]
-    
+
     def _refresh_state(self):
         """Refresh kill switch state from API."""
         try:
@@ -144,12 +144,12 @@ class KillSwitchMonitor {
 
   async isAvailable(): Promise<boolean> {
     const now = Date.now();
-    
+
     // Refresh if cache expired
     if (now - this.lastCheck > this.checkInterval * 1000) {
       await this.refreshState();
     }
-    
+
     return this.state !== KillSwitchState.HALT_ALL && this.state !== KillSwitchState.EMERGENCY;
   }
 
@@ -188,7 +188,7 @@ class ModelService:
     def __init__(self, client):
         self.client = client
         self.cache = {}
-    
+
     def get_models(self):
         """Get models with graceful degradation."""
         try:
@@ -205,7 +205,7 @@ class ModelService:
                     return self.cache.get('models', [])
             except:
                 pass
-            
+
             # Fallback to empty list
             print(f"Error: {e}, returning empty list")
             return []
@@ -240,7 +240,7 @@ class ModelService {
       } catch {
         // Ignore check errors
       }
-      
+
       // Fallback to empty list
       console.log(`Error: ${error}, returning empty list`);
       return [];
@@ -299,25 +299,25 @@ from hummbl_client import HummblClient, KillSwitchState
 def monitor_kill_switch():
     client = HummblClient(admin_api_key="your-admin-api-key")
     last_state = None
-    
+
     while True:
         try:
             state_data = client.get_kill_switch_state()
             current_state = state_data['state']
-            
+
             if current_state != last_state:
                 print(f"Kill switch state changed: {last_state} -> {current_state}")
                 print(f"Reason: {state_data.get('reason', 'N/A')}")
-                
+
                 # Send alert if engaged
                 if current_state in [KillSwitchState.HALT_ALL, KillSwitchState.EMERGENCY]:
                     send_alert(f"Kill switch engaged: {current_state}")
-                
+
                 last_state = current_state
-        
+
         except Exception as e:
             print(f"Error checking kill switch: {e}")
-        
+
         time.sleep(30)  # Check every 30 seconds
 ```
 
@@ -328,27 +328,27 @@ import { HummblClient, KillSwitchState } from './hummbl-client';
 async function monitorKillSwitch() {
   const client = new HummblClient({ adminApiKey: 'your-admin-api-key' });
   let lastState: KillSwitchState | null = null;
-  
+
   while (true) {
     try {
       const stateData = await client.getKillSwitchState();
       const currentState = stateData.state;
-      
+
       if (currentState !== lastState) {
         console.log(`Kill switch state changed: ${lastState} -> ${currentState}`);
         console.log(`Reason: ${stateData.reason || 'N/A'}`);
-        
+
         // Send alert if engaged
         if (currentState === KillSwitchState.HALT_ALL || currentState === KillSwitchState.EMERGENCY) {
           sendAlert(`Kill switch engaged: ${currentState}`);
         }
-        
+
         lastState = currentState;
       }
     } catch (error) {
       console.log(`Error checking kill switch: ${error}`);
     }
-    
+
     // Check every 30 seconds
     await new Promise(resolve => setTimeout(resolve, 30000));
   }

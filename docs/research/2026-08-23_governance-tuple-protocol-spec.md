@@ -1,10 +1,10 @@
 # The Governance Tuple Specification: $T = (C, D, E)$
 ## A Mathematical and Cryptographic Protocol for Verifiable Autonomous Intelligence
 
-**Author:** Operator & the HUMMBL Fleet  
-**Date:** August 2026  
-**Canonical Surface:** [`hummbl-tuples`](https://github.com/hummbl-io/hummbl-tuples), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)  
-**Status:** Protocol Specification v1.0.0  
+**Author:** Operator & the HUMMBL Fleet
+**Date:** August 2026
+**Canonical Surface:** [`hummbl-tuples`](https://github.com/hummbl-io/hummbl-tuples), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)
+**Status:** Protocol Specification v1.0.0
 
 ---
 
@@ -86,8 +86,8 @@ $$E = \langle \text{ReceiptID}, n_{\text{seq}}, t_{\text{timestamp}}, \Delta S, 
 
 Let $\Sigma$ be the global runtime state, and let an agent propose an action $a$ with intent payload $m$:
 
-$$\text{Evaluate}(T, a, m) = 
-\begin{cases} 
+$$\text{Evaluate}(T, a, m) =
+\begin{cases}
 \text{EMIT}(E) \land \text{EXECUTE}(a), & \text{if } \text{Valid}(C) \land \text{Verify}(D) \land a \in \mathcal{P}_{\text{tools}} \land t \le t_{\text{expires}} \\
 \text{TRIP}(\text{CircuitBreaker}) \land \text{ABORT}, & \text{otherwise}
 \end{cases}$$

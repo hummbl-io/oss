@@ -24,19 +24,19 @@ For HUMMBL, he is the clearest bridge from model capability to mission-driven sy
 
 ## Primary Sources
 
-- `Announcing Google DeepMind`  
+- `Announcing Google DeepMind`
   https://deepmind.google/en/blog/announcing-google-deepmind/
-- `MuZero: Mastering Go, chess, shogi and Atari without rules`  
+- `MuZero: Mastering Go, chess, shogi and Atari without rules`
   https://deepmind.google/blog/article/muzero-mastering-go-chess-shogi-and-atari-without-rules
-- `AlphaGo Zero: Starting from scratch`  
+- `AlphaGo Zero: Starting from scratch`
   https://deepmind.google/blog/alphago-zero-starting-from-scratch/
-- `Genie 2: A large-scale foundation world model`  
+- `Genie 2: A large-scale foundation world model`
   https://deepmind.google/blog/genie-2-a-large-scale-foundation-world-model/
-- `Genie 3: A new frontier for world models`  
+- `Genie 3: A new frontier for world models`
   https://deepmind.google/discover/blog/genie-3-a-new-frontier-for-world-models/
-- `AlphaFold reveals the structure of the protein universe`  
+- `AlphaFold reveals the structure of the protein universe`
   https://deepmind.google/discover/blog/alphafold-reveals-the-structure-of-the-protein-universe/
-- `About Google DeepMind`  
+- `About Google DeepMind`
   https://deepmind.google/discover
 
 ## What HUMMBL Should Borrow
@@ -55,13 +55,13 @@ For HUMMBL, he is the clearest bridge from model capability to mission-driven sy
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Hassabis supports a more explicit split between reasoning operators, planning operators, and environment models.
-- tuples / governance  
+- tuples / governance
   Tuples can encode plans, simulation outcomes, search branches, and evidence for path selection.
-- world models / reasoning traces  
+- world models / reasoning traces
   This is the strongest direct fit: world models and planning should be explicit, with reasoning traces as governed artifacts.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   His work on science systems suggests HUMMBL should care about outcome domains where coordination and evidence matter.
 
 ## Ranking Snapshot

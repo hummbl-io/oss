@@ -23,13 +23,13 @@ For HUMMBL, this matters because the target system is not just one model. It is 
 
 ## Primary Sources
 
-- `Collective Intelligence`  
+- `Collective Intelligence`
   https://direct.mit.edu/books/book/2328/Collective-IntelligenceCreating-a-Prosperous
-- `The Wisdom of Crowds`  
+- `The Wisdom of Crowds`
   https://books.google.com/books/about/The_Wisdom_of_Crowds.html?id=_sa7AAAAQBAJ
-- `Harnessing Crowds: Mapping the Genome of Collective Intelligence`  
+- `Harnessing Crowds: Mapping the Genome of Collective Intelligence`
   https://mitsloan.mit.edu/ideas-made-to-matter/harnessing-crowds-mapping-genome-collective-intelligence
-- `Human Collective Intelligence as Distributed Bayesian Inference`  
+- `Human Collective Intelligence as Distributed Bayesian Inference`
   https://www.nature.com/articles/s41562-022-01373-2
 
 ## What HUMMBL Should Borrow
@@ -50,13 +50,13 @@ For HUMMBL, this matters because the target system is not just one model. It is 
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Can act as shared reasoning vocabularies across participants rather than just private model scaffolds.
-- tuples / governance  
+- tuples / governance
   Very strong fit for aggregation, shared memory, provenance, and comparison of distributed reasoning.
-- world models / reasoning traces  
+- world models / reasoning traces
   Collective intelligence adds the group layer: how different traces and perspectives combine into shared models.
-- readiness / BKI  
+- readiness / BKI
   Extremely strong fit. BKI is part of the infrastructure that determines whether collective intelligence is possible at all.
 
 ## Confidence

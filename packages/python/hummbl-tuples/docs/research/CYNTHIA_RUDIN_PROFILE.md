@@ -24,19 +24,19 @@ For HUMMBL, she is especially useful because she makes evaluation and transparen
 
 ## Primary Sources
 
-- `Cynthia Rudin`  
+- `Cynthia Rudin`
   https://users.cs.duke.edu/~cynthia/home.html
-- `Stop Explaining Black Box Machine Learning Models for High Stakes Decisions and Use Interpretable Models Instead`  
+- `Stop Explaining Black Box Machine Learning Models for High Stakes Decisions and Use Interpretable Models Instead`
   https://arxiv.org/abs/1811.10154
-- `Interpretable machine learning: Fundamental principles and 10 grand challenges`  
+- `Interpretable machine learning: Fundamental principles and 10 grand challenges`
   https://doi.org/10.1214/21-SS133
-- `Interpretable Machine Learning: Fundamental Principles and 10 Grand Challenges`  
+- `Interpretable Machine Learning: Fundamental Principles and 10 Grand Challenges`
   https://users.cs.duke.edu/~cynthia/docs/PrinciplesOfInterpJSM2023ToPrint.pdf
-- `What is Interpretable Machine Learning?`  
+- `What is Interpretable Machine Learning?`
   https://www.informs.org/News-Room/INFORMS-Releases/Audio-Releases/What-is-Interpretable-Machine-Learning
-- `Cynthia Rudin Receives 2025 IJCAI McCarthy Award`  
+- `Cynthia Rudin Receives 2025 IJCAI McCarthy Award`
   https://stat.duke.edu/news/cynthia-rudin-receives-2025-international-joint-conference-artificial-intelligence-mccarthy
-- `Is the Artificial Intelligence Boom a 'Runaway Train'?`  
+- `Is the Artificial Intelligence Boom a 'Runaway Train'?`
   https://today.duke.edu/2023/02/artificial-intelligence-boom-runaway-train
 
 ## What HUMMBL Should Borrow
@@ -57,13 +57,13 @@ For HUMMBL, she is especially useful because she makes evaluation and transparen
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Rudin pushes Base120 and BaseN toward transparent reasoning operators with clear semantics, not just expressive taxonomies.
-- tuples / governance  
+- tuples / governance
   Strong fit. Tuples are a natural way to encode interpretable decisions, evidence, rule sets, and contestable decision paths.
-- world models / reasoning traces  
+- world models / reasoning traces
   She is less about world models than about the visibility of decision logic, but her work strongly supports making reasoning traces inspectable and faithful.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   Strong fit for readiness and governance: if the system is making high-stakes calls, the operator needs something better than post-hoc explanation.
 
 ## Ranking Snapshot

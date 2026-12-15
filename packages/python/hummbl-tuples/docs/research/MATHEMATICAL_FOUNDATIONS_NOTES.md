@@ -23,15 +23,15 @@ For HUMMBL, the practical implication is that Base120/BaseN and tuple-governed r
 
 ## Primary Sources
 
-- `A Survey on Statistical Theory of Deep Learning: Approximation, Training Dynamics, and Generative Models`  
+- `A Survey on Statistical Theory of Deep Learning: Approximation, Training Dynamics, and Generative Models`
   https://www.annualreviews.org/content/journals/10.1146/annurev-statistics-040522-013920
-- `Mathematical foundations of AI - CMSA`  
+- `Mathematical foundations of AI - CMSA`
   https://cmsa.fas.harvard.edu/event/mathai/
-- `2025 Mathematical and Scientific Foundations of Deep Learning Annual Meeting`  
+- `2025 Mathematical and Scientific Foundations of Deep Learning Annual Meeting`
   https://www.simonsfoundation.org/event/mathematical-and-scientific-foundations-of-deep-learning-annual-meeting-2025/
-- `Mathematics of Machine Learning 2025`  
+- `Mathematics of Machine Learning 2025`
   https://www.tuhh.de/dsf/mml
-- `Mathematical Foundations of Machine Learning 2026`  
+- `Mathematical Foundations of Machine Learning 2026`
   https://dcn.nat.fau.eu/events/mfml2026/
 
 ## What HUMMBL Should Borrow
@@ -51,13 +51,13 @@ For HUMMBL, the practical implication is that Base120/BaseN and tuple-governed r
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Should be framed as reasoning and governance structures above the mathematical learning substrate.
-- tuples / governance  
+- tuples / governance
   Strong fit for assumptions, uncertainty, validation receipts, and lifecycle evidence.
-- world models / reasoning traces  
+- world models / reasoning traces
   Mathematical foundations help distinguish representational and dynamical questions from explanatory or interface questions.
-- readiness / BKI  
+- readiness / BKI
   Indirect but important: institutions need enough mathematical clarity to avoid building governance on bad assumptions.
 
 ## Confidence

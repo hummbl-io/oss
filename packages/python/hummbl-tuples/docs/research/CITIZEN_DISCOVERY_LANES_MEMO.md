@@ -77,13 +77,13 @@ Why:
 
 #### Notes
 
-- GBIF has passed the billion-record scale and remains one of the largest open biodiversity infrastructures.  
+- GBIF has passed the billion-record scale and remains one of the largest open biodiversity infrastructures.
   https://www.gbif.org/news/5BesWzmwqQ4U84suqWyOQy/big-data-for-biodiversity-gbiforg-surpasses-1-billion-species-occurrences
-- eBird explicitly offers public download products and has been described as the largest biodiversity-related citizen science project.  
-  https://ebird.org/about/download-ebird-data-products  
+- eBird explicitly offers public download products and has been described as the largest biodiversity-related citizen science project.
+  https://ebird.org/about/download-ebird-data-products
   https://ebird.org/news/annual-ebird-update-brings-gbif-to-almost-one-billion-records
-- Recent large-scale biodiversity AI datasets derived from iNaturalist show the scale is already in the hundreds of millions of images.  
-  https://arxiv.org/abs/2406.17720  
+- Recent large-scale biodiversity AI datasets derived from iNaturalist show the scale is already in the hundreds of millions of images.
+  https://arxiv.org/abs/2406.17720
   https://arxiv.org/abs/2505.14707
 
 ### 2. Earth Observation

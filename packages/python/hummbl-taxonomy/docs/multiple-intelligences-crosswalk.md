@@ -1,6 +1,6 @@
 # Multiple Intelligences Crosswalk
 
-**Status:** Draft v0.1  
+**Status:** Draft v0.1
 **Last Updated:** 2026-04-20
 
 ## Purpose

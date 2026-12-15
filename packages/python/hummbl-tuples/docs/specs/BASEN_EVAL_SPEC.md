@@ -1,6 +1,6 @@
 # BaseN Eval Spec
 
-Status: draft  
+Status: draft
 Scope: minimum evaluation packet required for BaseN claims
 
 ## 1. Purpose

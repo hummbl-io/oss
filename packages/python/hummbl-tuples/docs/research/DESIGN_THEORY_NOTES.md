@@ -23,13 +23,13 @@ For HUMMBL, this matters because Base120/BaseN should not only generate answers.
 
 ## Primary Sources
 
-- `Dilemmas in a General Theory of Planning`  
+- `Dilemmas in a General Theory of Planning`
   https://www.researchgate.net/publication/263777332_Dilemmas_in_a_General_Theory_of_Planning
-- `The Reflective Practitioner`  
+- `The Reflective Practitioner`
   https://books.google.com/books/about/The_Reflective_Practitioner.html?id=ceJIWay4MEcC
-- `Design Thinking`  
+- `Design Thinking`
   https://plato.stanford.edu/entries/design-thinking/
-- `The Sciences of the Artificial`  
+- `The Sciences of the Artificial`
   https://mitpress.mit.edu/9780262691918/the-sciences-of-the-artificial/
 
 ## What HUMMBL Should Borrow
@@ -50,13 +50,13 @@ For HUMMBL, this matters because Base120/BaseN should not only generate answers.
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Strong fit as a repertoire for reframing, decomposition, and iterative reasoning.
-- tuples / governance  
+- tuples / governance
   Tuples can encode reframes, alternatives, prototypes, and reflective checkpoints.
-- world models / reasoning traces  
+- world models / reasoning traces
   Design theory helps distinguish exploratory reasoning from predictive modeling.
-- readiness / BKI  
+- readiness / BKI
   Strong fit because readiness depends on whether people can work productively with ambiguity rather than merely execute fixed plans.
 
 ## Confidence

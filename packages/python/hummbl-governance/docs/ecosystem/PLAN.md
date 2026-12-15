@@ -1,6 +1,6 @@
 # HUMMBL Ecosystem — Master Plan
-**Version**: 0.1.0  
-**Date**: 2026-05-04  
+**Version**: 0.1.0
+**Date**: 2026-05-04
 **Author**: HUMMBL operator / claude-code
 **Status**: ACTIVE — drives Q2 2026 roadmap
 

@@ -23,15 +23,15 @@ For HUMMBL, this matters because Base120/BaseN, tuples, and world-model claims c
 
 ## Primary Sources
 
-- `Scientific Explanation`  
+- `Scientific Explanation`
   https://plato.stanford.edu/entries/scientific-explanation/
-- `Scientific Models`  
+- `Scientific Models`
   https://plato.stanford.edu/entries/models-science/
-- `Scientific Realism`  
+- `Scientific Realism`
   https://plato.stanford.edu/entries/scientific-realism/
-- `Theory and Observation in Science`  
+- `Theory and Observation in Science`
   https://plato.stanford.edu/entries/science-theory-observation/
-- `Idealization`  
+- `Idealization`
   https://plato.stanford.edu/entries/idealization/
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, this matters because Base120/BaseN, tuples, and world-model claims c
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Best treated as model families or reasoning-control schemes with explicit scope, assumptions, and intended use.
-- tuples / governance  
+- tuples / governance
   Strong fit for making assumptions, evidence, scope conditions, and confidence explicit.
-- world models / reasoning traces  
+- world models / reasoning traces
   Philosophy of science helps separate predictive models, explanatory models, and evidential traces rather than blurring them together.
-- readiness / BKI  
+- readiness / BKI
   Strong fit because organizations need shared standards for what counts as evidence and explanation.
 
 ## Confidence

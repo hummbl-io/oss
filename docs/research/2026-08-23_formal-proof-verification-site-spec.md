@@ -1,9 +1,9 @@
 # Formal Mathematical Verification & `proofs.hummbl.io` (KRINEIA) Specification
 
-**Subject:** Hardening HUMMBL Formal Proofs for Independent Third-Party Verification  
-**Dedicated Portal:** `proofs.hummbl.io` (or `krineia.hummbl.io`)  
-**Date:** August 2026  
-**Canonical Surface:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production)  
+**Subject:** Hardening HUMMBL Formal Proofs for Independent Third-Party Verification
+**Dedicated Portal:** `proofs.hummbl.io` (or `krineia.hummbl.io`)
+**Date:** August 2026
+**Canonical Surface:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production)
 
 ---
 

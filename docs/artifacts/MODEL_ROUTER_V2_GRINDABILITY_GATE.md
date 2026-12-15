@@ -1,9 +1,9 @@
 # Model Router v2: Grindability Gate
 
-**Status:** draft schema and experiment plan for issue `#580`  
-**Primitive candidate:** `Grindability Gate`  
-**Adoption status:** candidate, not canon  
-**Training/update status:** eval fixtures only; no weight updates  
+**Status:** draft schema and experiment plan for issue `#580`
+**Primitive candidate:** `Grindability Gate`
+**Adoption status:** candidate, not canon
+**Training/update status:** eval fixtures only; no weight updates
 **Last reviewed:** 2026-07-03
 
 ## Objective

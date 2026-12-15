@@ -1,6 +1,6 @@
 # ML Trace Lifecycle
 
-Status: draft  
+Status: draft
 Scope: reasoning traces across pre-training, post-training, evaluation, and test-time scaling
 
 ## 1. Why This Matters

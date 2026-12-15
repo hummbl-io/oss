@@ -23,15 +23,15 @@ For HUMMBL, scaling laws matter as a caution against overcommitting to a single 
 
 ## Primary Sources
 
-- `Scaling Laws for Neural Language Models`  
+- `Scaling Laws for Neural Language Models`
   https://arxiv.org/abs/2001.08361
-- `Training Compute-Optimal Large Language Models`  
+- `Training Compute-Optimal Large Language Models`
   https://arxiv.org/abs/2203.15556
-- `On the Origin of Neural Scaling Laws: From Random Graphs to Natural Language`  
+- `On the Origin of Neural Scaling Laws: From Random Graphs to Natural Language`
   https://arxiv.org/abs/2601.10684
-- `Implicit bias produces neural scaling laws in learning curves, from perceptrons to deep networks`  
+- `Implicit bias produces neural scaling laws in learning curves, from perceptrons to deep networks`
   https://arxiv.org/abs/2505.13230
-- `International AI Safety Report 2026`  
+- `International AI Safety Report 2026`
   https://internationalaisafetyreport.org/sites/default/files/2026-02/international-ai-safety-report-2026_1.pdf
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, scaling laws matter as a caution against overcommitting to a single 
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Useful as non-scale levers for control, reasoning organization, and human/agent coordination.
-- tuples / governance  
+- tuples / governance
   Can encode scaling assumptions, cost envelopes, post-training interventions, and deployment thresholds.
-- world models / reasoning traces  
+- world models / reasoning traces
   Scaling laws help explain capability growth, but not necessarily whether traces are trustworthy or well-governed.
-- readiness / BKI  
+- readiness / BKI
   Strong fit because scaling affects not just capability, but adoption cost, governance burden, and institutional trust.
 
 ## Confidence

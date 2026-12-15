@@ -30,15 +30,15 @@ The realistic path is:
 
 Relevant sources:
 
-- NEOWISE variable-object example  
+- NEOWISE variable-object example
   https://www.smithsonianmag.com/smart-news/high-school-student-discovers-1-5-million-potential-new-astronomical-objects-by-developing-an-ai-algorithm-180986429/
-- Rubin Observatory scale and alert volume  
-  https://kipac.stanford.edu/research/projects/vera-rubin-observatorys-legacy-survey-space-and-time-lsst  
+- Rubin Observatory scale and alert volume
+  https://kipac.stanford.edu/research/projects/vera-rubin-observatorys-legacy-survey-space-and-time-lsst
   https://www.scientificamerican.com/article/rubin-observatory-data-flood-will-let-the-universe-alert-astronomers-10/
-- Backyard Worlds  
-  https://science.nasa.gov/citizen-science/backyard-worlds-cool-neighbors/  
+- Backyard Worlds
+  https://science.nasa.gov/citizen-science/backyard-worlds-cool-neighbors/
   https://science.nasa.gov/get-involved/citizen-science/a-solar-neighborhood-census-thanks-to-nasa-citizen-science/
-- HETDEX citizen science plus ML  
+- HETDEX citizen science plus ML
   https://arxiv.org/abs/2304.07348
 
 ## Good Discovery Tasks

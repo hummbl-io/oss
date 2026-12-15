@@ -1,8 +1,8 @@
 # Technical Research Report: Public Surface Architecture & Content Distribution
-**Subject:** Discovery of Local Repositories, Historical Page Decommissions, and Multi-Platform Distribution Infrastructure  
-**Date:** 2026-08-23  
-**Status:** Complete Research Archive  
-**Target Repositories:** [`hummbl-production`](https://github.com/hummbl-io/hummbl-production), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)  
+**Subject:** Discovery of Local Repositories, Historical Page Decommissions, and Multi-Platform Distribution Infrastructure
+**Date:** 2026-08-23
+**Status:** Complete Research Archive
+**Target Repositories:** [`hummbl-production`](https://github.com/hummbl-io/hummbl-production), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)
 
 ---
 
@@ -34,7 +34,7 @@ Our deep inspection of the local filesystem resolved the exact source code locat
 
 ## 2. Forensic Discovery: The 2026-08-11 Decommissioning
 
-In `hummbl-production/web/_redirects`, we uncovered a crucial architectural event: on **2026-08-11**, the previous multi-page version of `hummbl.io` was collapsed into the current single landing page. 
+In `hummbl-production/web/_redirects`, we uncovered a crucial architectural event: on **2026-08-11**, the previous multi-page version of `hummbl.io` was collapsed into the current single landing page.
 
 **47 specific sub-pages were 302-redirected to `/`:**
 - **Commercial & Consulting:** `/pricing`, `/consulting`, `/services`, `/case-studies`, `/solutions/*`

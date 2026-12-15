@@ -20,11 +20,11 @@ As of 2026-03-27, the practical way to access it is:
 
 ## Official Sources
 
-- Google Research blog  
+- Google Research blog
   https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/
-- TurboQuant paper  
+- TurboQuant paper
   https://arxiv.org/abs/2504.19874
-- ICLR 2026 OpenReview paper page  
+- ICLR 2026 OpenReview paper page
   https://openreview.net/pdf?id=tO3ASKZlok
 
 ## What TurboQuant Actually Is
@@ -49,9 +49,9 @@ From the paper:
 
 Sources:
 
-- paper abstract and results  
+- paper abstract and results
   https://arxiv.org/abs/2504.19874
-- Google blog overview  
+- Google blog overview
   https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/
 
 ## What I Did Not Find
@@ -73,7 +73,7 @@ So the clean answer is:
 
 This is the strongest starting point because it comes from the same research line and is directly used in TurboQuant's residual-error stage.
 
-- QJL repo  
+- QJL repo
   https://github.com/amirzandieh/QJL
 
 Why it matters:
@@ -85,7 +85,7 @@ Why it matters:
 
 ### 2. Third-Party TurboQuant Library
 
-- Zig implementation  
+- Zig implementation
   https://github.com/botirk38/turboquant
 
 What it appears to provide:
@@ -101,7 +101,7 @@ Why to treat it carefully:
 
 ### 3. Third-Party llama.cpp Integration Work
 
-- llama.cpp TurboQuant fork / branch  
+- llama.cpp TurboQuant fork / branch
   https://github.com/TheTom/llama-cpp-turboquant/tree/experiment/speed-optimization
 
 Why it matters:
@@ -135,9 +135,9 @@ Start with:
 
 Useful adjacent baselines:
 
-- KIVI  
+- KIVI
   https://arxiv.org/abs/2402.02750
-- KVQuant  
+- KVQuant
   https://github.com/SqueezeAILab/KVQuant
 
 ## Recommended Integration Strategy

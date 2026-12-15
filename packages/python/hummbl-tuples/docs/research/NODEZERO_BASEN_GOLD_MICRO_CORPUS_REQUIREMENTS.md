@@ -1,6 +1,6 @@
 # Nodezero BaseN Gold Micro-Corpus Requirements
 
-Status: upstream requirements for the next clean BaseN data harvest  
+Status: upstream requirements for the next clean BaseN data harvest
 Target node: `nodezero`
 
 ## Goal

@@ -1,8 +1,8 @@
 # Ownward Language Law Draft
 
-**Status:** candidate draft for issue `#568`  
-**Scope:** product language, copy hierarchy, and inference controls  
-**Canon status:** not canonized; pending `hummbl-governance#162`  
+**Status:** candidate draft for issue `#568`
+**Scope:** product language, copy hierarchy, and inference controls
+**Canon status:** not canonized; pending `hummbl-governance#162`
 **Last reviewed:** 2026-07-03
 
 ## Objective

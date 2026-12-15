@@ -1,6 +1,6 @@
 # BaseN Corpus Contract
 
-Status: draft  
+Status: draft
 Scope: required fields and structural guarantees for BaseN trace corpora
 
 ## 1. Purpose

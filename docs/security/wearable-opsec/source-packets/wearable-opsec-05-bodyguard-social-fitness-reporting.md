@@ -1,8 +1,8 @@
 # Source Packet: Bodyguard Social-Fitness Exposure Patterns
 
-**incident_id:** `wearable-opsec-05`  
-**short_name:** `Bodyguard social-fitness / StravaLeaks protectee reporting`  
-**status:** pending full source URL verification  
+**incident_id:** `wearable-opsec-05`
+**short_name:** `Bodyguard social-fitness / StravaLeaks protectee reporting`
+**status:** pending full source URL verification
 **source_type:** investigative report
 
 ## Reported narrative
@@ -22,7 +22,7 @@ expand exposure footprints beyond intended visibility.
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: protectee safety design should separate social platform routines from mission-critical visibility pathways.  
+- `what_can_be_inferred`: protectee safety design should separate social platform routines from mission-critical visibility pathways.
 - `what_must_not_be_inferred`: no implied comprehensive OPSEC coverage without deployment receipts.
 
 ## Open follow-up tasks

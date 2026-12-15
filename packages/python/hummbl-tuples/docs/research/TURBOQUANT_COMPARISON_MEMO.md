@@ -41,9 +41,9 @@ The clean split is:
 
 Official sources:
 
-- Google Research blog  
+- Google Research blog
   https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/
-- paper  
+- paper
   https://arxiv.org/abs/2504.19874
 
 Best understood as:
@@ -67,11 +67,11 @@ Main weakness:
 
 Official sources:
 
-- TensorRT-LLM quantization docs  
+- TensorRT-LLM quantization docs
   https://nvidia.github.io/TensorRT-LLM/1.2.0rc5/features/quantization.html
-- TensorRT-LLM precision reference  
+- TensorRT-LLM precision reference
   https://nvidia.github.io/TensorRT-LLM/reference/precision.html
-- NVFP4 KV cache blog  
+- NVFP4 KV cache blog
   https://developer.nvidia.com/blog/optimizing-inference-for-long-context-and-large-batch-sizes-with-nvfp4-kv-cache/
 
 Best understood as:
@@ -96,7 +96,7 @@ Main weakness:
 
 Source:
 
-- paper  
+- paper
   https://arxiv.org/abs/2402.02750
 
 Best understood as:
@@ -118,7 +118,7 @@ Main weakness:
 
 Source:
 
-- repo  
+- repo
   https://github.com/SqueezeAILab/KVQuant
 
 Best understood as:
@@ -139,7 +139,7 @@ Main weakness:
 
 Source:
 
-- ROCm inference optimization docs  
+- ROCm inference optimization docs
   https://rocmdocs.amd.com/en/develop/how-to/rocm-for-ai/inference-optimization/vllm-optimization.html
 
 Best understood as:

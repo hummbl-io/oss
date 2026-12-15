@@ -1,9 +1,9 @@
 # Deep Technical Elaboration: The Mechanics of the Governance Tuple $T = (C, D, E)$
 
-**Author:** Operator & the HUMMBL Fleet  
-**Date:** August 2026  
-**Canonical Surface:** [`hummbl-tuples`](https://github.com/hummbl-io/hummbl-tuples), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)  
-**Status:** Protocol Engineering Reference  
+**Author:** Operator & the HUMMBL Fleet
+**Date:** August 2026
+**Canonical Surface:** [`hummbl-tuples`](https://github.com/hummbl-io/hummbl-tuples), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)
+**Status:** Protocol Engineering Reference
 
 ---
 
@@ -62,7 +62,7 @@ If an adversary attempts to retroactively alter a single bit in the historical s
 One of the greatest hazards in autonomous swarms is **Capability Escalation** (an agent delegating more permissions to a subagent than the parent possessed).
 
 ### 3.1 Theorem (Monotonic Capability Decay)
-Let $D_{\text{parent}}$ be a token granting tool set $\mathcal{P}_{\text{parent}}$ with depth $d_{\text{parent}}$. Let $D_{\text{child}}$ be a sub-token issued by the parent. 
+Let $D_{\text{parent}}$ be a token granting tool set $\mathcal{P}_{\text{parent}}$ with depth $d_{\text{parent}}$. Let $D_{\text{child}}$ be a sub-token issued by the parent.
 
 KRINEIA enforces the invariant:
 

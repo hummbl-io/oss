@@ -24,8 +24,8 @@ Every ingestion project follows four phases, each containing 2-4 batches:
 ```
 Phase 1: FOUNDATION (Batches 1-4)
   → What it is, how it works, what's current
-  
-Phase 2: TECHNIQUE (Batches 5-7)  
+
+Phase 2: TECHNIQUE (Batches 5-7)
   → How to use it well, how to avoid mistakes, what the experts think
 
 Phase 3: SOURCE (Batches 8-10)

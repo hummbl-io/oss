@@ -1,7 +1,7 @@
 # Typed Tuple Taxonomy
 
-Status: draft  
-Canonical version: `v0.1.0`  
+Status: draft
+Canonical version: `v0.1.0`
 Last updated: `2026-04-20`
 
 This document is the canonical, versioned taxonomy for HUMMBL typed tuples.

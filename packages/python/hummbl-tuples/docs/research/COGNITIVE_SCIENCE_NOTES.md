@@ -23,17 +23,17 @@ For HUMMBL, the practical lesson is that reasoning is not just output generation
 
 ## Primary Sources
 
-- Simon, `Rational Decision-Making in Business Organizations`  
+- Simon, `Rational Decision-Making in Business Organizations`
   https://www.nobelprize.org/uploads/2018/06/simon-lecture.pdf
-- Newell, `Unified Theories of Cognition`  
+- Newell, `Unified Theories of Cognition`
   https://philpapers.org/rec/NEWPOU
-- Minsky, `A Framework for Representing Knowledge`  
+- Minsky, `A Framework for Representing Knowledge`
   https://www.mit.edu/~dxh/marvin/web.media.mit.edu/~minsky/papers/Frames/frames.html
-- Marr, `Vision`  
+- Marr, `Vision`
   https://mitpress.mit.edu/9780262288989/vision/
-- Gentner, `Structure-mapping: A theoretical framework for analogy`  
+- Gentner, `Structure-mapping: A theoretical framework for analogy`
   https://www.scholars.northwestern.edu/en/publications/structure-mapping-a-theoretical-framework-for-analogy/
-- Hutchins, `Cognition, Distributed`  
+- Hutchins, `Cognition, Distributed`
   https://pages.ucsd.edu/~johnson/COGS102B/Hutchins01.pdf
 
 ## What HUMMBL Should Borrow
@@ -54,13 +54,13 @@ For HUMMBL, the practical lesson is that reasoning is not just output generation
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Best framed as a library of reasoning operators, analogical moves, and context-sensitive frames.
-- tuples / governance  
+- tuples / governance
   Tuples can encode frames, defaults, mappings, and decision provenance.
-- world models / reasoning traces  
+- world models / reasoning traces
   Cognitive science keeps these distinct from mental models and from surface explanations.
-- readiness / BKI  
+- readiness / BKI
   Readiness depends on whether the system can choose the right frame, representation, and stopping rule under constraint.
 
 ## Confidence

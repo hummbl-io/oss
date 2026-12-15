@@ -23,15 +23,15 @@ For HUMMBL, this matters because tuples, Base120/BaseN, and shared reasoning tra
 
 ## Primary Sources
 
-- `The Knowledge-Creating Company`  
+- `The Knowledge-Creating Company`
   https://books.google.com/books/about/The_Knowledge_Creating_Company.html?id=B-qxrPaU1-MC
-- `The Dynamic Theory of Organizational Knowledge Creation`  
+- `The Dynamic Theory of Organizational Knowledge Creation`
   https://www.jstor.org/stable/2635068
-- `Organizational Memory`  
+- `Organizational Memory`
   https://spacefrontiers.org/r/10.5465/amr.1991.4278992
-- `Communities of Practice: Learning, Meaning, and Identity`  
+- `Communities of Practice: Learning, Meaning, and Identity`
   https://books.google.com/books/about/Communities_of_Practice.html?id=heBZpgYUKdAC
-- `Communities-of-Practice: Toward a Unified View of Working, Learning, and Innovation`  
+- `Communities-of-Practice: Toward a Unified View of Working, Learning, and Innovation`
   https://www.jstor.org/stable/2393532
 
 ## What HUMMBL Should Borrow
@@ -52,13 +52,13 @@ For HUMMBL, this matters because tuples, Base120/BaseN, and shared reasoning tra
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Can function as shared repertoires and interpretive assets inside communities of practice.
-- tuples / governance  
+- tuples / governance
   Very strong fit for provenance, retrieval, versioning, deprecation, and memory updates.
-- world models / reasoning traces  
+- world models / reasoning traces
   Knowledge management helps distinguish transient reasoning traces from durable organizational memory.
-- readiness / BKI  
+- readiness / BKI
   Extremely strong fit. BKI is partly the infrastructure for storing, validating, sharing, and reusing collective knowledge.
 
 ## Confidence

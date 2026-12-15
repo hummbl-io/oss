@@ -1,6 +1,6 @@
 # BaseN Eval Packet Receipt 2026-03-27
 
-Status: first executable pre/post-style eval packet on Windows  
+Status: first executable pre/post-style eval packet on Windows
 Scope: `<local-path>/autoresearch-yolo`
 
 ## Packet Shape

@@ -35,13 +35,13 @@ agents:
     model: "claude-sonnet-4.5"
     provider: "anthropic"
     role: "Analyzes controls and identifies gaps"
-    
+
   - id: "evidence_collector"
     name: "Evidence Collector Agent"
     model: "claude-haiku-4.5"
     provider: "anthropic"
     role: "Gathers and validates evidence artifacts"
-    
+
   - id: "audit_generator"
     name: "Audit Report Generator"
     model: "claude-sonnet-4.5"
@@ -60,7 +60,7 @@ workflow:
       mission_plan: "mission_plan"
       control_inventory: "control_inventory"
     next: "assess_controls"
-    
+
   # Step 2: Control assessment (parallel)
   - step: "assess_controls"
     agent: "compliance_analyst"
@@ -71,7 +71,7 @@ workflow:
       control_assessment: "control_assessment"
       gap_analysis: "gap_analysis"
     next: "collect_evidence"
-    
+
   # Step 3: Evidence collection (parallel with control assessment)
   - step: "collect_evidence"
     agent: "evidence_collector"
@@ -82,7 +82,7 @@ workflow:
       evidence_artifacts: "evidence_artifacts"
       validation_results: "validation_results"
     next: "generate_audit_trail"
-    
+
   # Step 4: Audit trail generation
   - step: "generate_audit_trail"
     agent: "audit_generator"
@@ -95,7 +95,7 @@ workflow:
       audit_trail: "audit_trail"
       compliance_report: "compliance_report"
     next: "complete_mission"
-    
+
   # Step 5: Mission completion
   - step: "complete_mission"
     agent: "system"
@@ -112,7 +112,7 @@ fleet:
   primary_compute: "primary"  # Apple Silicon for inference
   gpu_compute: "gpu"        # NVIDIA GPU for GPU workloads
   fallback_compute: "gpu"    # Fallback if primary unavailable
-  
+
   # Agent placement rules
   agent_placement:
     compliance_analyst: "primary"  # Heavy reasoning
@@ -126,7 +126,7 @@ audit_trail:
   encryption: true
   immutability: true  # Append-only
   signature_required: true
-  
+
   # Required audit events
   required_events:
     - "mission.initialized"
@@ -136,7 +136,7 @@ audit_trail:
     - "gap.identified"
     - "audit.trail.generated"
     - "mission.completed"
-    
+
   # Evidence quality standards
   evidence_quality:
     min_confidence: 0.8
@@ -152,14 +152,14 @@ security:
       - "network.egress"
       - "system.write"
       - "credential.access"
-      
+
   checkpoint_enforcement:
     enabled: true
     checkpoints:
       - "pre_evidence_collection"
       -pre_audit_generation"
       -pre_mission_completion"
-      
+
   redaction:
     enabled: true
     secret_patterns:

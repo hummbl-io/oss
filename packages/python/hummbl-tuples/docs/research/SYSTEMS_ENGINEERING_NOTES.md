@@ -24,15 +24,15 @@ For HUMMBL, the key lesson is that Base120/BaseN, tuples, and reasoning traces a
 
 ## Primary Sources
 
-- `NASA Systems Engineering Handbook`  
+- `NASA Systems Engineering Handbook`
   https://www.nasa.gov/reference/systems-engineering-handbook/
-- `NASA Systems Engineering Processes`  
+- `NASA Systems Engineering Processes`
   https://www.nasa.gov/reference/3-0-systems-engineering-processes-vol-2/
-- `NASA Systems Engineering Handbook Appendix`  
+- `NASA Systems Engineering Handbook Appendix`
   https://www.nasa.gov/reference/system-engineering-handbook-appendix/
-- `NASA APPEL Systems Engineering`  
+- `NASA APPEL Systems Engineering`
   https://appel.nasa.gov/systems-engineering/
-- `ISO/IEC/IEEE 15288:2023`  
+- `ISO/IEC/IEEE 15288:2023`
   https://www.iso.org/standard/81702.html
 
 ## What HUMMBL Should Borrow
@@ -53,13 +53,13 @@ For HUMMBL, the key lesson is that Base120/BaseN, tuples, and reasoning traces a
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Should be specified as requirements-backed reasoning layers with explicit scope and verification criteria.
-- tuples / governance  
+- tuples / governance
   Strong fit for requirement traceability, interface contracts, integration state, and verification evidence.
-- world models / reasoning traces  
+- world models / reasoning traces
   Systems engineering keeps traces from becoming decorative by demanding integration and validation against actual use.
-- readiness / BKI  
+- readiness / BKI
   Very strong fit. Readiness is lifecycle readiness plus interface readiness plus verification readiness.
 
 ## Confidence

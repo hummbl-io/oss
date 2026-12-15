@@ -1,6 +1,6 @@
 # BaseN Windows Delta Plan
 
-Status: draft  
+Status: draft
 Scope: exact code-level changes needed in the March 27 Windows BaseN alignment stack
 
 Primary Windows targets:

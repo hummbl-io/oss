@@ -1,6 +1,6 @@
 # BaseN Improvement Memo
 
-Status: design memo  
+Status: design memo
 Scope: how BaseN should improve beyond the current March 27 implementation
 
 ## Thesis

@@ -26,9 +26,9 @@ Recent and adjacent literature keeps using `mental models` to mean internal inte
 
 Useful examples:
 
-- `The impact of cognitive biases, mental models, and mindsets on leadership and change in the health system` (2024)  
+- `The impact of cognitive biases, mental models, and mindsets on leadership and change in the health system` (2024)
   https://pubmed.ncbi.nlm.nih.gov/38010241/
-- `An Organizational Case Study of Mental Models among Health System Leaders during Early-Stage Implementation of a Population Health Approach` (2024)  
+- `An Organizational Case Study of Mental Models among Health System Leaders during Early-Stage Implementation of a Population Health Approach` (2024)
   https://pubmed.ncbi.nlm.nih.gov/39430770/
 
 These support the idea that mental models matter for:
@@ -44,11 +44,11 @@ Current AI work uses `world model` in a more predictive and planning-oriented se
 
 Useful examples:
 
-- `Embodied AI Agents: Modeling the World` (2025)  
+- `Embodied AI Agents: Modeling the World` (2025)
   https://arxiv.org/abs/2506.22355
-- `WorldPrediction: A Benchmark for High-level World Modeling and Long-horizon Procedural Planning` (2025)  
+- `WorldPrediction: A Benchmark for High-level World Modeling and Long-horizon Procedural Planning` (2025)
   https://arxiv.org/abs/2506.04363
-- `SimuRA: Towards General Goal-Oriented Agent via Simulative Reasoning Architecture with LLM-Based World Model` (2025)  
+- `SimuRA: Towards General Goal-Oriented Agent via Simulative Reasoning Architecture with LLM-Based World Model` (2025)
   https://arxiv.org/abs/2507.23773
 
 These support the idea that world models matter for:

@@ -24,17 +24,17 @@ He also now matters as a safety and governance signal. His recent public stance 
 
 ## Primary Sources
 
-- `Publications`  
+- `Publications`
   https://www.cs.toronto.edu/~hinton/pages/publications.html
-- `Learning representations by back-propagating errors`  
+- `Learning representations by back-propagating errors`
   https://www.nature.com/articles/323533a0
-- `Reducing the dimensionality of data with neural networks`  
+- `Reducing the dimensionality of data with neural networks`
   https://www.science.org/doi/10.1126/science.1127647
-- `A fast learning algorithm for deep belief nets`  
+- `A fast learning algorithm for deep belief nets`
   https://www.cs.toronto.edu/~hinton/absps/fastnc.pdf
-- `Nobel Prize interview transcript`  
+- `Nobel Prize interview transcript`
   https://www.nobelprize.org/prizes/physics/2024/hinton/1925103-interview-transcript/
-- `Nobel Prize speech`  
+- `Nobel Prize speech`
   https://www.nobelprize.org/prizes/physics/2024/hinton/speech/
 
 ## What HUMMBL Should Borrow
@@ -53,13 +53,13 @@ He also now matters as a safety and governance signal. His recent public stance 
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Hinton pushes HUMMBL to keep BaseN modest: a reasoning-control and interpretive layer, not a replacement for learning.
-- tuples / governance  
+- tuples / governance
   Tuples are not his contribution directly, but his safety stance supports stronger traceability and governance for higher-capability systems.
-- world models / reasoning traces  
+- world models / reasoning traces
   He is more foundational on representation learning than on explicit world-model architecture, but he strengthens the case that learned internal structure must sit underneath reasoning traces.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   His governance relevance is strongest on risk awareness and institutional seriousness rather than operator or coordination design.
 
 ## Ranking Snapshot

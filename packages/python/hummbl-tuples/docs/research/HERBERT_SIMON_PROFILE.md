@@ -25,15 +25,15 @@ For HUMMBL, that maps directly onto Base120 and BaseN as a reasoning-control lay
 
 ## Primary Sources
 
-- `Rational Decision-Making in Business Organizations`  
+- `Rational Decision-Making in Business Organizations`
   https://www.nobelprize.org/uploads/2018/06/simon-lecture.pdf
-- `Herbert A. Simon Nobel lecture page`  
+- `Herbert A. Simon Nobel lecture page`
   https://www.nobelprize.org/prizes/economic-sciences/1978/simon/lecture/
-- `Bounded rationality and decision processes`  
+- `Bounded rationality and decision processes`
   https://iiif.library.cmu.edu/file/Simon_box00026_fld01835_bdl0001_doc0001/Simon_box00026_fld01835_bdl0001_doc0001.pdf
-- `A Behavioral Model of Rational Choice` archive record  
+- `A Behavioral Model of Rational Choice` archive record
   https://findingaids.library.cmu.edu/repositories/2/archival_objects/22587
-- `Administrative Behavior` archive record  
+- `Administrative Behavior` archive record
   https://iiif.library.cmu.edu/file/Simon_box00074_fld05913_bdl0001_doc0001/Simon_box00074_fld05913_bdl0001_doc0001.pdf
 
 ## What HUMMBL Should Borrow
@@ -54,13 +54,13 @@ For HUMMBL, that maps directly onto Base120 and BaseN as a reasoning-control lay
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Strong fit as a catalog of procedural reasoning operators, stopping rules, and search heuristics.
-- tuples / governance  
+- tuples / governance
   Very strong fit for encoding decisions, subgoals, aspiration levels, search branches, and evidence of satisficing.
-- world models / reasoning traces  
+- world models / reasoning traces
   Simon is more about process and problem representation than predictive world models, but his focus on problem spaces maps well to reasoning traces.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   Strong fit because readiness is about whether the organization can actually decide and act under constraints, not whether it has perfect information.
 
 ## Ranking Snapshot

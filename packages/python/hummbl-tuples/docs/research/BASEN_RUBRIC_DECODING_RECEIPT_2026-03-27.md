@@ -1,6 +1,6 @@
 # BaseN Rubric Decoding Receipt 2026-03-27
 
-Status: first decoding-only improvement pass on the rubric/BaseN lane  
+Status: first decoding-only improvement pass on the rubric/BaseN lane
 Scope: `<local-path>`
 
 ## Context

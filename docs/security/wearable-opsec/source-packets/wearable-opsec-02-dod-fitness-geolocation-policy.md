@@ -1,8 +1,8 @@
 # Source Packet: DoD Geolocation Policy Response for Fitness Platforms
 
-**incident_id:** `wearable-opsec-02`  
-**short_name:** `DoD geolocation policy response`  
-**status:** pending full source URL verification  
+**incident_id:** `wearable-opsec-02`
+**short_name:** `DoD geolocation policy response`
+**status:** pending full source URL verification
 **source_type:** official policy response
 
 ## Reported narrative
@@ -23,7 +23,7 @@ tablets, smartwatches, fitness systems) in sensitive federal or military context
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: this is a high-sensitivity location policy context requiring explicit mission controls.  
+- `what_can_be_inferred`: this is a high-sensitivity location policy context requiring explicit mission controls.
 - `what_must_not_be_inferred`: no claim that policy alignment has been completed for HUMBL deployments.
 
 ## Open follow-up tasks

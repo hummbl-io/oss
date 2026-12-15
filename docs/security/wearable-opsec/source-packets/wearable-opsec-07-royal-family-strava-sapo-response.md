@@ -1,8 +1,8 @@
 # Source Packet: Swedish PM and Royal-Family Strava Reporting
 
-**incident_id:** `wearable-opsec-07`  
-**short_name:** `Swedish PM / royal-family Strava and Säpo response`  
-**status:** pending full source URL verification  
+**incident_id:** `wearable-opsec-07`
+**short_name:** `Swedish PM / royal-family Strava and Säpo response`
+**status:** pending full source URL verification
 **source_type:** public report + agency response
 
 ## Reported narrative
@@ -23,7 +23,7 @@ where no active technical exploit is public.
 
 ## Suggested inference boundary
 
-- `what_can_be_inferred`: public response signals should be read as sensitivity evidence, not product verdicts.  
+- `what_can_be_inferred`: public response signals should be read as sensitivity evidence, not product verdicts.
 - `what_must_not_be_inferred`: no generalized HUMBL claims without deployment receipts.
 
 ## Open follow-up tasks

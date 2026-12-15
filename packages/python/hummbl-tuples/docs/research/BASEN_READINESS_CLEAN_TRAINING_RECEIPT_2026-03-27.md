@@ -1,6 +1,6 @@
 # BaseN Readiness Clean Training Receipt 2026-03-27
 
-Status: first readiness-only clean training loop on strict holdout v2  
+Status: first readiness-only clean training loop on strict holdout v2
 Scope: `<local-path>`
 
 ## Goal
