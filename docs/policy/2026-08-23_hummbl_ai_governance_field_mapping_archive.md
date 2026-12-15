@@ -5,6 +5,8 @@
 **Time context:** Morning session, America/New_York
 **Purpose:** Preserve the context, research findings, architecture reasoning, terminology distinctions, corrections, open questions, and proposed next steps developed in this conversation.
 **Status:** Working research record; not a final specification.
+> **Archived snapshot (agents#2712):** conversation-preservation record; repeated H1 headings and formatting anomalies are intentional archive structure, exempt from Markdown hygiene norms.
+
 **Primary themes:** HUMMBL OSS, AI governance open questions, field mapping, surveys, provider adapters, plugins, skills, MCP, local/remote execution boundaries, provider neutrality, and a detailed normalization of Google’s AI/agent ecosystem.
 
 ---
