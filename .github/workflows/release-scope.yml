@@ -1,0 +1,37 @@
+name: Release scope
+
+# Enforces the public-edition contract from package-release-scopes.yaml:
+# every tracked file under a scoped packages/python/<pkg> dir must be
+# covered by the declared surface or native files, and never_publish
+# repo paths must never appear in the public tree. Content equality with
+# canonical (proprietary) repos is NOT required — oss is a sanitized
+# edition by design (owner ruling SF-033, 2026-12-15).
+
+"on":
+  pull_request:
+    paths:
+      - packages/python/**
+      - package-release-scopes.yaml
+      - tools/check_release_scope.py
+      - .github/workflows/release-scope.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/python/**
+      - package-release-scopes.yaml
+      - tools/check_release_scope.py
+      - .github/workflows/release-scope.yml
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: release-scope
+    runs-on: [self-hosted, Linux]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check public-edition surface
+        run: python3 tools/check_release_scope.py
