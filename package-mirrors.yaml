@@ -95,17 +95,20 @@ mirrors:
     ecosystem: pypi
     canonical_repo: hummbl-io/bif
     canonical_ref: main
-    code_paths: []
+    code_paths: [bif_cli.py, mcp_server.py, tests, examples, templates,
+                 governance.yml]
     oss_path: packages/python/hummbl-bif
     oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
                  POINTER-CANONICAL-HOME.md]
     exclude: [__pycache__, "*.pyc", .pytest_cache, .git, .github, .gitea,
               .githooks, _receipts]
-    status: blocked
+    status: pending-reconcile
     last_synced_commit: ""
     notes: >-
-      Flat layout: package files live at repo root (bif_cli.py,
-      mcp_server.py, tests/). Enumerate code_paths after content review.
+      Enumerated 2026-12-15. oss is AHEAD: has test_mcp_hardening.py,
+      test_protocol_guards.py, test_sessions_dir.py and the 2026-12-05
+      mcp_server hardening (oss#597) the repo lacks. Port oss->repo
+      first, then mirror. docs/ excluded (repo-only project docs).
     last_verified: "2026-12-15"
 
   - dist_name: hummbl-bus
@@ -150,12 +153,14 @@ mirrors:
     oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
                  POINTER-CANONICAL-HOME.md]
     exclude: [__pycache__, "*.pyc", .pytest_cache]
-    status: pending-reconcile
+    status: exempt
     last_synced_commit: ""
     notes: >-
-      Layout divergence: repo dir kernel/ vs published import
-      hummbl_kernel/. Rename repo dir during reconcile (check pyproject
-      packages config + all imports first).
+      OSS DE-FACTO CANONICAL 2026-12-15: repo last pushed 2026-11-02 and
+      lacks the 2026-12-13 security fixes (oss#686: audit_trail_id path
+      traversal, fsync/HMAC hardening). kernel/ vs hummbl_kernel/ layout
+      also diverged. Recommend archiving hummbl-io/kernel with a
+      SUPERSEDED pointer (operator decision) rather than reconciling.
     last_verified: "2026-12-15"
 
   - dist_name: hummbl-tuples
@@ -172,8 +177,11 @@ mirrors:
     last_synced_commit: ""
     notes: >-
       PyPI 0.2.2 ahead of repo 0.2.0; 10/13 modules differ; repo-only
-      core.py, oss-only base.py. Port base.py into repo, reconcile
-      core.py overlap, then mirror.
+      core.py, oss-only base.py. CAUTION: repo retired its publisher
+      2026-12-08 (#137) but oss received feature commits AFTER that
+      (oss#691 P0 canonical serialization + RFC 8785 JCS, 2026-12-14)
+      — development may have already moved to oss. Verify canonical
+      direction before mirroring; may belong in exempt with kernel.
     last_verified: "2026-12-15"
 
   - dist_name: "@hummbl/mcp-server"
