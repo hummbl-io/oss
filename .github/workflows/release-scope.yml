@@ -4,7 +4,7 @@ name: Release scope
 # every tracked file under a scoped packages/python/<pkg> dir must be
 # covered by the declared surface or native files, and never_publish
 # repo paths must never appear in the public tree. Content equality with
-# canonical (proprietary) repos is NOT required — oss is a sanitized
+# canonical (proprietary) repos is NOT required - oss is a sanitized
 # edition by design (owner ruling SF-033, 2026-12-15).
 
 "on":
