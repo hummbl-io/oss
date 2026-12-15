@@ -1,7 +1,7 @@
 {
   "registry_version": "0.1.0",
-  "updated_at": "2026-07-04T00:30:21Z",
-  "schema_count": 34,
+  "updated_at": "2026-12-14T20:29:22Z",
+  "schema_count": 35,
   "schemas": [
     {
       "schema_id": "attest.schema.json",
@@ -177,6 +177,13 @@
       "version": "unknown",
       "title": "BaseN REASONING_PATH Tuple",
       "tuple_type": "REASONING_PATH"
+    },
+    {
+      "schema_id": "reasoning_step.schema.json",
+      "url": "https://hummbl.dev/schemas/tuples/reasoning_step.schema.json",
+      "version": "unknown",
+      "title": "BaseN REASONING_STEP Tuple (Merkle-DAG Polytomy-Native)",
+      "tuple_type": "REASONING_STEP"
     },
     {
       "schema_id": "registry_version_pinned.schema.json",

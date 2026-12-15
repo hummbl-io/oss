@@ -14,9 +14,13 @@ from .basen import (
     ModelSelectedTuple,
     PathComparisonTuple,
     ReasoningPathTuple,
+    ReasoningStepTuple,
     TraceEvidenceTuple,
     TransformationCandidateTuple,
     TransformationSelectedTuple,
+    from_reasoning_trace_v1,
+    to_reasoning_trace_v1,
+    verify_dag,
 )
 from .canonical import (
     canonical_content_hash,
@@ -71,6 +75,7 @@ __all__ = [
     "PretrainingTrace",
     "PromotionReceiptTuple",
     "ReasoningPathTuple",
+    "ReasoningStepTuple",
     "RegistryVersionPinnedTuple",
     "RevocationTuple",
     "SystemTuple",
@@ -84,6 +89,9 @@ __all__ = [
     "canonical_hash",
     "canonical_json",
     "format_jcs_number",
+    "from_reasoning_trace_v1",
+    "to_reasoning_trace_v1",
     "validate_tuple",
+    "verify_dag",
     "verify_sequence",
 ]
