@@ -25,6 +25,11 @@
 version: 1
 last_verified: "2026-12-15"
 
+# LICENSE BOUNDARY (2026-12-15): canonical repos declare proprietary
+# licenses; oss published packages are Apache-2.0/MIT. repo->oss sync
+# would publish proprietary code publicly. Divergence may be an
+# INTENTIONAL public/internal product boundary, not drift. Do not flip
+# any entry to mirrored until the operator rules on the boundary.
 mirrors:
   - dist_name: arcana
     ecosystem: pypi
