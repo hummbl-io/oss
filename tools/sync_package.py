@@ -43,40 +43,130 @@ def iter_files(root: Path, patterns: list[str]):
             yield p
 
 
+def _copy_if_changed(src: Path, dst: Path, dry: bool) -> str | None:
+    if dst.exists() and src.read_bytes() == dst.read_bytes():
+        return None
+    if not dry:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    return str(dst.relative_to(REPO_ROOT))
+
+
+def mirror_file(src: Path, dst: Path, dry: bool) -> list[str]:
+    changed = _copy_if_changed(src, dst, dry)
+    return [changed] if changed else []
+
+
+def _delete_stale(dst: Path, src_files: set, patterns: list[str],
+                  dry: bool, deletions: list[str]) -> None:
+    if not dst.exists():
+        return
+    for p in iter_files(dst, patterns):
+        if p.relative_to(dst) not in src_files:
+            deletions.append(str(p.relative_to(REPO_ROOT)))
+            if not dry:
+                p.unlink()
+
+
+def _prune_empty_dirs(dst: Path) -> None:
+    if not dst.exists():
+        return
+    for p in sorted(dst.rglob("*"), reverse=True):
+        if p.is_dir() and not any(p.iterdir()):
+            p.rmdir()
+
+
+def mirror_dir(src: Path, dst: Path, patterns: list[str], dry: bool,
+               deletions: list[str]) -> list[str]:
+    changed = []
+    src_files = {p.relative_to(src) for p in iter_files(src, patterns)}
+    _delete_stale(dst, src_files, patterns, dry, deletions)
+    for rel in src_files:
+        rel_changed = _copy_if_changed(src / rel, dst / rel, dry)
+        if rel_changed:
+            changed.append(rel_changed)
+    if not dry:
+        _prune_empty_dirs(dst)
+    return changed
+
+
 def mirror_path(src: Path, dst: Path, patterns: list[str], dry: bool,
                 deletions: list[str]):
     """Mirror src file/dir into dst. Returns list of changed relpaths."""
-    changed = []
     if src.is_file():
-        if not dst.exists() or src.read_bytes() != dst.read_bytes():
-            changed.append(str(dst.relative_to(REPO_ROOT)))
-            if not dry:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-        return changed
-    # directory: mirror contents
-    src_files = {p.relative_to(src) for p in iter_files(src, patterns)}
-    if dst.exists():
-        for p in iter_files(dst, patterns):
-            rel = p.relative_to(dst)
-            if rel not in src_files:
-                deletions.append(str(p.relative_to(REPO_ROOT)))
-                if not dry:
-                    p.unlink()
-    for rel in src_files:
-        s = src / rel
-        d = dst / rel
-        if not d.exists() or s.read_bytes() != d.read_bytes():
-            changed.append(str(d.relative_to(REPO_ROOT)))
-            if not dry:
-                d.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(s, d)
-    # prune now-empty dirs
-    if not dry and dst.exists():
-        for p in sorted(dst.rglob("*"), reverse=True):
-            if p.is_dir() and not any(p.iterdir()):
-                p.rmdir()
-    return changed
+        return mirror_file(src, dst, dry)
+    return mirror_dir(src, dst, patterns, dry, deletions)
+
+
+def _find_entry(doc: dict, dist: str) -> dict | None:
+    return next((m for m in doc.get("mirrors", [])
+                 if m.get("dist_name") == dist), None)
+
+
+def _resolve_src_root(src: Path) -> Path | None:
+    src_root = src.resolve()
+    if src_root.is_dir():
+        return src_root
+    print(f"error: --src {src_root} is not a directory", file=sys.stderr)
+    return None
+
+
+def _plan(entry: dict, src_root: Path, oss_path: Path,
+          patterns: list[str]) -> tuple[list[str], list[str]] | None:
+    changed, deletions = [], []
+    for rel in entry.get("code_paths", []):
+        s = src_root / rel
+        if not s.exists():
+            print(f"error: code_path {rel} missing in {src_root}",
+                  file=sys.stderr)
+            return None
+        changed += mirror_path(s, oss_path / rel, patterns, True, deletions)
+    return changed, deletions
+
+
+def _canonical_sha(src_root: Path, ref: str | None) -> str:
+    if ref:
+        return ref
+    return subprocess.run(
+        ["git", "-C", str(src_root), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _update_map(args, sha: str) -> None:
+    text = args.map.read_text(encoding="utf-8")
+    idx = text.index(f"dist_name: {args.dist}")
+    end = text.find("\n  - dist_name:", idx + 1)
+    end = len(text) if end == -1 else end
+    block = text[idx:end]
+    import re
+    block = re.sub(r'last_synced_commit: "[^"]*"',
+                   f'last_synced_commit: "{sha}"', block, count=1)
+    args.map.write_text(text[:idx] + block + text[end:], encoding="utf-8")
+    print(f"map: last_synced_commit={sha}")
+
+
+def _deletions_blocked(deletions: list[str], allow_deletions: bool) -> bool:
+    if not deletions or allow_deletions:
+        return False
+    for dname in deletions:
+        print("DEL? " + dname)
+    print("error: mirror would delete files; rerun with "
+          "--allow-deletions after review", file=sys.stderr)
+    return True
+
+
+def _print_dry_plan(changed: list[str], deletions: list[str]) -> None:
+    for c in changed:
+        print("DRY " + c)
+    for dname in deletions:
+        print("DRY-DEL " + dname)
+
+
+def _print_sync_plan(changed: list[str], deletions: list[str]) -> None:
+    for c in changed:
+        print("SYNC " + c)
+    for dname in deletions:
+        print("DEL  " + dname)
 
 
 def main(argv=None):
@@ -92,8 +182,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     doc = yaml.safe_load(args.map.read_text(encoding="utf-8"))
-    entry = next((m for m in doc.get("mirrors", [])
-                  if m.get("dist_name") == args.dist), None)
+    entry = _find_entry(doc, args.dist)
     if entry is None:
         print(f"error: no mirror entry for {args.dist}", file=sys.stderr)
         return 2
@@ -101,68 +190,30 @@ def main(argv=None):
         print(f"error: {args.dist} is exempt ({entry.get('notes', '')[:80]})",
               file=sys.stderr)
         return 2
-    src_root = args.src.resolve()
-    if not src_root.is_dir():
-        print(f"error: --src {src_root} is not a directory", file=sys.stderr)
+    src_root = _resolve_src_root(args.src)
+    if src_root is None:
         return 2
 
     oss_path = REPO_ROOT / entry["oss_path"]
     patterns = entry.get("exclude", [])
 
-    def planned():
-        changed, deletions = [], []
-        for rel in entry.get("code_paths", []):
-            s = src_root / rel
-            d = oss_path / rel
-            if not s.exists():
-                print(f"error: code_path {rel} missing in {src_root}",
-                      file=sys.stderr)
-                return None
-            changed += mirror_path(s, d, patterns, True, deletions)
-        return changed, deletions
-
-    plan = planned()
+    plan = _plan(entry, src_root, oss_path, patterns)
     if plan is None:
         return 1
     changed, deletions = plan
-    if deletions and not args.allow_deletions:
-        for dname in deletions:
-            print("DEL? " + dname)
-        print("error: mirror would delete files; rerun with "
-              "--allow-deletions after review", file=sys.stderr)
+    if _deletions_blocked(deletions, args.allow_deletions):
         return 1
     if args.dry_run:
-        for c in changed:
-            print("DRY " + c)
-        for dname in deletions:
-            print("DRY-DEL " + dname)
+        _print_dry_plan(changed, deletions)
         return 0
 
     all_changed, all_deletions = [], []
     for rel in entry.get("code_paths", []):
         all_changed += mirror_path(src_root / rel, oss_path / rel,
                                    patterns, False, all_deletions)
-    for c in all_changed:
-        print("SYNC " + c)
-    for dname in all_deletions:
-        print("DEL  " + dname)
+    _print_sync_plan(all_changed, all_deletions)
     if args.update_map and not args.dry_run:
-        text = args.map.read_text(encoding="utf-8")
-        sha = args.ref or subprocess.run(
-            ["git", "-C", str(src_root), "rev-parse", "HEAD"],
-            capture_output=True, text=True).stdout.strip()
-        # update last_synced_commit for this entry block only
-        marker = f"dist_name: {args.dist}"
-        idx = text.index(marker)
-        end = text.find("\n  - dist_name:", idx + 1)
-        end = len(text) if end == -1 else end
-        block = text[idx:end]
-        import re
-        block = re.sub(r'last_synced_commit: "[^"]*"',
-                       f'last_synced_commit: "{sha}"', block, count=1)
-        text = text[:idx] + block + text[end:]
-        args.map.write_text(text, encoding="utf-8")
-        print(f"map: last_synced_commit={sha}")
+        _update_map(args, _canonical_sha(src_root, args.ref))
     return 0
 
 

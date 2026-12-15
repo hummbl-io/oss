@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from governed_compression.bench.distortion import mean_squared_error
 from governed_compression.core.config import CompressionConfig
 from governed_compression.core.reference import approximate_dot, quantize_reference

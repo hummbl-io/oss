@@ -28,6 +28,7 @@ import sys
 import tempfile
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yaml
 
@@ -70,8 +71,28 @@ def fetch_oss_package(oss_path: str, dest: Path):
 def load_map(map_arg: str | None) -> dict:
     if map_arg:
         return yaml.safe_load(Path(map_arg).read_text(encoding="utf-8"))
-    with urllib.request.urlopen(MAP_URL, timeout=30) as r:
+    if urlparse(MAP_URL).scheme != "https":
+        raise SystemExit("error: package-mirrors.yaml must be fetched over https")
+    with urllib.request.urlopen(MAP_URL, timeout=30) as r:  # nosec B310
         return yaml.safe_load(r.read().decode("utf-8"))
+
+
+def diff_code_paths(src_root: Path, oss_pkg: Path, entry: dict,
+                    patterns: list[str]) -> list[str]:
+    drift = []
+    oss_path = entry["oss_path"]
+    for rel in entry.get("code_paths", []):
+        sfiles = file_map(src_root / rel, patterns)
+        ofiles = file_map(oss_pkg / rel, patterns)
+        for name in sorted(set(sfiles) | set(ofiles)):
+            s, o = sfiles.get(name), ofiles.get(name)
+            if s is None:
+                drift.append(f"oss-only: {oss_path}/{rel}/{name}")
+            elif o is None:
+                drift.append(f"missing-in-oss: {rel}/{name}")
+            elif s.read_bytes() != o.read_bytes():
+                drift.append(f"differs: {rel}/{name}")
+    return drift
 
 
 def main(argv=None):
@@ -97,26 +118,13 @@ def main(argv=None):
 
     src_root = args.src.resolve()
     patterns = entry.get("exclude", [])
-    drift = []
 
     with tempfile.TemporaryDirectory() as td:
         if args.oss_dir:
             oss_pkg = args.oss_dir.resolve() / entry["oss_path"]
         else:
             oss_pkg = fetch_oss_package(entry["oss_path"], Path(td))
-        for rel in entry.get("code_paths", []):
-            sroot = src_root / rel
-            oroot = oss_pkg / rel
-            sfiles = file_map(sroot, patterns)
-            ofiles = file_map(oroot, patterns)
-            for name in sorted(set(sfiles) | set(ofiles)):
-                s, o = sfiles.get(name), ofiles.get(name)
-                if s is None:
-                    drift.append(f"oss-only: {entry['oss_path']}/{rel}/{name}")
-                elif o is None:
-                    drift.append(f"missing-in-oss: {rel}/{name}")
-                elif s.read_bytes() != o.read_bytes():
-                    drift.append(f"differs: {rel}/{name}")
+        drift = diff_code_paths(src_root, oss_pkg, entry, patterns)
 
     if drift:
         for d in drift[:50]:
