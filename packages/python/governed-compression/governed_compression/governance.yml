@@ -12,7 +12,8 @@
 package:
   name: governed-compression
   version: 0.1.0
-  license: Apache-2.0
+  license: "MIT OR Apache-2.0"
+  license_note: "Split license — engine/formats dual open (MIT OR Apache-2.0); future methods proprietary per PROPRIETARY-METHODS.md. See LICENSE."
   publisher: HUMMBL
   description: Governed vector and KV-cache compression experiments
 
@@ -61,8 +62,8 @@ provenance:
   build_system: github-actions
   trusted_publishing: true
   testpypi_staging: true
-  source_repo: https://github.com/hummbl-io/oss
-  license: Apache-2.0
+  source_repo: https://github.com/hummbl-io/governed-compression
+  license: "MIT OR Apache-2.0"
   supply_chain_risk: low
   dependencies: [numpy, hummbl-governance]
   tests: 14

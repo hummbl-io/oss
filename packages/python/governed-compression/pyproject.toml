@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Governed compression experiments — quantization and approximation primitives with governance receipts"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "Apache-2.0"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE", "PROPRIETARY-METHODS.md"]
 authors = [{ name = "HUMMBL", email = "dev@hummbl.io" }]
 keywords = ["compression", "quantization", "governance", "numpy", "hummbl", "ai", "research"]
 classifiers = [

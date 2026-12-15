@@ -4,8 +4,8 @@ from __future__ import annotations
 
 
 def main() -> int:
-    print("governed-compression: scaffold ready")
-    print("next steps: implement CPU reference core and benchmark harness")
+    print("governed-compression: CPU reference core ready")
+    print("next steps: implement benchmark harness and method-specific backends")
     return 0
 
 
