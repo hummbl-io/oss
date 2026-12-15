@@ -129,11 +129,24 @@ def _canonical_sha(src_root: Path, ref: str | None, code_paths: list[str]) -> st
     def git(*args):
         return subprocess.run(["git", "-C", str(src_root), *args],
                               capture_output=True, text=True, check=True).stdout.strip()
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != src_root:
+        raise ValueError("--src must be the canonical repository root")
     head = git("rev-parse", "--verify", "HEAD^{commit}")
     if ref and git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}") != head:
         raise ValueError("--ref must identify the checked-out canonical commit")
-    if git("status", "--porcelain", "--untracked-files=all", "--", *code_paths):
+    if git("status", "--porcelain", "--untracked-files=all", "--ignored", "--", *code_paths):
         raise ValueError("canonical code_paths contain uncommitted changes")
+    for rel in code_paths:
+        relative = Path(rel)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("code_paths must stay within the canonical repository")
+        path = src_root
+        for part in relative.parts:
+            path = path / part
+            if path.is_symlink():
+                raise ValueError("canonical code_paths contain symbolic links")
+        if path.is_dir() and any(p.is_symlink() for p in path.rglob("*")):
+            raise ValueError("canonical code_paths contain symbolic links")
     return head
 
 
@@ -206,12 +219,16 @@ def main(argv=None):
     patterns = entry.get("exclude", [])
 
     updated_map = None
-    if args.update_map:
+    if args.update_map or not args.dry_run:
         try:
             sha = _canonical_sha(src_root, args.ref, entry.get("code_paths", []))
-            updated_map = _updated_map_text(args.map.read_text(encoding="utf-8"), args.dist, sha)
+            approved = entry.get("approved_source_commit", "")
+            if not args.dry_run and (not re.fullmatch(r"[0-9a-f]{40}", str(approved)) or sha != approved):
+                raise ValueError("source commit has not been approved for this mirror")
+            if args.update_map:
+                updated_map = _updated_map_text(args.map.read_text(encoding="utf-8"), args.dist, sha)
         except (ValueError, OSError, subprocess.CalledProcessError, yaml.YAMLError) as exc:
-            print(f"error: cannot update mirror map: {exc}", file=sys.stderr)
+            print(f"error: sync preflight failed: {exc}", file=sys.stderr)
             return 2
 
     plan = _plan(entry, src_root, oss_path, patterns)

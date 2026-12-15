@@ -18,6 +18,7 @@
 #                     only code_paths)
 #   exclude           names skipped during comparison/copy
 #   status            pending-reconcile | mirrored | exempt | blocked
+#   approved_source_commit exact source revision reviewed for public sync
 #   last_synced_commit sha of canonical repo last mirrored ("" until synced)
 #   notes             audit trail
 #   last_verified     ISO date
@@ -25,11 +26,10 @@
 version: 1
 last_verified: "2026-12-15"
 
-# LICENSE BOUNDARY (2026-12-15): canonical repos declare proprietary
-# licenses; oss published packages are Apache-2.0/MIT. repo->oss sync
-# would publish proprietary code publicly. Divergence may be an
-# INTENTIONAL public/internal product boundary, not drift. Do not flip
-# any entry to mirrored until the operator rules on the boundary.
+# LICENSE BOUNDARY (owner decision SF-033, 2026-12-15): never mirror
+# proprietary code into oss. Public editions may intentionally diverge.
+# A mirrored entry requires a reviewed open-scope source revision; the sync
+# tool rejects unapproved revisions and dirty source paths before copying.
 mirrors:
   - dist_name: arcana
     ecosystem: pypi
@@ -83,6 +83,7 @@ mirrors:
     exclude: [__pycache__, "*.pyc", .pytest_cache, .git, .github, .gitea,
               .githooks, _receipts, comparisons, bandit_out.json]
     status: mirrored
+    approved_source_commit: "5917b6cff0a247c114a5b9bb8743d4c24ff59881"
     last_synced_commit: "5917b6cff0a247c114a5b9bb8743d4c24ff59881"
     notes: >-
       MIRRORED 2026-12-15 via tools/sync_package.py (first proving case).

@@ -83,6 +83,36 @@ class MirrorSyncTests(unittest.TestCase):
                                             "--map", str(mapping), "--dry-run"]), 0)
             self.assertFalse((root / "packages").exists())
 
+    def test_unapproved_revision_is_rejected_before_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = root / "map.yaml"
+            mapping.write_text('mirrors:\n  - dist_name: example\n    status: mirrored\n'
+                               '    oss_path: packages/example\n    code_paths: [source.py]\n'
+                               f'    approved_source_commit: "{"a" * 40}"\n')
+            (root / "source.py").write_text("source")
+            with patch.object(sync, "_canonical_sha", return_value="b" * 40), \
+                 patch.object(sync, "mirror_path", side_effect=AssertionError("copy attempted")):
+                self.assertEqual(sync.main(["--dist", "example", "--src", str(root),
+                                            "--map", str(mapping)]), 2)
+
+    def test_reviewed_revision_can_be_copied(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, destination = root / "source", root / "oss"
+            source.mkdir()
+            destination.mkdir()
+            mapping = root / "map.yaml"
+            mapping.write_text('mirrors:\n  - dist_name: example\n    status: mirrored\n'
+                               '    oss_path: packages/example\n    code_paths: [source.py]\n'
+                               f'    approved_source_commit: "{"a" * 40}"\n')
+            (source / "source.py").write_text("reviewed")
+            with patch.object(sync, "_canonical_sha", return_value="a" * 40), \
+                 patch.object(sync, "REPO_ROOT", destination):
+                self.assertEqual(sync.main(["--dist", "example", "--src", str(source),
+                                            "--map", str(mapping)]), 0)
+            self.assertEqual((destination / "packages/example/source.py").read_text(), "reviewed")
+
 
 if __name__ == "__main__":
     unittest.main()
