@@ -6,7 +6,7 @@
 - **Steward:** HUMMBL
 - **Supersedes:** none
 - **Superseded by:** none
-- **Related:** [ADR-001](ADR-001-coverage-matrix-not-self-grade.md), `hummbl-io/hummbl-governance#128`
+- **Related:** [ADR-001](ADR-001-coverage-matrix-not-self-grade.md), `hummbl-io/hummbl-governance (internal repo — fleet members only)#128`
 
 ## Context
 
@@ -61,5 +61,5 @@ The advisory state (`continue-on-error: true`) ends when ALL of:
 - Implementation: `scripts/coverage_ratchet.py`, `docs/coverage/ratchet-baseline.json`
 - CI integration: `.github/workflows/ci.yml` — `coverage-matrix-validate` job, `Ratchet gate` step
 - Tests: `tests/test_coverage_ratchet.py` — 15 tests covering count ratchet (pass, fail, init, missing baseline, promotion threshold), row-identity ratchet (preserved, lost, gained, init captures identities), and baseline-lowering protection (refuse without force, lower with force+reason, force without reason refused, raise without force)
-- Acceptance: `hummbl-io/hummbl-governance#128` (count ratchet), `hummbl-io/hummbl-governance#136` (row-identity ratchet), `hummbl-io/hummbl-governance#135` (baseline-lowering protection)
+- Acceptance: `hummbl-io/hummbl-governance (internal repo — fleet members only)#128` (count ratchet), `hummbl-io/hummbl-governance (internal repo — fleet members only)#136` (row-identity ratchet), `hummbl-io/hummbl-governance (internal repo — fleet members only)#135` (baseline-lowering protection)
 - Baseline row identities (as of 2026-06-25): eu-ai-act.md/Art. 12, eu-ai-act.md/Art. 14, eu-ai-act.md/Art. 73, gdpr.md/Art. 5, gdpr.md/Art. 29

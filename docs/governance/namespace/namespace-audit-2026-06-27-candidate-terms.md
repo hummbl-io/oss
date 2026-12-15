@@ -4,7 +4,7 @@
 **Prepared date:** 2026-06-27  
 **Canonicality:** Not canon. Not legal trademark advice. Requires operator approval and final receipt.  
 **Primary issue:** #540  
-**ACS follow-up:** hummbl-io/hummbl-admission-controlled-state#6
+**ACS follow-up:** hummbl-io/hummbl-admission-controlled-state (internal repo — fleet members only)#6
 
 ## Purpose
 
@@ -234,7 +234,7 @@ Decision: use Admission-Controlled State for architecture. Keep Agentic Oath as 
 ## Acceptance Criteria for Finalization
 
 - [ ] Operator approves, rejects, or modifies each term decision.
-- [ ] PR links #540 and hummbl-io/hummbl-admission-controlled-state#6.
+- [ ] PR links #540 and hummbl-io/hummbl-admission-controlled-state (internal repo — fleet members only)#6.
 - [ ] Receipt is updated from draft to approved/rejected/deferred.
 - [ ] Any public/package/domain/trademark action runs deeper clearance.
 - [ ] Final merged artifact bundle is re-uploaded to ChatGPT File Library as a source.

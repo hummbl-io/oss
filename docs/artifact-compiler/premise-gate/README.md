@@ -6,7 +6,7 @@
 - **Canon status:** not canon — `Premise Gate` is a candidate working title, namespace-audit-required
 - **Issue:** #562
 - **Source receipt:** YouTube video `GE6-wNk-BI8` (Andrew Hunter Murray / David Perell)
-- **Related:** hummbl-io/hummbl-governance#1184
+- **Related:** hummbl-io/hummbl-governance (internal repo — fleet members only)#1184
 
 ## Purpose
 

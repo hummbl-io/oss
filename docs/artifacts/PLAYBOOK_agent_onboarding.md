@@ -281,7 +281,7 @@ A reader can re-verify this playbook's claims by:
 5. **The coordination bus exists:** `ls the coordination bus log`
 6. **The KRINEIA receipt chain exists:** `wc -l _receipts/krineia/primary.jsonl`
 
-If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`.
+If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`. (internal repo — fleet members only)
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Status: PROPOSED FLEET STANDARD — MANDATORY AGENT GATE FOR ACTIVE THIRD-PARTY FORKS**
 
-Issue: hummbl-io/hummbl-governance#239
+Issue: hummbl-io/hummbl-governance (internal repo — fleet members only)#239
 
 ## Purpose
 
@@ -13,7 +13,7 @@ A fork is a workspace only. It does not grant permission to represent upstream, 
 ## Foundation issues
 
 - #204 (hummbl-io/hummbl-io): Repository clones vs. forks — Git, platform, and governance model
-- #125 (hummbl-io/hummbl-governance): standards: apply HUMMBL_FORK boundary files to fork and import repos
+- #125 (hummbl-io/hummbl-governance) (internal repo — fleet members only): standards: apply HUMMBL_FORK boundary files to fork and import repos
 - #205 (hummbl-io/hummbl-io): External Collaboration Program v0.1
 - #208 (hummbl-io/hummbl-io): Define External Representation Contract v0.1 and collaboration receipts
 

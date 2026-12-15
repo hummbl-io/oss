@@ -65,7 +65,7 @@ HUMMBL is a Python library that emits deterministic, in-process evidence for the
 
 ### The mapping
 
-HUMMBL maintains a coverage matrix in `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md` that maps every article in the EU AI Act (all 113 articles, all 13 annexes) to either a HUMMBL primitive that addresses it, a partial-coverage description, or an explicit boundary statement. No article is silently excluded.
+HUMMBL maintains a coverage matrix in `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md` (internal repo — fleet members only) that maps every article in the EU AI Act (all 113 articles, all 13 annexes) to either a HUMMBL primitive that addresses it, a partial-coverage description, or an explicit boundary statement. No article is silently excluded.
 
 The summary:
 
@@ -160,7 +160,7 @@ HUMMBL is Apache 2.0 open-source. A Notified Body can inspect the source code th
 
 ### 4. The coverage matrix is public
 
-HUMMBL publishes the full EU AI Act coverage matrix — all 113 articles, all 13 annexes — in `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`. No other vendor publishes this. Credo AI, Holistic AI, Arthur AI, Fiddler AI, IBM watsonx.governance, Collibra, OneTrust, Modulos, Airia, ServiceNow — none of them publish a per-article coverage matrix. They publish marketing summaries; HUMMBL publishes the matrix.
+HUMMBL publishes the full EU AI Act coverage matrix — all 113 articles, all 13 annexes — in `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`. (internal repo — fleet members only) No other vendor publishes this. Credo AI, Holistic AI, Arthur AI, Fiddler AI, IBM watsonx.governance, Collibra, OneTrust, Modulos, Airia, ServiceNow — none of them publish a per-article coverage matrix. They publish marketing summaries; HUMMBL publishes the matrix.
 
 A compliance buyer can read the matrix before engaging HUMMBL and know exactly which articles HUMMBL covers, which are partial, and which are boundary. There is no surprise in the sales process.
 
@@ -217,26 +217,26 @@ This position paper is not legal advice. A compliance buyer should engage qualif
 A reader can re-verify every claim in this paper independently:
 
 1. **The EU AI Act exists and the deadline is August 2, 2026** — check the official text at https://eur-lex.europa.eu/eli/reg/2024/1689/oj. Article 113 sets the application dates.
-2. **HUMMBL's coverage matrix exists** — inspect `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`. 306 lines, 113 articles, all 13 annexes.
+2. **HUMMBL's coverage matrix exists** — inspect `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`. (internal repo — fleet members only) 306 lines, 113 articles, all 13 annexes.
 3. **The compliance mapper exists and generates EU AI Act reports** — `pip install hummbl-governance` and run `compliance_mapper --framework eu-ai-act --days 30`.
 4. **The governance bus exists** — inspect `the coordination bus log` in any HUMMBL-instrumented repo.
-5. **The KRINEIA receipt chain exists** — inspect `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production`.
-6. **HUMMBL is open-source** — check https://github.com/hummbl-io/hummbl-governance for Apache 2.0 license.
-7. **The 1,234 tests exist** — clone `hummbl-io/hummbl-governance` and run `pytest --collect-only`.
+5. **The KRINEIA receipt chain exists** — inspect `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production` (internal repo — fleet members only).
+6. **HUMMBL is open-source** — check https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) for Apache 2.0 license.
+7. **The 1,234 tests exist** — clone `hummbl-io/hummbl-governance` (internal repo — fleet members only) and run `pytest --collect-only`.
 
-If any claim in this paper cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+If any claim in this paper cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 
 ## References
 
 - EU AI Act: Regulation (EU) 2024/1689 — https://eur-lex.europa.eu/eli/reg/2024/1689/oj
-- HUMMBL EU AI Act coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`
-- HUMMBL compliance mapper: `hummbl-io/hummbl-governance/hummbl_governance/compliance_mapper.py`
-- HUMMBL governance bus: `hummbl-io/hummbl-governance/hummbl_governance/governance_bus.py`
-- HUMMBL kill switch: `hummbl-io/hummbl-governance/hummbl_governance/kill_switch_core.py`
-- HUMMBL delegation token: `hummbl-io/hummbl-governance/hummbl_governance/delegation_token.py`
-- HUMMBL circuit breaker: `hummbl-io/hummbl-governance/hummbl_governance/circuit_breaker.py`
+- HUMMBL EU AI Act coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md` (internal repo — fleet members only)
+- HUMMBL compliance mapper: `hummbl-io/hummbl-governance/hummbl_governance/compliance_mapper.py` (internal repo — fleet members only)
+- HUMMBL governance bus: `hummbl-io/hummbl-governance/hummbl_governance/governance_bus.py` (internal repo — fleet members only)
+- HUMMBL kill switch: `hummbl-io/hummbl-governance/hummbl_governance/kill_switch_core.py` (internal repo — fleet members only)
+- HUMMBL delegation token: `hummbl-io/hummbl-governance/hummbl_governance/delegation_token.py` (internal repo — fleet members only)
+- HUMMBL circuit breaker: `hummbl-io/hummbl-governance/hummbl_governance/circuit_breaker.py` (internal repo — fleet members only)
 - White paper: `docs/artifacts/WHITE_PAPER_governance_infrastructure.md`
 - Competitive analysis: `docs/artifacts/COMPETITIVE_ANALYSIS_ai_governance.md`
 - Case study: `docs/artifacts/CASE_STUDY_claims_remediation.md`

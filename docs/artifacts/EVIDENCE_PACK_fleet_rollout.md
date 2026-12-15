@@ -29,7 +29,7 @@ This evidence pack addresses all three. It is the credibility pack.
 
 **What it is:** The hash-linked receipt chain that records every governance action (artifact promotions, claim changes, constitutional amendments).
 
-**Where to find it:** `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production`
+**Where to find it:** `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production` (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -42,7 +42,7 @@ This evidence pack addresses all three. It is the credibility pack.
 **How to verify:**
 
 ```bash
-cd hummbl-io/hummbl-production
+cd hummbl-io/hummbl-production (internal repo — fleet members only)
 python3 -c "
 import json, hashlib
 lines = open('_receipts/krineia/primary.jsonl', encoding='utf-8').read().strip().split('\n')
@@ -68,7 +68,7 @@ else:
 
 **What it is:** The canonical registry of every public claim HUMMBL makes, with source, source_quote, verified_date, tier, and status for each claim.
 
-**Where to find it:** `web/manifest/claims-provenance.json` in `hummbl-io/hummbl-production`
+**Where to find it:** `web/manifest/claims-provenance.json` in `hummbl-io/hummbl-production` (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -84,7 +84,7 @@ else:
 **How to verify:**
 
 ```bash
-cd hummbl-io/hummbl-production
+cd hummbl-io/hummbl-production (internal repo — fleet members only)
 python3 -c "
 import json
 data = json.loads(open('web/manifest/claims-provenance.json', encoding='utf-8').read())
@@ -105,7 +105,7 @@ print(f'Claims with invalid status: {len(unverified)}')
 
 **What it is:** The test suite for HUMMBL's governance primitives library.
 
-**Where to find it:** `hummbl-io/hummbl-governance/tests/`
+**Where to find it:** `hummbl-io/hummbl-governance/tests/` (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -118,7 +118,7 @@ print(f'Claims with invalid status: {len(unverified)}')
 **How to verify:**
 
 ```bash
-cd hummbl-io/hummbl-governance
+cd hummbl-io/hummbl-governance (internal repo — fleet members only)
 python -m pytest --collect-only -q | tail -1  # should show "1234 tests collected"
 python -m pytest -q  # should pass
 ```
@@ -127,7 +127,7 @@ python -m pytest -q  # should pass
 
 **What it is:** HUMMBL's per-article mapping of the EU AI Act (Regulation (EU) 2024/1689).
 
-**Where to find it:** `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`
+**Where to find it:** `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md` (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -142,7 +142,7 @@ python -m pytest -q  # should pass
 **How to verify:**
 
 ```bash
-cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md | head -60
+cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md (internal repo — fleet members only) | head -60
 # Check the summary table: 113 articles, 23 fulfilled, 19 partial, 71 boundary
 ```
 
@@ -150,7 +150,7 @@ cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md | head -60
 
 **What it is:** HUMMBL's per-subcategory mapping of NIST AI RMF 1.0 (NIST AI 100-1).
 
-**Where to find it:** `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`
+**Where to find it:** `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md` (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -164,7 +164,7 @@ cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md | head -60
 **How to verify:**
 
 ```bash
-cat hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md | head -60
+cat hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md (internal repo — fleet members only) | head -60
 # Check the summary table: ~70 subcategories, 20 fulfilled, 31 partial, 19 boundary
 ```
 
@@ -172,7 +172,7 @@ cat hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md | head -60
 
 **What it is:** 10 artifacts produced in wave 1 of the artifact stack buildout.
 
-**Where to find it:** `docs/artifacts/` in `hummbl-io/hummbl-production`
+**Where to find it:** `docs/artifacts/` in `hummbl-io/hummbl-production` (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -207,7 +207,7 @@ cat docs/artifacts/ARTIFACT_MANIFEST.md | head -25
 
 **What it is:** Artifacts produced in wave 2, using the helper scripts and template from the wave 1 retrospective.
 
-**Where to find it:** `docs/artifacts/` in `hummbl-io/hummbl-production`
+**Where to find it:** `docs/artifacts/` in `hummbl-io/hummbl-production` (internal repo — fleet members only)
 
 **Evidence (as of 2026-06-23):**
 
@@ -251,7 +251,7 @@ cat docs/artifacts/CHARTER_hri.md | grep "^## "
 
 **What it is:** HUMMBL's governance library is Apache 2.0 open-source.
 
-**Where to find it:** https://github.com/hummbl-io/hummbl-governance
+**Where to find it:** https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only)
 
 **Evidence:**
 
@@ -263,7 +263,7 @@ cat docs/artifacts/CHARTER_hri.md | grep "^## "
 **How to verify:**
 
 ```bash
-curl -s https://api.github.com/repos/hummbl-io/hummbl-governance | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'License: {d[\"license\"][\"spdx_id\"]}')"
+curl -s https://api.github.com/repos/hummbl-io/hummbl-governance (internal repo — fleet members only) | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'License: {d[\"license\"][\"spdx_id\"]}')"
 pip install hummbl-governance  # should install from PyPI
 ```
 
@@ -342,7 +342,7 @@ If any of these conditions fail, the evidence pack's credibility is reduced. A r
 
 ## 7. How to verify this evidence pack
 
-Private retrospective support (E10) is omitted and cannot be re-verified here. The remaining historical checks may require external-repository access and do not establish current readiness. A reader can inspect the retained items using the "How to verify" commands in §2. If any command does not produce the cited result, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+Private retrospective support (E10) is omitted and cannot be re-verified here. The remaining historical checks may require external-repository access and do not establish current readiness. A reader can inspect the retained items using the "How to verify" commands in §2. If any command does not produce the cited result, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 
@@ -350,9 +350,9 @@ Private retrospective support (E10) is omitted and cannot be re-verified here. T
 
 - KRINEIA receipt chain: `_receipts/krineia/primary.jsonl`
 - Claims manifest: `web/manifest/claims-provenance.json`
-- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (Apache 2.0)
-- EU AI Act coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`
-- NIST AI RMF coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`
+- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) (Apache 2.0)
+- EU AI Act coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md` (internal repo — fleet members only)
+- NIST AI RMF coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md` (internal repo — fleet members only)
 - White paper: `docs/artifacts/WHITE_PAPER_governance_infrastructure.md`
 - Competitive analysis: `docs/artifacts/COMPETITIVE_ANALYSIS_ai_governance.md`
 - Supporting private records are omitted from this public tree; claims depending on them cannot be independently re-verified here.

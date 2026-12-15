@@ -2,7 +2,7 @@
 
 **Status: PROPOSED ORGANIZATION-WIDE INTERFACE STANDARD — NON-CANONICAL — NO AUTOMATIC ENFORCEMENT**
 
-Issue: hummbl-io/hummbl-governance#234
+Issue: hummbl-io/hummbl-governance (internal repo — fleet members only)#234
 
 ## Purpose
 
@@ -21,7 +21,7 @@ hummbl-bibliography
 
 ## Existing contract/schema artifacts (10)
 
-1. `hummbl-io/docs/evidence-graph/v0.1/schema.json` — minimal completed-batch graph
+1. `hummbl-io/docs/evidence-graph/v0.1/schema.json` (internal repo — fleet members only) — minimal completed-batch graph
 2. `research-source-packets/schemas/research-source-packets-v0.1.json` — bounded source packet
 3. `claim-evidence-ledger/schemas/claim-evidence-ledger-v0.1.json` — claim/evidence pair
 4. `knowledge-as-code/schemas/knowledge-as-code-v0.1.json` — versioned knowledge packet
@@ -222,8 +222,8 @@ lifecycle:
 - `hummbl-io/hummbl-io#105` — completed implementation slice
 - `hummbl-io/hummbl-io#146` — active domain integration pilot
 - `hummbl-io/hummbl-io#153` — research-integrity master index
-- `hummbl-io/hummbl-governance#225` — research-integrity parent standard
-- `hummbl-io/hummbl-papers#19` — publication gate
+- `hummbl-io/hummbl-governance (internal repo — fleet members only)#225` — research-integrity parent standard
+- `hummbl-io/hummbl-papers (internal repo — fleet members only)#19` — publication gate
 - `hummbl-io/hummbl-io#154` — repository responsibility topology
 
 ## Fact posture
@@ -232,7 +232,7 @@ This is a proposed organization-wide interface standard derived from issue #234.
 
 ## Receipt
 
-- **Issue**: hummbl-io/hummbl-governance#234
+- **Issue**: hummbl-io/hummbl-governance (internal repo — fleet members only)#234
 - **Existing schemas**: 10
 - **Interoperability gaps**: 11
 - **Topology tiers**: 5

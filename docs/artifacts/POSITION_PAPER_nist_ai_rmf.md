@@ -54,7 +54,7 @@ HUMMBL is a Python library that emits deterministic, in-process evidence for the
 
 ### The mapping
 
-HUMMBL maintains a coverage matrix in `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md` that maps every subcategory (~70) across all 4 functions to either a HUMMBL primitive that addresses it, a partial-coverage description, or an explicit boundary statement. No subcategory is silently excluded.
+HUMMBL maintains a coverage matrix in `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md` (internal repo — fleet members only) that maps every subcategory (~70) across all 4 functions to either a HUMMBL primitive that addresses it, a partial-coverage description, or an explicit boundary statement. No subcategory is silently excluded.
 
 The summary:
 
@@ -140,7 +140,7 @@ HUMMBL is Apache 2.0 open-source. A third-party assessor can inspect the source 
 
 ### 4. The coverage matrix is public
 
-HUMMBL publishes the full NIST AI RMF coverage matrix — all ~70 subcategories across all 4 functions — in `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`. No other vendor publishes this. Credo AI, Holistic AI, Arthur AI, Fiddler AI, IBM watsonx.governance, Collibra, OneTrust, Modulos, Airia, ServiceNow — none of them publish a per-subcategory coverage matrix. They publish marketing summaries; HUMMBL publishes the matrix.
+HUMMBL publishes the full NIST AI RMF coverage matrix — all ~70 subcategories across all 4 functions — in `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`. (internal repo — fleet members only) No other vendor publishes this. Credo AI, Holistic AI, Arthur AI, Fiddler AI, IBM watsonx.governance, Collibra, OneTrust, Modulos, Airia, ServiceNow — none of them publish a per-subcategory coverage matrix. They publish marketing summaries; HUMMBL publishes the matrix.
 
 A compliance buyer can read the matrix before engaging HUMMBL and know exactly which subcategories HUMMBL covers, which are partial, and which are boundary. There is no surprise in the sales process.
 
@@ -201,14 +201,14 @@ This position paper is not legal advice. A compliance buyer should engage qualif
 A reader can re-verify every claim in this paper independently:
 
 1. **NIST AI RMF 1.0 exists** — check the official document at https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf (NIST AI 100-1, January 2023).
-2. **HUMMBL's coverage matrix exists** — inspect `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`. 217 lines, ~70 subcategories, all 4 functions.
+2. **HUMMBL's coverage matrix exists** — inspect `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`. (internal repo — fleet members only) 217 lines, ~70 subcategories, all 4 functions.
 3. **The compliance mapper exists and generates NIST AI RMF reports** — `pip install hummbl-governance` and run `compliance_mapper --framework nist-ai-rmf --days 30`.
 4. **The governance bus exists** — inspect `the coordination bus log` in any HUMMBL-instrumented repo.
-5. **The KRINEIA receipt chain exists** — inspect `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production`.
-6. **HUMMBL is open-source** — check https://github.com/hummbl-io/hummbl-governance for Apache 2.0 license.
+5. **The KRINEIA receipt chain exists** — inspect `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production` (internal repo — fleet members only).
+6. **HUMMBL is open-source** — check https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) for Apache 2.0 license.
 7. **OMB Circular M-24-10 requires AI RMF alignment for federal AI vendors** — check the OMB circular at https://www.whitehouse.gov/wp-content/uploads/2024/03/M-24-10-Advancing-Governance-Innovation-and-Risk-Management-for-Agency-Use-of-Artificial-Intelligence.pdf.
 
-If any claim in this paper cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+If any claim in this paper cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 
@@ -217,12 +217,12 @@ If any claim in this paper cannot be re-verified, open an issue at `hummbl-io/hu
 - NIST AI RMF 1.0: NIST AI 100-1 (January 2023) — https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf
 - NIST AI RMF Playbook: https://www.nist.gov/itl/ai-risk-management-framework/playbook
 - OMB Circular M-24-10: https://www.whitehouse.gov/wp-content/uploads/2024/03/M-24-10-Advancing-Governance-Innovation-and-Risk-Management-for-Agency-Use-of-Artificial-Intelligence.pdf
-- HUMMBL NIST AI RMF coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`
-- HUMMBL compliance mapper: `hummbl-io/hummbl-governance/hummbl_governance/compliance_mapper.py`
-- HUMMBL governance bus: `hummbl-io/hummbl-governance/hummbl_governance/governance_bus.py`
-- HUMMBL kill switch: `hummbl-io/hummbl-governance/hummbl_governance/kill_switch_core.py`
-- HUMMBL delegation token: `hummbl-io/hummbl-governance/hummbl_governance/delegation_token.py`
-- HUMMBL circuit breaker: `hummbl-io/hummbl-governance/hummbl_governance/circuit_breaker.py`
+- HUMMBL NIST AI RMF coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md` (internal repo — fleet members only)
+- HUMMBL compliance mapper: `hummbl-io/hummbl-governance/hummbl_governance/compliance_mapper.py` (internal repo — fleet members only)
+- HUMMBL governance bus: `hummbl-io/hummbl-governance/hummbl_governance/governance_bus.py` (internal repo — fleet members only)
+- HUMMBL kill switch: `hummbl-io/hummbl-governance/hummbl_governance/kill_switch_core.py` (internal repo — fleet members only)
+- HUMMBL delegation token: `hummbl-io/hummbl-governance/hummbl_governance/delegation_token.py` (internal repo — fleet members only)
+- HUMMBL circuit breaker: `hummbl-io/hummbl-governance/hummbl_governance/circuit_breaker.py` (internal repo — fleet members only)
 - White paper: `docs/artifacts/WHITE_PAPER_governance_infrastructure.md`
 - Competitive analysis: `docs/artifacts/COMPETITIVE_ANALYSIS_ai_governance.md`
 - EU AI Act position paper: `docs/artifacts/POSITION_PAPER_eu_ai_act.md`

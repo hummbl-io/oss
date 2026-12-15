@@ -2,7 +2,7 @@
 
 **Research Focus:** Divergent technical landscape at the intersection of Embodied/Physical AI, Formal Verification (TLA+), and Cryptographic Proofs of Governance.  
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-physical-ai`](https://github.com/hummbl-io/hummbl-physical-ai), [`krineia`](https://github.com/hummbl-io/krineia)  
+**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-physical-ai`](https://github.com/hummbl-io/hummbl-physical-ai), [`krineia`](https://github.com/hummbl-io/krineia) (internal repo — fleet members only)  
 
 ---
 
@@ -36,7 +36,7 @@ The industry in 2026 is rapidly converging on three structural pillars that mirr
   - Papers like *TraceFix* (arXiv:2602) demonstrate synthesizing and repairing agent coordination protocols at design time using **TLA+** and the **TLC model checker**.
   - These formal specifications are compiled directly into **runtime topology monitors**. If an agent attempts a tool transition or message sequence not permitted by the verified TLA+ state space, the operation is deterministically aborted before execution.
 - **Direct HUMMBL Mapping:**
-  - This validates [`krineia`](https://github.com/hummbl-io/krineia) and our TLA+ specs in `hummbl-governance`. We are not merely writing tests; we are writing formally checked state invariants that govern agent communication buses.
+  - This validates [`krineia`](https://github.com/hummbl-io/krineia) (internal repo — fleet members only) and our TLA+ specs in `hummbl-governance`. We are not merely writing tests; we are writing formally checked state invariants that govern agent communication buses.
 
 ---
 

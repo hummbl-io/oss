@@ -1,7 +1,7 @@
 # Base120 Grammatical-Mathematics Phase 2 Implementation Plan
 
 **Status:** `experimental_not_canonical`
-**Issue:** [hummbl-production#773](https://github.com/hummbl-io/hummbl-production/issues/773)
+**Issue:** [hummbl-production#773](https://github.com/hummbl-io/hummbl-production/issues/773) (internal repo — fleet members only)
 **Source corpus:** `base120_grammatical_mathematics_seed20_corpus.json`
 **Base120 blob SHA:** `5800ea8712b5e1a1b64d3e1687aab92b1895a78e`
 

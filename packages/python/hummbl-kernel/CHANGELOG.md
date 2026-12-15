@@ -27,5 +27,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Designation
 - Designated as the HUMMBL fleet's runtime kernel per ADR-004
-- `hummbl-io/hummbl` remains the reasoning library; kernel consumes it via the `[reasoning]` extra
+- `hummbl-io/hummbl` (internal repo — fleet members only) remains the reasoning library; kernel consumes it via the `[reasoning]` extra
 - First satellite consumer: `hummbl-bus` (PR #53)

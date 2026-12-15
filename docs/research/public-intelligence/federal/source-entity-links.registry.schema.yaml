@@ -2,7 +2,7 @@
   "schema_version": "0.1.0",
   "schema_status": "candidate",
   "title": "Public-intelligence source-to-federal-entity link registry schema",
-  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/764",
+  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/764",  # internal repo — fleet members only
   "format_note": "YAML-compatible flow-style JSON subset. Source access and risk metadata remains canonical in sources.registry.yaml.",
   "registry_required_fields":
     [

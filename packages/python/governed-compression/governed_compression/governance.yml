@@ -62,7 +62,7 @@ provenance:
   build_system: github-actions
   trusted_publishing: true
   testpypi_staging: true
-  source_repo: https://github.com/hummbl-io/governed-compression
+  source_repo: https://github.com/hummbl-io/governed-compression  # internal repo — fleet members only
   license: "MIT OR Apache-2.0"
   supply_chain_risk: low
   dependencies: [numpy, hummbl-governance]

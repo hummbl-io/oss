@@ -2,7 +2,7 @@
   "schema_version": "0.1.0",
   "registry_status": "candidate",
   "canonical_path": "docs/research/public-intelligence/sources.registry.yaml",
-  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/565",
+  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/565",  # internal repo — fleet members only
   "format_note": "YAML-compatible flow-style JSON subset so the validator remains Python stdlib-only.",
   "sources":
     [

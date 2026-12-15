@@ -63,9 +63,9 @@ not overwrite existing files. It reports what exists and what is missing.
 
 ### 3.6 Single source of truth
 
-The canonical standard documents live in `hummbl-io/hummbl-governance`.
+The canonical standard documents live in `hummbl-io/hummbl-governance` (internal repo — fleet members only).
 Templates live in `hummbl-io/.github/governance/templates/`. The generator
-script lives in `hummbl-io/hummbl-governance/tools/`. No other repo holds
+script lives in `hummbl-io/hummbl-governance/tools/`. (internal repo — fleet members only) No other repo holds
 authoritative copies.
 
 ## 4. Initialization procedures
@@ -408,7 +408,7 @@ authority change, release).
 **Steps:**
 
 1. Add an entry to `docs/standards/FLEET_INVENTORY_<date>.md` in
-   `hummbl-io/hummbl-governance`.
+   `hummbl-io/hummbl-governance` (internal repo — fleet members only).
 2. Classify the entry by surface (private GitHub+Gitea, public GitHub,
    Gitea-only, local git, local non-git, gitignored).
 3. Record: name, description, language, dependencies, file count.
@@ -430,7 +430,7 @@ When initializing a new repo from scratch, follow this order:
 ## 6. Generator script
 
 The canonical generator script will live at:
-`hummbl-io/hummbl-governance/tools/init_repo.py`
+`hummbl-io/hummbl-governance/tools/init_repo.py` (internal repo — fleet members only)
 
 It will:
 - Accept a repo name and classification.

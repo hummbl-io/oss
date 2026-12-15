@@ -240,7 +240,7 @@ This is a **public** repository. Do not commit:
 - Operator names, machine hostnames, or internal infrastructure details
 - Fleet inventory or audit matrices
 
-Internal artifacts belong in the private `hummbl-io/hummbl-dev` repo.
+Internal artifacts belong in the private `hummbl-io/hummbl-dev` (internal repo — fleet members only) repo.
 
 ## Encoding-safe file extraction (Windows)
 
