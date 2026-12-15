@@ -6,7 +6,7 @@ The Base120 project currently supports the following versions with security upda
 
 | Version | Supported |
 | --- | --- |
-| v1.0.0 | Yes |
+| v3.1.0 | Yes |
 
 All prior or future experimental branches are unsupported unless explicitly stated.
 

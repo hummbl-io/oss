@@ -1,4 +1,4 @@
-__version__ = "0.2.2"
+__version__ = "0.3.0"
 
 from .base import (
     BaseNTuple,
@@ -6,6 +6,7 @@ from .base import (
     NodezeroExperimentTuple,
     NodezeroTuple,
     TypedTuple,
+    verify_sequence,
 )
 from .basen import (
     HitlOverrideTuple,
@@ -13,9 +14,19 @@ from .basen import (
     ModelSelectedTuple,
     PathComparisonTuple,
     ReasoningPathTuple,
+    ReasoningStepTuple,
     TraceEvidenceTuple,
     TransformationCandidateTuple,
     TransformationSelectedTuple,
+    from_reasoning_trace_v1,
+    to_reasoning_trace_v1,
+    verify_dag,
+)
+from .canonical import (
+    canonical_content_hash,
+    canonical_hash,
+    canonical_json,
+    format_jcs_number,
 )
 from .idp import (
     AttestTuple,
@@ -38,39 +49,49 @@ from .traces import (
     PretrainingTrace,
     TraceArtifact,
 )
+from .validation import (
+    TupleValidationError,
+    validate_tuple,
+)
 
 __all__ = [
-    # Base classes
-    "TypedTuple",
-    "IDPTuple",
+    "AttestTuple",
     "BaseNTuple",
-    "NodezeroTuple",
-    "NodezeroExperimentTuple",
-    "TraceArtifact",
-    # IDP governance tuples
+    "BaseProfileIssuedTuple",
     "ContractTuple",
+    "ControlModeSetTuple",
     "DCTTuple",
     "DCTXTuple",
-    "PromotionReceiptTuple",
-    "RevocationTuple",
     "EvidenceTuple",
-    "AttestTuple",
-    "SystemTuple",
-    # BaseN experiment tuples
+    "ExperimentRunAssignedTuple",
+    "HitlOverrideTuple",
+    "IDPTuple",
     "ModelCandidateTuple",
     "ModelSelectedTuple",
+    "NodezeroExperimentTuple",
+    "NodezeroTuple",
+    "PathComparisonTuple",
+    "PosttrainingTrace",
+    "PretrainingTrace",
+    "PromotionReceiptTuple",
+    "ReasoningPathTuple",
+    "ReasoningStepTuple",
+    "RegistryVersionPinnedTuple",
+    "RevocationTuple",
+    "SystemTuple",
+    "TraceArtifact",
+    "TraceEvidenceTuple",
     "TransformationCandidateTuple",
     "TransformationSelectedTuple",
-    "HitlOverrideTuple",
-    "ReasoningPathTuple",
-    "PathComparisonTuple",
-    "TraceEvidenceTuple",
-    # Nodezero experiment-control tuples
-    "BaseProfileIssuedTuple",
-    "ControlModeSetTuple",
-    "ExperimentRunAssignedTuple",
-    "RegistryVersionPinnedTuple",
-    # Trace artifacts
-    "PretrainingTrace",
-    "PosttrainingTrace",
+    "TupleValidationError",
+    "TypedTuple",
+    "canonical_content_hash",
+    "canonical_hash",
+    "canonical_json",
+    "format_jcs_number",
+    "from_reasoning_trace_v1",
+    "to_reasoning_trace_v1",
+    "validate_tuple",
+    "verify_dag",
+    "verify_sequence",
 ]

@@ -334,7 +334,8 @@ class DelegationToken:
 
     Immutable after creation (frozen dataclass). The signing_method field
     indicates which signature scheme was used ("hmac_sha256" or "ed25519")
-    and is NOT part of the signed payload (to_dict()).
+    and is bound into the signed payload (to_dict()) to prevent algorithm
+    confusion attacks.
     """
 
     token_id: str
@@ -373,6 +374,7 @@ class DelegationToken:
                 if self.binding
                 else None
             ),
+            "signing_method": self.signing_method,
         }
 
     def verify_signature(self, secret: bytes) -> bool:

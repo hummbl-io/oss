@@ -45,6 +45,7 @@ from .tuple_schema_registry import (
 
 from .merkle_anchor import (
     DEFAULT_SIGNATURE_ALGORITHM,
+    ED25519_V2_SIGNATURE_ALGORITHM,
     RESERVED_PQC_ALGORITHMS,
     MerkleTree,
     SignedTreeHead,
@@ -52,6 +53,7 @@ from .merkle_anchor import (
     anchor_tuple_log,
     consistency_proof,
     cosign_tree_head,
+    register_builtin_pqc_algorithms,
     register_signature_algorithm,
     sign_tree_head,
     supported_signature_algorithms,
@@ -93,6 +95,7 @@ __all__ = [
     "COMPATIBILITY_MODES",
     # MerkleAnchor (v1.4.0)
     "DEFAULT_SIGNATURE_ALGORITHM",
+    "ED25519_V2_SIGNATURE_ALGORITHM",
     "RESERVED_PQC_ALGORITHMS",
     "MerkleTree",
     "SignedTreeHead",
@@ -100,6 +103,7 @@ __all__ = [
     "anchor_tuple_log",
     "consistency_proof",
     "cosign_tree_head",
+    "register_builtin_pqc_algorithms",
     "register_signature_algorithm",
     "sign_tree_head",
     "supported_signature_algorithms",

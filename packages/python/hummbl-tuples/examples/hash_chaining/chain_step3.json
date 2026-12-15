@@ -11,10 +11,13 @@
   "task_id": "task-chain-001",
   "tuple_data": {
     "event": "step1_completed",
-    "evidence_hash": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+    "evidence_hash": "879b3250500757d79b7e454d31db0b218f88c4a8616d7d55049a58c436d3719e",
     "verifier_id": "agent-verifier",
     "passed": true,
-    "findings": ["chain_intact", "hashes_match"]
+    "findings": [
+      "chain_intact",
+      "hashes_match"
+    ]
   },
-  "previous_hash": "f7e6d5c4b3a2f7e6d5c4b3a2f7e6d5c4b3a2f7e6d5c4b3a2f7e6d5c4b3a2f7e6"
+  "previous_hash": "879b3250500757d79b7e454d31db0b218f88c4a8616d7d55049a58c436d3719e"
 }

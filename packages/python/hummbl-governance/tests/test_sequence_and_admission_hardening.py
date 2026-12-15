@@ -66,3 +66,40 @@ def test_sequence_engine_check_continuity_detects_duplicates_and_bounds_huge_gap
 def test_admission_control_gateway_fields_handles_non_dict_proposal() -> None:
     violations = validate_gateway_emitted_fields("not-a-dict", is_proposer=True)  # type: ignore[arg-type]
     assert violations == ["proposal must be a dict"]
+
+
+def _worker_allocate_sequences(state_dir: str, agent_id: str, count: int) -> list[int]:
+    engine = SequenceEngine(Path(state_dir))
+    return [engine.next(agent_id) for _ in range(count)]
+
+
+def test_sequence_engine_multiprocess_strictly_unique_monotonic(tmp_path: Path) -> None:
+    """FW-OSS-SEQPYPI-01: 4 concurrent processes must allocate strictly unique IDs 1..100."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        futures = [
+            pool.submit(_worker_allocate_sequences, str(tmp_path), "agy", 25)
+            for _ in range(4)
+        ]
+        all_ids = [seq for fut in futures for seq in fut.result(timeout=30)]
+
+    assert len(all_ids) == 100
+    assert sorted(all_ids) == list(range(1, 101))
+
+
+def test_sequence_engine_reconstruct_and_continuity_filter_by_agent_id(tmp_path: Path) -> None:
+    engine = SequenceEngine(tmp_path)
+    mixed = [
+        {"agent_id": "agy", "sequence_id": 1},
+        {"agent_id": "codex", "sequence_id": 1},
+        {"agent_id": "codex", "sequence_id": 99},
+        {"agent_id": "agy", "sequence_id": 2},
+    ]
+    reconstructed = engine.reconstruct("agy", mixed)
+    assert [r["sequence_id"] for r in reconstructed] == [1, 2]
+    report = engine.check_continuity("agy", mixed)
+    assert report["continuous"] is True
+    assert report["total"] == 2
+    assert report["duplicates"] == []
+    assert report["gaps"] == []

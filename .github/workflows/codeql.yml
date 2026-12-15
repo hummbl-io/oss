@@ -26,9 +26,8 @@ permissions:
 jobs:
   analyze:
     name: analyze (python)
-    # GitHub-hosted compute unavailable for private org; fleet policy
-    # is self-hosted Linux.
-    runs-on: [self-hosted, Linux]
+    # Public repository: GitHub-hosted Linux (hummbl-io/agents#2695).
+    runs-on: ubuntu-latest
     # This job runs unconditionally. The 2026-09-16 note about GHAS gating
     # was never implemented as an `if:` condition and is stale: this repo is
     # public, where code scanning/SARIF upload does not require a GHAS
@@ -40,12 +39,12 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           languages: python
           build-mode: none
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           category: "/language:python"
