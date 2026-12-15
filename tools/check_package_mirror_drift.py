@@ -46,6 +46,8 @@ def file_map(root: Path, patterns: list[str]):
     out = {}
     if not root.exists():
         return out
+    if root.is_file():
+        return {} if excluded(Path(root.name), patterns) else {"": root}
     for p in root.rglob("*"):
         if p.is_file() and not excluded(p.relative_to(root), patterns):
             out[str(p.relative_to(root)).replace("\\", "/")] = p
@@ -82,16 +84,24 @@ def diff_code_paths(src_root: Path, oss_pkg: Path, entry: dict,
     drift = []
     oss_path = entry["oss_path"]
     for rel in entry.get("code_paths", []):
-        sfiles = file_map(src_root / rel, patterns)
-        ofiles = file_map(oss_pkg / rel, patterns)
+        source, target = src_root / rel, oss_pkg / rel
+        if not source.exists():
+            drift.append(f"missing-in-canonical: {rel}")
+            continue
+        if not target.exists():
+            drift.append(f"missing-in-oss: {rel}")
+            continue
+        sfiles = file_map(source, patterns)
+        ofiles = file_map(target, patterns)
         for name in sorted(set(sfiles) | set(ofiles)):
             s, o = sfiles.get(name), ofiles.get(name)
+            item = f"{rel}/{name}" if name else rel
             if s is None:
-                drift.append(f"oss-only: {oss_path}/{rel}/{name}")
+                drift.append(f"oss-only: {oss_path}/{item}")
             elif o is None:
-                drift.append(f"missing-in-oss: {rel}/{name}")
+                drift.append(f"missing-in-oss: {item}")
             elif s.read_bytes() != o.read_bytes():
-                drift.append(f"differs: {rel}/{name}")
+                drift.append(f"differs: {item}")
     return drift
 
 
@@ -102,7 +112,7 @@ def main(argv=None):
                     help="canonical repo checkout (default: cwd)")
     ap.add_argument("--oss-dir", type=Path,
                     help="local oss checkout; skips the sparse clone")
-    ap.add_argument("--map", help="local package-mirrors.yaml path or URL")
+    ap.add_argument("--map", help="local package-mirrors.yaml path")
     args = ap.parse_args(argv)
 
     doc = load_map(args.map)

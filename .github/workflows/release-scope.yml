@@ -12,14 +12,22 @@ name: Release scope
     paths:
       - packages/python/**
       - package-release-scopes.yaml
+      - package-mirrors.yaml
       - tools/check_release_scope.py
+      - tools/check_package_mirror_drift.py
+      - tools/sync_package.py
+      - tools/test_package_mirror_tools.py
       - .github/workflows/release-scope.yml
   push:
     branches: [main]
     paths:
       - packages/python/**
       - package-release-scopes.yaml
+      - package-mirrors.yaml
       - tools/check_release_scope.py
+      - tools/check_package_mirror_drift.py
+      - tools/sync_package.py
+      - tools/test_package_mirror_tools.py
       - .github/workflows/release-scope.yml
 
 permissions:
@@ -40,3 +48,5 @@ jobs:
         run: pip install pyyaml
       - name: Check public-edition surface
         run: python tools/check_release_scope.py
+      - name: Test mirror tooling
+        run: python -m unittest discover -s tools -p test_package_mirror_tools.py -v

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import re
 import shutil
 import subprocess
 import sys
@@ -124,25 +125,32 @@ def _plan(entry: dict, src_root: Path, oss_path: Path,
     return changed, deletions
 
 
-def _canonical_sha(src_root: Path, ref: str | None) -> str:
-    if ref:
-        return ref
-    return subprocess.run(
-        ["git", "-C", str(src_root), "rev-parse", "HEAD"],
-        capture_output=True, text=True, check=True).stdout.strip()
+def _canonical_sha(src_root: Path, ref: str | None, code_paths: list[str]) -> str:
+    def git(*args):
+        return subprocess.run(["git", "-C", str(src_root), *args],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    head = git("rev-parse", "--verify", "HEAD^{commit}")
+    if ref and git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}") != head:
+        raise ValueError("--ref must identify the checked-out canonical commit")
+    if git("status", "--porcelain", "--untracked-files=all", "--", *code_paths):
+        raise ValueError("canonical code_paths contain uncommitted changes")
+    return head
 
 
-def _update_map(args, sha: str) -> None:
-    text = args.map.read_text(encoding="utf-8")
-    idx = text.index(f"dist_name: {args.dist}")
-    end = text.find("\n  - dist_name:", idx + 1)
-    end = len(text) if end == -1 else end
-    block = text[idx:end]
-    import re
-    block = re.sub(r'last_synced_commit: "[^"]*"',
-                   f'last_synced_commit: "{sha}"', block, count=1)
-    args.map.write_text(text[:idx] + block + text[end:], encoding="utf-8")
-    print(f"map: last_synced_commit={sha}")
+def _updated_map_text(text: str, dist: str, sha: str) -> str:
+    entries = list(re.finditer(r"(?m)^  - dist_name:[ \t]*(.*)$", text))
+    found = [i for i, item in enumerate(entries) if yaml.safe_load(item.group(1)) == dist]
+    if len(found) != 1:
+        raise ValueError("map entry must occur exactly once")
+    index = found[0]
+    start = entries[index].start()
+    end = entries[index + 1].start() if index + 1 < len(entries) else len(text)
+    block = text[start:end]
+    pattern = r'(?m)^([ \t]*last_synced_commit:[ \t]*)(?:"[^"]*"|\'[^\']*\'|[^\s#]*)([ \t]*(?:#.*)?)$'
+    block, count = re.subn(pattern, lambda m: f'{m.group(1)}"{sha}"{m.group(2)}', block)
+    if count != 1:
+        raise ValueError("map entry must contain exactly one last_synced_commit")
+    return text[:start] + block + text[end:]
 
 
 def _deletions_blocked(deletions: list[str], allow_deletions: bool) -> bool:
@@ -186,8 +194,8 @@ def main(argv=None):
     if entry is None:
         print(f"error: no mirror entry for {args.dist}", file=sys.stderr)
         return 2
-    if entry.get("status") == "exempt":
-        print(f"error: {args.dist} is exempt ({entry.get('notes', '')[:80]})",
+    if entry.get("status") != "mirrored":
+        print(f"error: {args.dist} is not approved for mirroring (status={entry.get('status')})",
               file=sys.stderr)
         return 2
     src_root = _resolve_src_root(args.src)
@@ -196,6 +204,15 @@ def main(argv=None):
 
     oss_path = REPO_ROOT / entry["oss_path"]
     patterns = entry.get("exclude", [])
+
+    updated_map = None
+    if args.update_map:
+        try:
+            sha = _canonical_sha(src_root, args.ref, entry.get("code_paths", []))
+            updated_map = _updated_map_text(args.map.read_text(encoding="utf-8"), args.dist, sha)
+        except (ValueError, OSError, subprocess.CalledProcessError, yaml.YAMLError) as exc:
+            print(f"error: cannot update mirror map: {exc}", file=sys.stderr)
+            return 2
 
     plan = _plan(entry, src_root, oss_path, patterns)
     if plan is None:
@@ -212,8 +229,9 @@ def main(argv=None):
         all_changed += mirror_path(src_root / rel, oss_path / rel,
                                    patterns, False, all_deletions)
     _print_sync_plan(all_changed, all_deletions)
-    if args.update_map and not args.dry_run:
-        _update_map(args, _canonical_sha(src_root, args.ref))
+    if updated_map is not None:
+        args.map.write_text(updated_map, encoding="utf-8")
+        print(f"map: last_synced_commit={sha}")
     return 0
 
 
