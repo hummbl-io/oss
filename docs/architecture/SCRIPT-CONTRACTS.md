@@ -129,6 +129,7 @@ the package version at `packages/*/pyproject.toml`.
 | governed-compression | `governed-compression` | `governed_compression.cli:main` |
 | hummbl-agent-eval-harness | `agent-eval` | `agent_eval_harness.cli:main` |
 | hummbl-axis | `axis` | `hummbl_axis.cli:main` |
+| hummbl-bib | `hummbl-bib` | `hummbl_bib.cli:main` |
 | hummbl-bif | `bif` | `bif_cli:main` |
 | hummbl-bus | `hummbl-bus-bridge` | `hummbl_bus.bridge_server:run_server` |
 | hummbl-bus | `hummbl-bus-cli` | `hummbl_bus.bus_writer_cli:main` |
