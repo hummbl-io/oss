@@ -10,6 +10,7 @@ Zero third-party dependencies; stdlib-only.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
@@ -18,10 +19,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-# Allow direct execution from a monorepo checkout without editable-installing hummbl-bib
+# Fallback for direct execution from a monorepo checkout when hummbl-bib is not already resolvable
 _SIBLING_BIB_SRC = Path(__file__).resolve().parent.parent / "hummbl-bib" / "src"
-if _SIBLING_BIB_SRC.is_dir() and str(_SIBLING_BIB_SRC) not in sys.path:
-    sys.path.insert(0, str(_SIBLING_BIB_SRC))
+if (
+    importlib.util.find_spec("hummbl_bib") is None
+    and _SIBLING_BIB_SRC.is_dir()
+    and str(_SIBLING_BIB_SRC) not in sys.path
+):
+    sys.path.append(str(_SIBLING_BIB_SRC))
 
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import ResolvedCitation

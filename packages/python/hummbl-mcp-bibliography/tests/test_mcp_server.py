@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -230,3 +232,35 @@ def test_mcp_serve_stdio_and_default_server_env(tmp_path: Path, monkeypatch: Any
     monkeypatch.delenv("HUMMBL_BIB_CROSSWALK_PATH", raising=False)
     default_srv = build_default_server()
     assert len(default_srv.tools) == 4
+
+
+def test_sibling_bib_fallback_does_not_shadow_explicit_sys_path(tmp_path: Path) -> None:
+    """When hummbl_bib is already resolvable on sys.path, sibling monorepo fallback must not shadow it."""
+    fake_pkg = tmp_path / "hummbl_bib"
+    fake_pkg.mkdir()
+    (fake_pkg / "__init__.py").write_text("", encoding="utf-8")
+    for mod, cls in (
+        ("index", "LocalBibliographyIndex"),
+        ("models", "ResolvedCitation"),
+        ("resolver", "BibliographyResolver"),
+        ("retractions", "RetractionWatchStore"),
+        ("state", "RuntimeStateStore"),
+    ):
+        (fake_pkg / f"{mod}.py").write_text(f"class {cls}: pass\n", encoding="utf-8")
+
+    mcp_dir = Path(__file__).resolve().parent.parent
+    probe = (
+        "import sys; "
+        f"sys.path.insert(0, {str(tmp_path)!r}); "
+        f"sys.path.insert(0, {str(mcp_dir)!r}); "
+        "import bibliography_mcp_server, hummbl_bib; "
+        "print(hummbl_bib.__file__)"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    resolved = Path(proc.stdout.strip()).resolve()
+    assert resolved.is_relative_to(tmp_path.resolve())
