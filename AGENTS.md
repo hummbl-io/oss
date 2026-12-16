@@ -203,7 +203,7 @@ in the publish workflow and fails closed on a missing or stale lock.
 1. `git fetch origin` — ensure local refs are current
 2. `git rebase origin/main` — PR branch starts from latest
 3. Run tests for the affected package(s)
-4. If Python files changed, run `ruff check` on the affected package(s) and `arbiter diff . --base origin/<base-branch> --profile oss --fail-under 70 --noise-threshold 50` locally before pushing (matches `.github/workflows/arbiter-quality-gate.yml`)
+4. If Python files changed, commit locally first, then run `ruff check` on the affected package(s) and `arbiter diff . --base origin/<base-branch> --profile oss --fail-under 70 --noise-threshold 50` (or `--base HEAD~1` for a single new commit) before pushing — matching `.github/workflows/arbiter-quality-gate.yml`. Do not pass `--base HEAD` against an uncommitted working tree (it compares `HEAD..HEAD` and prints a vacuous `0 files changed` / `100.0 (A)` score); verify the output reports `> 0` Python files changed.
 5. If runtime dependencies changed, regenerate `requirements.lock` for the affected package(s) (`python .github/scripts/package_parity.py lock <package>`)
 6. If any dependency, extra, or build-system requirement changed, regenerate `requirements-build.lock` (`python .github/scripts/lock_build_env.py lock <package>`)
 7. Verify no internal docs (handoffs, AARs, receipts, trackers) are in the public repo
