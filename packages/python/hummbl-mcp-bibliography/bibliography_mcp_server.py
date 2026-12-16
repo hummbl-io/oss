@@ -14,19 +14,20 @@ import json
 import os
 import sys
 import traceback
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 # Allow direct execution from a monorepo checkout without editable-installing hummbl-bib
 _SIBLING_BIB_SRC = Path(__file__).resolve().parent.parent / "hummbl-bib" / "src"
 if _SIBLING_BIB_SRC.is_dir() and str(_SIBLING_BIB_SRC) not in sys.path:
     sys.path.insert(0, str(_SIBLING_BIB_SRC))
 
-from hummbl_bib.index import LocalBibliographyIndex  # noqa: E402
-from hummbl_bib.models import ResolvedCitation  # noqa: E402
-from hummbl_bib.resolver import BibliographyResolver  # noqa: E402
-from hummbl_bib.retractions import RetractionWatchStore  # noqa: E402
-from hummbl_bib.state import RuntimeStateStore  # noqa: E402
+from hummbl_bib.index import LocalBibliographyIndex
+from hummbl_bib.models import ResolvedCitation
+from hummbl_bib.resolver import BibliographyResolver
+from hummbl_bib.retractions import RetractionWatchStore
+from hummbl_bib.state import RuntimeStateStore
 
 SERVER_NAME = "hummbl-bibliography"
 SERVER_VERSION = "0.1.0"
@@ -68,6 +69,40 @@ def _as_str_list(value: Any, max_items: int = 50) -> list[str] | None:
         if isinstance(item, str) and item.strip():
             out.append(item.strip())
     return out if out else None
+
+
+def _extract_entry_keys(entry: Any) -> list[str]:
+    """Extract string keys from a single crosswalk entry (list or dict)."""
+    if isinstance(entry, list):
+        return [item for item in entry if isinstance(item, str)]
+    if isinstance(entry, dict):
+        for list_key in ("citations", "keys", "references", "bibkeys"):
+            val = entry.get(list_key)
+            if isinstance(val, list):
+                return [item for item in val if isinstance(item, str)]
+    return []
+
+
+def _extract_crosswalk_keys(raw: Any, tag: str) -> list[str]:
+    """Extract string citation keys for a tag from flat or nested crosswalk JSON."""
+    if not isinstance(raw, dict):
+        return []
+    entry = raw.get(tag)
+    if entry is None and isinstance(raw.get("operators"), dict):
+        entry = raw["operators"].get(tag)
+    return _extract_entry_keys(entry)
+
+
+def _configure_stdio_streams(stdin: Any, stdout: Any) -> tuple[Any, Any]:
+    """Ensure UTF-8 encoding on default stdio streams and return resolved streams."""
+    if stdin is None and hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8")
+    if stdout is None and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    return (
+        stdin if stdin is not None else sys.stdin,
+        stdout if stdout is not None else sys.stdout,
+    )
 
 
 def _wrap_payload(data: Any, contains_untrusted: bool) -> dict[str, Any]:
@@ -287,7 +322,7 @@ class BibliographyMCPServer:
     def _handle_verify_batch(self, args: dict[str, Any]) -> dict[str, Any]:
         items = args.get("items")
         if not isinstance(items, list):
-            raise ValueError("Missing required list argument: items")
+            raise TypeError("Missing required list argument: items")
         bounded_items = [it for it in items[:100] if isinstance(it, dict)]
         include_bibtex = _as_bool(args.get("include_bibtex"), False)
         # Default include_abstract=False against indirect prompt injection
@@ -330,41 +365,58 @@ class BibliographyMCPServer:
             raise ValueError("Crosswalk file is not configured")
 
         raw = json.loads(self.crosswalk_path.read_text(encoding="utf-8"))
-        keys: list[str] = []
-        if isinstance(raw, dict):
-            # Support both direct {"P1": ["Key1", ...]} and nested {"operators": {"P1": ...}}
-            entry = raw.get(tag)
-            if entry is None and isinstance(raw.get("operators"), dict):
-                entry = raw["operators"].get(tag)
-            if isinstance(entry, list):
-                keys = [str(k) for k in entry if isinstance(k, str)]
-            elif isinstance(entry, dict):
-                for list_key in ("citations", "keys", "references", "bibkeys"):
-                    val = entry.get(list_key)
-                    if isinstance(val, list):
-                        keys = [str(k) for k in val if isinstance(k, str)]
-                        break
-
         limit = _as_int(args.get("limit"), default=10, minimum=1, maximum=50)
+        keys = _extract_crosswalk_keys(raw, tag)[:limit]
         include_abstract = _as_bool(args.get("include_abstract"), False)
-        resolved: list[ResolvedCitation] = []
-        for key in keys[:limit]:
-            resolved.append(
-                self.resolver.resolve(
-                    identifier=key,
-                    local_only=True,
-                    include_abstract=include_abstract,
-                    include_bibtex=False,
-                )
+        resolved: list[ResolvedCitation] = [
+            self.resolver.resolve(
+                identifier=key,
+                local_only=True,
+                include_abstract=include_abstract,
+                include_bibtex=False,
             )
+            for key in keys
+        ]
         return _wrap_payload(
             {
                 "tag": tag,
-                "crosswalk_keys": keys[:limit],
+                "crosswalk_keys": keys,
                 "resolved": [c.to_dict(include_bibtex=False) for c in resolved],
             },
             contains_untrusted=False,
         )
+
+    def _dispatch_tool_call(self, req_id: Any, params: Any) -> dict[str, Any]:
+        """Execute a JSON-RPC tools/call request and return a JSON-RPC response."""
+        call_params = params if isinstance(params, dict) else {}
+        tool_name = call_params.get("name")
+        raw_args = call_params.get("arguments")
+        args = raw_args if isinstance(raw_args, dict) else {}
+        handler = self.handlers.get(tool_name) if isinstance(tool_name, str) else None
+        if handler is None:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32601, "message": f"Tool not found: {tool_name}"},
+            }
+        try:
+            return {"jsonrpc": "2.0", "id": req_id, "result": handler(args)}
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "isError": True,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {"error": str(exc), "traceback": traceback.format_exc()}
+                            ),
+                        }
+                    ],
+                },
+            }
 
     def handle_request(self, request: Any) -> dict[str, Any] | None:
         """Dispatch one JSON-RPC 2.0 request. Returns None for notifications (no id)."""
@@ -372,10 +424,8 @@ class BibliographyMCPServer:
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
 
         method = request.get("method")
-        has_id = "id" in request
         req_id = request.get("id")
-
-        if isinstance(method, str) and method.startswith("notifications/") and not has_id:
+        if isinstance(method, str) and method.startswith("notifications/") and "id" not in request:
             return None
 
         if method == "initialize":
@@ -391,38 +441,7 @@ class BibliographyMCPServer:
         if method == "tools/list":
             return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": self.tools}}
         if method == "tools/call":
-            params = request.get("params")
-            if not isinstance(params, dict):
-                params = {}
-            tool_name = params.get("name")
-            args = params.get("arguments")
-            if not isinstance(args, dict):
-                args = {}
-            handler = self.handlers.get(tool_name) if isinstance(tool_name, str) else None
-            if handler is None:
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": {"code": -32601, "message": f"Tool not found: {tool_name}"},
-                }
-            try:
-                return {"jsonrpc": "2.0", "id": req_id, "result": handler(args)}
-            except Exception as exc:  # noqa: BLE001
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "isError": True,
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": json.dumps(
-                                    {"error": str(exc), "traceback": traceback.format_exc()}
-                                ),
-                            }
-                        ],
-                    },
-                }
+            return self._dispatch_tool_call(req_id, request.get("params"))
 
         return {
             "jsonrpc": "2.0",
@@ -430,35 +449,33 @@ class BibliographyMCPServer:
             "error": {"code": -32601, "message": f"Method not found: {method}"},
         }
 
+    def _process_stdio_line(self, line: str, out_stream: Any) -> None:
+        """Parse and dispatch one JSON-RPC line from stdio."""
+        stripped = line.strip()
+        if not stripped:
+            return
+        try:
+            req = json.loads(stripped)
+        except json.JSONDecodeError:
+            err = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": "Parse error"},
+            }
+            out_stream.write(json.dumps(err) + "\n")
+            out_stream.flush()
+            return
+
+        resp = self.handle_request(req)
+        if resp is not None:
+            out_stream.write(json.dumps(resp, ensure_ascii=False) + "\n")
+            out_stream.flush()
+
     def serve_stdio(self, stdin: Any = None, stdout: Any = None) -> None:
         """Run the newline-delimited JSON-RPC 2.0 loop until stdin EOF."""
-        if stdin is None and hasattr(sys.stdin, "reconfigure"):
-            sys.stdin.reconfigure(encoding="utf-8")
-        if stdout is None and hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(encoding="utf-8")
-        in_stream = stdin if stdin is not None else sys.stdin
-        out_stream = stdout if stdout is not None else sys.stdout
-
+        in_stream, out_stream = _configure_stdio_streams(stdin, stdout)
         for line in in_stream:
-            stripped = line.strip()
-            if not stripped:
-                continue
-            try:
-                req = json.loads(stripped)
-            except json.JSONDecodeError:
-                err = {
-                    "jsonrpc": "2.0",
-                    "id": None,
-                    "error": {"code": -32700, "message": "Parse error"},
-                }
-                out_stream.write(json.dumps(err) + "\n")
-                out_stream.flush()
-                continue
-
-            resp = self.handle_request(req)
-            if resp is not None:
-                out_stream.write(json.dumps(resp, ensure_ascii=False) + "\n")
-                out_stream.flush()
+            self._process_stdio_line(line, out_stream)
 
 
 def build_default_server() -> BibliographyMCPServer:
