@@ -9,8 +9,8 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Callable, Iterable
 
 from hummbl_bib.models import MetadataMatch
 
@@ -22,14 +22,17 @@ ARXIV_OLD_RE = re.compile(r"^[a-z-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?$")
 PMID_RE = re.compile(r"^\d{1,10}$")
 
 DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)\s*", re.IGNORECASE)
+_DOI_WEB_SUFFIX_RE = re.compile(r"/full/?$", re.IGNORECASE)
 ARXIV_PREFIX_RE = re.compile(
     r"^(?:https?://arxiv\.org/(?:abs|pdf)/|arxiv:)\s*", re.IGNORECASE
 )
 PMID_PREFIX_RE = re.compile(r"^(?:pmid:|pubmed:)\s*", re.IGNORECASE)
 
-# Unicode bidi overrides, directional isolates, zero-width chars, BOM
+# Unicode bidi overrides, directional isolates, zero-width chars, BOM,
+# Tag characters (U+E0000-U+E007F ASCII smuggling), and Variation Selectors
 _BIDI_AND_INVISIBLE_RE = re.compile(
-    "[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"
+    "[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f"
+    "\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
 )
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -104,6 +107,8 @@ def normalize_doi(raw: str | None) -> str | None:
         return None
     if any(seg == ".." for seg in text.split("/")):
         return None
+    if text.count("/") >= 2:
+        text = _DOI_WEB_SUFFIX_RE.sub("", text)
     if not DOI_RE.match(text):
         return None
     return text.lower()

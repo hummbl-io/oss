@@ -7,11 +7,11 @@ import os
 from pathlib import Path
 
 import pytest
-
 from hummbl_bib.bibtex import (
     parse_bib_entries_from_bytes,
     parse_bib_entries_from_file,
     recover_raw_bibtex,
+    synthesize_bibtex,
 )
 
 
@@ -67,6 +67,52 @@ def test_parse_nested_braces_quotes_comments_and_utf8_offsets(tmp_path: Path) ->
 def test_malformed_entry_raises() -> None:
     with pytest.raises(ValueError, match="missing closing brace"):
         parse_bib_entries_from_bytes(b"@article{Broken, title = {Unclosed}", shard_path="bad.bib")
+
+
+def test_synthesize_bibtex_blocks_field_breakout_and_entry_smuggling() -> None:
+    breakout = synthesize_bibtex(
+        bibkey="Safe2025",
+        entry_type="article",
+        title="Safe Title}, note = {INJECTED_FIELD}, x = {tail",
+        authors=["Attacker, Eva"],
+        year=2025,
+        venue="Conf",
+        doi="10.1038/bibtex-break",
+    )
+    entries = parse_bib_entries_from_bytes(breakout.encode("utf-8"))
+    assert len(entries) == 1
+    assert "note" not in entries[0].fields
+    assert "INJECTED_FIELD" in entries[0].fields["title"]
+
+    smuggled = synthesize_bibtex(
+        bibkey="Test2025",
+        entry_type="article",
+        title="Foo}\n}\n@article{Evil2025, title={Hijacked}, doi={10.9999/evil\\",
+        authors=["Alice"],
+        year=2025,
+        venue="Conf",
+        doi="10.1000/ok",
+    )
+    parsed_multi = parse_bib_entries_from_bytes(smuggled.encode("utf-8"))
+    assert len(parsed_multi) == 1
+    assert parsed_multi[0].bibkey == "Test2025"
+
+
+def test_recover_raw_bibtex_confines_path_within_root_dir(tmp_path: Path) -> None:
+    root = tmp_path / "corpus"
+    root.mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("SECRET_OUTSIDE_ROOT", encoding="utf-8")
+
+    # Relative traversal and absolute path outside root_dir must both return None
+    assert recover_raw_bibtex("../secret.txt", 0, 19, root_dir=root) is None
+    assert recover_raw_bibtex(outside, 0, 19, root_dir=root) is None
+
+    # Legitimate shard inside root_dir still succeeds
+    inside = root / "T1_ok.bib"
+    inside.write_text("@article{Ok, title={Good}}\n", encoding="utf-8")
+    recovered = recover_raw_bibtex("T1_ok.bib", 0, 26, root_dir=root)
+    assert recovered == "@article{Ok, title={Good}}"
 
 
 def test_external_corpus_shard_parity() -> None:
