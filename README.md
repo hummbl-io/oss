@@ -24,7 +24,7 @@ provide dated primary sources, claim boundaries and a commercial measurement
 proposal. Company adoption and deployed public copy remain separate review steps.
 
 ## Packages
-50 Python packages under `packages/python/<name>/`. Versions are
+51 Python packages under `packages/python/<name>/`. Versions are
 `pyproject.toml` on this branch.
 | Package | Tree | PyPI | Status |
 |---------|------|------|--------|
@@ -77,6 +77,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 | `hummbl-eval` | 0.1.0 | — | Evidence-governed evaluation contracts for compositional Human-AI systems |
 | `hummbl-gitops` | 0.1.0 | — | Bidirectional multi-agent peer-review GitOps loop |
 | `hummbl-bib` | 0.1.0 | — | In-tree — local-first federated epistemic bibliography resolver |
+| `hummbl-mcp-bibliography` | 0.1.0 | — | In-tree — thin stdio MCP server shim for hummbl-bib |
 | `wags` | 0.2.0 | — | In-tree — polyglot, air-gappable multi-agent peer review protocol |
 Node packages:
 | Package | Tree | npm | Status |

@@ -31,7 +31,7 @@ offering fit are **assumptions** and are labeled as such.
 | `hummbl-kernel` | 102 | 2 | 1 | 0.1.0 | 0.1.0 | live |
 
 Tracked for downloads: 9 packages. In-tree but untracked:
-41 (see `pypi_download_tracker.py` PACKAGES list).
+42 (see `pypi_download_tracker.py` PACKAGES list).
 
 ## Maintenance priority (ASSUMPTION — transparent heuristic, not demand)
 
@@ -67,6 +67,7 @@ Tracked for downloads: 9 packages. In-tree but untracked:
 | `hummbl-mcp` | P3 | in-tree only; no release to maintain |
 | `hummbl-mcp-base120` | P3 | in-tree only; no release to maintain |
 | `hummbl-mcp-basen` | P3 | in-tree only; no release to maintain |
+| `hummbl-mcp-bibliography` | P3 | in-tree only; no release to maintain |
 | `hummbl-mcp-bif` | P3 | in-tree only; no release to maintain |
 | `hummbl-mcp-cognitive-ledger` | P3 | in-tree only; no release to maintain |
 | `hummbl-mcp-coordination-bus` | P3 | in-tree only; no release to maintain |
@@ -98,7 +99,7 @@ documented offering:
 | `mcp-base120` | `packages/node/mcp-base120` | technical-canary | hold | corpus-rights-reconciliation, redistributable-package-architecture, public-release-provenance, hosted-contract-parity, privacy-review |
 | `mcp-server` | `packages/node/mcp-server` | public-preview | hold | npm-publish-authorization, registry-publish-authorization |
 
-**2 of 50 packages have product manifests.** Every other package↔offering mapping is an assumption with no
+**2 of 51 packages have product manifests.** Every other package↔offering mapping is an assumption with no
 demand evidence behind it and is intentionally not asserted here.
 
 ## Evidence vs assumptions
