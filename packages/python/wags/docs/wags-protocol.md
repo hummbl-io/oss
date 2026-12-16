@@ -2,7 +2,7 @@
 
 **Status:** DRAFT / PROPOSED  
 **Author:** Multi-Agent Collective (`alice`, `gemini`, `operator`)  
-**Date:** 2026-08-23  
+**Date:** 2026-08-23
 
 ---
 

@@ -185,4 +185,3 @@ The production implementation supports extracting governance language for:
 
 This draft intentionally does not copy production implementation into this
 repository and does not mark any Minecraft/Fabric output as promoted canon.
-

@@ -19,15 +19,15 @@ The key lesson is that failures are usually systemic. HUMMBL should therefore de
 
 ## Primary Sources
 
-- AHRQ PSNet, `High Reliability`  
+- AHRQ PSNet, `High Reliability`
   https://psnet.ahrq.gov/primer/high-reliability
-- AHRQ PSNet, `High Reliability Organization (HRO) Principles and Patient Safety`  
+- AHRQ PSNet, `High Reliability Organization (HRO) Principles and Patient Safety`
   https://psnet.ahrq.gov/perspective/high-reliability-organization-hro-principles-and-patient-safety
 - James Reason, `Managing the Risks of Organizational Accidents`
 - Karl Weick and Kathleen Sutcliffe, `Managing the Unexpected`
 - Erik Hollnagel, `Safety-I and Safety-II`
 - Nancy Leveson, `Engineering a Safer World`
-- Google SRE, `Postmortem culture: learning from failure`  
+- Google SRE, `Postmortem culture: learning from failure`
   https://sre.google/sre-book/postmortem-culture/
 
 ## What HUMMBL Should Borrow
@@ -53,4 +53,3 @@ The key lesson is that failures are usually systemic. HUMMBL should therefore de
 - tuples / governance: strong fit for incidents, hazards, mitigations, escalation logic, evidence, and safety cases
 - world models / reasoning traces: useful only if they improve monitoring, recovery, and learning under disturbance
 - readiness / BKI: very strong fit because safe operation depends on shared vigilance, interpretive alignment, and the ability to recover and learn together
-

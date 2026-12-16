@@ -1,0 +1,219 @@
+# Package mirror map — operational source of truth for the mirror gate.
+#
+# Canonical dev repo per published package; packages/<ecosystem>/<dist>
+# here is a verified mirror of the listed code_paths plus oss-native
+# packaging files. Design: hummbl-io/agents
+# docs/architecture/package-mirror-sync-design.md. Audit facts:
+# hummbl-io/agents registry/published-packages.yaml.
+#
+# Fields:
+#   dist_name         PyPI/npm distribution name
+#   ecosystem         pypi | npm
+#   canonical_repo    owner/name of the repo where development happens
+#   canonical_ref     ref the mirror tracks (usually main)
+#   code_paths        repo-relative files/dirs mirrored into oss_path root
+#   oss_path          package dir inside this repo
+#   oss_native        files that exist only here and are never mirrored
+#                     (informational for reviewers; the gate compares
+#                     only code_paths)
+#   exclude           names skipped during comparison/copy
+#   status            pending-reconcile | mirrored | exempt | blocked
+#   approved_source_commit exact source revision reviewed for public sync
+#   last_synced_commit sha of canonical repo last mirrored ("" until synced)
+#   notes             audit trail
+#   last_verified     ISO date
+
+version: 1
+last_verified: "2026-12-15"
+
+# LICENSE BOUNDARY (owner decision SF-033, 2026-12-15): never mirror
+# proprietary code into oss. Public editions may intentionally diverge.
+# A mirrored entry requires a reviewed open-scope source revision; the sync
+# tool rejects unapproved revisions and dirty source paths before copying.
+mirrors:
+  - dist_name: arcana
+    ecosystem: pypi
+    canonical_repo: hummbl-io/arcana
+    canonical_ref: main
+    code_paths: []
+    oss_path: packages/python/arcana
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md]
+    exclude: [__pycache__, "*.pyc", .pytest_cache, node_modules]
+    status: exempt
+    last_synced_commit: ""
+    notes: >-
+      NOT PUBLISHED: PyPI name "arcana" belongs to a third-party project
+      (Thomas G. Close, arcana 0.10.19 — coincidentally same version
+      string as the in-tree package). hummbl-io/arcana is in-tree only.
+      If it ever publishes it needs a distinct dist name first; the
+      non-1:1 layout (repo root vs curated package subset) also needs
+      content review before any mirroring.
+    last_verified: "2026-12-15"
+
+  - dist_name: base120
+    ecosystem: pypi
+    canonical_repo: hummbl-io/base120
+    canonical_ref: main
+    code_paths: [base120]
+    oss_path: packages/python/base120
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md, Base120_Canonical_Model_Registry.yaml,
+                 CHANGELOG.md, CODE_OF_CONDUCT.md, CONTRIBUTING.md, DOCTRINE.md,
+                 LICENSE, Makefile, NOTICE, README.md, artifacts, docs,
+                 examples, llms.txt, registries, schemas, scripts, tests]
+    exclude: [__pycache__, "*.pyc", .pytest_cache]
+    status: pending-reconcile
+    last_synced_commit: ""
+    notes: >-
+      Bidirectional: repo ahead on radix/lesson/apply/operators (v2 SDK),
+      oss ahead on glyph.py + cli glyph commands. Port glyph into repo
+      first, then mirror.
+    last_verified: "2026-12-15"
+
+  - dist_name: governed-compression
+    ecosystem: pypi
+    canonical_repo: hummbl-io/governed-compression
+    canonical_ref: main
+    code_paths: [governed_compression, tests, LICENSE, LICENSE-APACHE,
+                 LICENSE-MIT, PROPRIETARY-METHODS.md]
+    oss_path: packages/python/governed-compression
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md, README.md, llms.txt, docs,
+                 requirements-build.lock, requirements.lock]
+    exclude: [__pycache__, "*.pyc", .pytest_cache, .git, .github, .gitea,
+              .githooks, _receipts, comparisons, bandit_out.json]
+    status: mirrored
+    approved_source_commit: "5917b6cff0a247c114a5b9bb8743d4c24ff59881"
+    last_synced_commit: "5917b6cff0a247c114a5b9bb8743d4c24ff59881"
+    notes: >-
+      MIRRORED 2026-12-15 via tools/sync_package.py (first proving case).
+      POINTER-CANONICAL-HOME.md rules standalone repo canonical
+      (2026-11-14). Proving case: cli.py repo-ahead, config.py /
+      test_reference.py formatting, governance.yml license split
+      (MIT OR Apache-2.0), add tests/test_cli.py. docs/ excluded —
+      repo docs (handoffs/audits/policy) and oss docs (REPO_HEALTH/
+      ROADMAP/adr) are different doc sets, both native.
+      pyproject license field still says Apache-2.0 only — metadata
+      follow-up, not mirrored content.
+    last_verified: "2026-12-15"
+
+  - dist_name: hummbl-bif
+    ecosystem: pypi
+    canonical_repo: hummbl-io/bif
+    canonical_ref: main
+    code_paths: [bif_cli.py, mcp_server.py, tests, examples, templates,
+                 governance.yml]
+    oss_path: packages/python/hummbl-bif
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md]
+    exclude: [__pycache__, "*.pyc", .pytest_cache, .git, .github, .gitea,
+              .githooks, _receipts]
+    status: pending-reconcile
+    last_synced_commit: ""
+    notes: >-
+      Enumerated 2026-12-15. oss is AHEAD: has test_mcp_hardening.py,
+      test_protocol_guards.py, test_sessions_dir.py and the 2026-12-05
+      mcp_server hardening (oss#597) the repo lacks. Port oss->repo
+      first, then mirror. docs/ excluded (repo-only project docs).
+    last_verified: "2026-12-15"
+
+  - dist_name: hummbl-bus
+    ecosystem: pypi
+    canonical_repo: hummbl-io/hummbl-bus
+    canonical_ref: main
+    code_paths: [src/hummbl_bus]
+    oss_path: packages/python/hummbl-bus
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md, requirements-build.lock,
+                 requirements.lock, docs]
+    exclude: [__pycache__, "*.pyc", .pytest_cache]
+    status: pending-reconcile
+    last_synced_commit: ""
+    notes: >-
+      Repo ahead (0.3.0rc2) AND diverged: repo-only capabilities.py,
+      consensus.py; oss-only bridge_tcp_client.py, ingress/, governance.yml.
+      Port oss-only modules into repo, then mirror.
+    last_verified: "2026-12-15"
+
+  - dist_name: hummbl-cognition
+    ecosystem: pypi
+    canonical_repo: hummbl-io/hummbl-cognition
+    canonical_ref: main
+    code_paths: [src/hummbl_cognition]
+    oss_path: packages/python/hummbl-cognition
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md]
+    exclude: [__pycache__, "*.pyc", .pytest_cache]
+    status: pending-reconcile
+    last_synced_commit: ""
+    notes: >-
+      Widespread module drift. Needs real diff review before porting.
+    last_verified: "2026-12-15"
+
+  - dist_name: hummbl-kernel
+    ecosystem: pypi
+    canonical_repo: hummbl-io/kernel
+    canonical_ref: main
+    code_paths: [kernel]
+    oss_path: packages/python/hummbl-kernel
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md]
+    exclude: [__pycache__, "*.pyc", .pytest_cache]
+    status: exempt
+    last_synced_commit: ""
+    notes: >-
+      OSS DE-FACTO CANONICAL 2026-12-15: repo last pushed 2026-11-02 and
+      lacks the 2026-12-13 security fixes (oss#686: audit_trail_id path
+      traversal, fsync/HMAC hardening). kernel/ vs hummbl_kernel/ layout
+      also diverged. Recommend archiving hummbl-io/kernel with a
+      SUPERSEDED pointer (operator decision) rather than reconciling.
+    last_verified: "2026-12-15"
+
+  - dist_name: hummbl-tuples
+    ecosystem: pypi
+    canonical_repo: hummbl-io/hummbl-tuples
+    canonical_ref: main
+    code_paths: [hummbl_tuples]
+    oss_path: packages/python/hummbl-tuples
+    oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+                 POINTER-CANONICAL-HOME.md, governance, reference_impl,
+                 registry, conformance, docs]
+    exclude: [__pycache__, "*.pyc", .pytest_cache]
+    status: exempt
+    last_synced_commit: ""
+    notes: >-
+      OSS DE-FACTO CANONICAL 2026-12-15: repo last pushed 2026-12-08
+      (publisher retirement #137); oss received P0 canonical
+      serialization + RFC 8785 JCS feature work after that (oss#691,
+      Dec-14). Same pattern as kernel — recommend archive +
+      SUPERSEDED pointer (operator decision).
+    last_verified: "2026-12-15"
+
+  - dist_name: "@hummbl/mcp-server"
+    ecosystem: npm
+    canonical_repo: hummbl-io/mcp-server
+    canonical_ref: main
+    code_paths: [src]
+    oss_path: packages/node/mcp-server
+    oss_native: [package.json, package-lock.json, server.json, product.json,
+                 tsconfig.json, vitest.config.ts, README.md, CHANGELOG.md,
+                 scripts/check-package-boundary.mjs]
+    exclude: [node_modules, dist, coverage, "*.test.ts"]
+    status: blocked
+    last_synced_commit: ""
+    notes: >-
+      Separate release relay (repo release.yml v* + oss mcp-server-npm.yml
+      mcp-server/v*). Three versions in play (npm 1.2.1 / oss 1.3.0 /
+      repo 1.2.3). Pipeline decision needed before mirroring.
+    last_verified: "2026-12-15"
+
+exempt:
+  - dist_name: hummbl
+    ecosystem: pypi
+    reason: >-
+      hummbl-io/hummbl declares dist name hummbl-core, not hummbl.
+      Naming decision pending.
+  - dist_name: hummbl-governance
+    ecosystem: pypi
+    reason: >-
+      Standalone repo archived (SUPERSEDED -> oss). oss is canonical.

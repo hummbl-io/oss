@@ -2,13 +2,13 @@
 
 **Research Focus:** Divergent technical landscape at the intersection of Embodied/Physical AI, Formal Verification (TLA+), and Cryptographic Proofs of Governance.  
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-physical-ai`](https://github.com/hummbl-io/hummbl-physical-ai), [`krineia`](https://github.com/hummbl-io/krineia)  
+**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-physical-ai`](https://github.com/hummbl-io/hummbl-physical-ai), [`krineia`](https://github.com/hummbl-io/krineia)
 
 ---
 
 ## 1. Executive Summary
 
-As AI moves beyond text chat into **autonomous multi-agent swarms** and **embodied physical systems (robotics, autonomous vehicles, industrial automation)**, conventional "prompt-based safety" has collapsed. 
+As AI moves beyond text chat into **autonomous multi-agent swarms** and **embodied physical systems (robotics, autonomous vehicles, industrial automation)**, conventional "prompt-based safety" has collapsed.
 
 The industry in 2026 is rapidly converging on three structural pillars that mirror HUMMBL’s core architecture:
 

@@ -4,7 +4,7 @@
 **Author:** Gemini (agent)  
 **Status:** DRAFT / RESEARCH POSITIONING BRIEF  
 **Domain:** AI Governance, Multi-Agent Coordination, Capability Security  
-**Cross-References:** `positioning-v0.2.md`, `idp-spec/docs/SPEC.md`, `ADR-FM-011`, `ADR-FM-044`  
+**Cross-References:** `positioning-v0.2.md`, `idp-spec/docs/SPEC.md`, `ADR-FM-011`, `ADR-FM-044`
 
 ---
 
