@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Iterable, Sequence
 
-from hummbl_bib.bibtex import synthesize_bibtex
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
     MetadataLicense,
@@ -30,6 +29,96 @@ from hummbl_bib.security import (
     verify_metadata_match,
 )
 from hummbl_bib.state import RuntimeStateStore
+
+
+def _strip_bibtex_field(bibtex: str, field_name: str = "abstract") -> str:
+    """Surgically remove a top-level BibTeX field while preserving all other fields."""
+    open_brace = bibtex.find("{")
+    if open_brace == -1:
+        return bibtex
+    first_comma = bibtex.find(",", open_brace + 1)
+    if first_comma == -1:
+        return bibtex
+
+    target = field_name.lower()
+    i = first_comma + 1
+    n = len(bibtex)
+    while i < n:
+        while i < n and (bibtex[i].isspace() or bibtex[i] == ","):
+            i += 1
+        if i >= n or bibtex[i] == "}":
+            break
+
+        field_start = i
+        while i < n and (bibtex[i].isalnum() or bibtex[i] in "_-"):
+            i += 1
+        name = bibtex[field_start:i].lower()
+
+        while i < n and bibtex[i].isspace():
+            i += 1
+        if i >= n or bibtex[i] != "=":
+            while i < n and bibtex[i] not in ",}":
+                i += 1
+            continue
+        i += 1
+        while i < n and bibtex[i].isspace():
+            i += 1
+
+        while i < n:
+            ch = bibtex[i]
+            if ch == "{":
+                depth = 1
+                i += 1
+                while i < n and depth > 0:
+                    if bibtex[i] == "\\" and i + 1 < n:
+                        i += 2
+                        continue
+                    if bibtex[i] == "{":
+                        depth += 1
+                    elif bibtex[i] == "}":
+                        depth -= 1
+                    i += 1
+            elif ch == '"':
+                i += 1
+                depth = 0
+                while i < n:
+                    if bibtex[i] == "\\" and i + 1 < n:
+                        i += 2
+                        continue
+                    if bibtex[i] == "{":
+                        depth += 1
+                    elif bibtex[i] == "}" and depth > 0:
+                        depth -= 1
+                    elif bibtex[i] == '"' and depth == 0:
+                        i += 1
+                        break
+                    i += 1
+            elif ch in ",}":
+                break
+            else:
+                i += 1
+
+        while i < n and bibtex[i].isspace():
+            i += 1
+        has_trailing_comma = i < n and bibtex[i] == ","
+        if has_trailing_comma:
+            i += 1
+
+        if name == target:
+            remove_start = field_start
+            while remove_start > 0 and bibtex[remove_start - 1] in " \t":
+                remove_start -= 1
+            if remove_start > 0 and bibtex[remove_start - 1] == "\n":
+                remove_start -= 1
+            remove_end = i
+            if not has_trailing_comma:
+                prefix = bibtex[:remove_start].rstrip()
+                if prefix.endswith(","):
+                    remove_start = len(prefix) - 1
+            stripped = bibtex[:remove_start] + bibtex[remove_end:]
+            return _strip_bibtex_field(stripped, field_name)
+    return bibtex
+
 
 _EXACT_ID_ORDER: dict[str, tuple[str, ...]] = {
     "doi": ("crossref", "datacite", "openalex"),
@@ -169,19 +258,8 @@ class BibliographyResolver:
         )
         if not include_abstract or (commercial_safe_only and not citation.abstract_redistributable):
             citation.abstract = None
-            if citation.bibtex and re.search(r"(?im)^\s*abstract\s*=", citation.bibtex):
-                m = re.match(r"\s*@([A-Za-z]+)\{", citation.bibtex)
-                entry_type = m.group(1) if m else "misc"
-                citation.bibtex = synthesize_bibtex(
-                    bibkey=citation.citation_id,
-                    entry_type=entry_type,
-                    title=citation.title,
-                    authors=citation.authors,
-                    year=citation.year,
-                    venue=citation.venue,
-                    doi=citation.doi,
-                    abstract=None,
-                )
+            if citation.bibtex:
+                citation.bibtex = _strip_bibtex_field(citation.bibtex, "abstract")
         if not include_bibtex:
             citation.bibtex = None
         return citation

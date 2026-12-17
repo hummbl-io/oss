@@ -175,3 +175,60 @@ def test_non_latin_metadata_matches_accurately() -> None:
         expected_authors=["Иванов Иван"],
     )
     assert cyrillic == MetadataMatch.EXACT
+
+
+def test_commercial_safe_only_strips_abstract_while_preserving_non_canonical_bibtex_fields(
+    tmp_path: Path,
+) -> None:
+    class _RichBibProvider(_StubProvider):
+        name = "richbib"
+        abstract_redistributable = False
+
+        def resolve_id(self, id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
+            raw_bib = (
+                "@article{rich2025,\n"
+                "  title = {Rich BibTeX Entry},\n"
+                "  author = {Ada Lovelace},\n"
+                "  year = {2025},\n"
+                "  month = {mar},\n"
+                "  url = {https://example.org/paper},\n"
+                "  urldate = {2026-12-17},\n"
+                "  isbn = {978-0-12-345678-9},\n"
+                "  eprint = {2501.00001},\n"
+                "  note = {Preprint notes with {nested} braces},\n"
+                "  abstract = {Non-redistributable {proprietary} abstract}\n"
+                "}"
+            )
+            return ProviderFetchResult(
+                http_status=200,
+                citation=ResolvedCitation(
+                    citation_id=identifier,
+                    resolution_status=ResolutionStatus.VERIFIED,
+                    metadata_match=MetadataMatch.UNCHECKED,
+                    doi=identifier,
+                    title="Rich BibTeX Entry",
+                    authors=["Ada Lovelace"],
+                    year=2025,
+                    abstract="Non-redistributable {proprietary} abstract",
+                    bibtex=raw_bib,
+                    origin=self.name,
+                ),
+            )
+
+    state = RuntimeStateStore(tmp_path / "state.sqlite")
+    resolver = BibliographyResolver(state=state, providers=[_RichBibProvider()])
+    cit = resolver.resolve("10.1000/rich-bib", commercial_safe_only=True)
+
+    assert cit.abstract is None
+    assert cit.bibtex is not None
+    assert "Non-redistributable" not in cit.bibtex
+    assert "abstract" not in cit.bibtex.lower()
+    for preserved in (
+        "month = {mar}",
+        "url = {https://example.org/paper}",
+        "urldate = {2026-12-17}",
+        "isbn = {978-0-12-345678-9}",
+        "eprint = {2501.00001}",
+        "note = {Preprint notes with {nested} braces}",
+    ):
+        assert preserved in cit.bibtex
