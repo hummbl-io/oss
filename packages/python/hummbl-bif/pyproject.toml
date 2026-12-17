@@ -9,7 +9,10 @@ description = "Batch Ingestion Framework - systematic methodology for technical 
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.11"
-authors = [{ name = "HUMMBL", email = "dev@hummbl.io" }]
+authors = [
+    { name = "Reuben Bowlby", email = "reuben@hummbl.io" },
+    { name = "HUMMBL" },
+]
 keywords = ["bif", "batch-ingestion", "knowledge-acquisition", "ai", "agents", "hummbl", "mcp", "methodology"]
 classifiers = [
     "Development Status :: 4 - Beta",
