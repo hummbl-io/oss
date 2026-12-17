@@ -25,21 +25,21 @@ For HUMMBL, he is most useful as a systems thinker for mind design: how to model
 
 ## Primary Sources
 
-- `Joscha Bach`  
+- `Joscha Bach`
   https://bach.ai/
-- `How to build a Mind: Artificial Intelligence Reloaded`  
+- `How to build a Mind: Artificial Intelligence Reloaded`
   https://bach.ai/how-to-build-a-mind/
-- `Seven Principles of Synthetic Intelligence`  
+- `Seven Principles of Synthetic Intelligence`
   https://www.cognitive-ai.com/publications/assets/AGI%20Bach.pdf
-- `Modeling Motivation in MicroPsi 2`  
+- `Modeling Motivation in MicroPsi 2`
   https://agi-conf.org/2015/wp-content/uploads/2015/07/agi15_bach.pdf
-- `Tutorial: Implementing Motivation and Emotion in AI Architectures`  
+- `Tutorial: Implementing Motivation and Emotion in AI Architectures`
   https://bach.ai/pub/Tutorial%20Implementing%20Motivation%20and%20Emotion%20in%20AI%20models%20AAAI%2018.pdf
-- `Machine Dreams - Dreaming Machines`  
+- `Machine Dreams - Dreaming Machines`
   https://bach.ai/machine-dreams/
-- `A tale of two machines`  
+- `A tale of two machines`
   https://bach.ai/a-tale-of-two-machines/
-- `The Cortical Conductor Theory`  
+- `The Cortical Conductor Theory`
   https://bach.ai/pub/Bach%20-%20Cortical%20Conductor%20Theory%20%28BICA%202018%29.pdf
 
 ## What HUMMBL Should Borrow
@@ -61,13 +61,13 @@ For HUMMBL, he is most useful as a systems thinker for mind design: how to model
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Best framed as a procedural and interpretive layer for reasoning, not as the entire cognitive architecture.
-- tuples / governance  
+- tuples / governance
   Strong fit for recording self-model updates, motivational state, goal formation, and reflective transitions.
-- world models / reasoning traces  
+- world models / reasoning traces
   Bach is especially relevant because he insists on separate models of self and world, with reasoning emerging over that distinction.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   Strong fit. His emphasis on social, cognitive, and physiological drives maps well to readiness and BKI as infrastructure that shapes motivation, legitimacy, and coordination.
 
 ## Ranking Snapshot

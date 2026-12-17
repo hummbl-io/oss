@@ -24,19 +24,19 @@ For HUMMBL, that supports a sharper distinction between mental-model operators a
 
 ## Primary Sources
 
-- `A Path Towards Autonomous Machine Intelligence`  
+- `A Path Towards Autonomous Machine Intelligence`
   https://openreview.net/pdf/315d43ba26f55357a84cec9a7ed15a6610094f79.pdf
-- `Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture`  
+- `Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture`
   https://arxiv.org/abs/2301.08243
-- `V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning`  
+- `V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning`
   https://arxiv.org/abs/2506.09985
-- `An Energy-Based Joint-Embedding Predictive Architecture`  
+- `An Energy-Based Joint-Embedding Predictive Architecture`
   https://arxiv.org/abs/2602.03604
-- `Large Concept Models: Language Modeling in a Sentence Representation Space`  
+- `Large Concept Models: Language Modeling in a Sentence Representation Space`
   https://arxiv.org/abs/2412.08821
-- `Why AI systems don't learn and what to do about it`  
+- `Why AI systems don't learn and what to do about it`
   https://arxiv.org/abs/2603.15381
-- `The Expanding Universe of Generative Models`  
+- `The Expanding Universe of Generative Models`
   https://www.weforum.org/podcasts/agenda-dialogues/episodes/am24-the-expanding-universe-of-generative-models/
 
 ## What HUMMBL Should Borrow
@@ -55,13 +55,13 @@ For HUMMBL, that supports a sharper distinction between mental-model operators a
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   LeCun supports treating Base120 and BaseN as reasoning-operator systems, not full world models.
-- tuples / governance  
+- tuples / governance
   Tuples can govern which operators were used, what evidence grounded them, and how paths were chosen.
-- world models / reasoning traces  
+- world models / reasoning traces
   World models represent state and dynamics; reasoning traces show how the system reasoned over that state.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation
   LeCun is less directly useful on social coordination, but his architecture instincts help keep HUMMBL's technical claims disciplined.
 
 ## Ranking Snapshot

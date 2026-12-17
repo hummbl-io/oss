@@ -23,19 +23,19 @@ For HUMMBL, this matters because governed reasoning systems can fail through int
 
 ## Primary Sources
 
-- `High Reliability` (AHRQ PSNet primer)  
+- `High Reliability` (AHRQ PSNet primer)
   https://psnet.ahrq.gov/primer/high-reliability
-- `High Reliability Organization (HRO) Principles and Patient Safety` (AHRQ PSNet)  
+- `High Reliability Organization (HRO) Principles and Patient Safety` (AHRQ PSNet)
   https://psnet.ahrq.gov/perspective/high-reliability-organization-hro-principles-and-patient-safety
-- `Managing the Risks of Organizational Accidents`  
+- `Managing the Risks of Organizational Accidents`
   https://books.google.com/books/about/Managing_the_Risks_of_Organizational_Ac.html?id=9_9vQgAACAAJ
-- `How Complex Systems Fail`  
+- `How Complex Systems Fail`
   https://how.complexsystems.fail/
-- `Safety-I and Safety-II`  
+- `Safety-I and Safety-II`
   https://erikhollnagel.com/onewebmedia/SAFETY-I-AND-SAFETY-II.pdf
-- `System Safety and Artificial Intelligence`  
+- `System Safety and Artificial Intelligence`
   https://arxiv.org/abs/2202.09292
-- `Managing the Unexpected`  
+- `Managing the Unexpected`
   https://books.google.com/books/about/Managing_the_Unexpected.html?id=V4FQDwAAQBAJ
 
 ## What HUMMBL Should Borrow
@@ -57,13 +57,13 @@ For HUMMBL, this matters because governed reasoning systems can fail through int
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN
   Should be part of a broader safety architecture, not treated as the whole safeguard story.
-- tuples / governance  
+- tuples / governance
   Strong fit for safeguards, incidents, mitigations, escalation logic, and verification evidence.
-- world models / reasoning traces  
+- world models / reasoning traces
   Safety science reminds HUMMBL that coherent traces do not guarantee safe operation.
-- readiness / BKI  
+- readiness / BKI
   Strong fit because safe operation depends on shared vigilance, escalation norms, and learning culture.
 
 ## Confidence
