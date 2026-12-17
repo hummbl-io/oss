@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hummbl-bib"
+version = "0.1.0"
+description = "Local-first federated epistemic bibliography resolver: WAL SQLite FTS5 L1 index, offline Retraction Watch, and swarm-safe open-API L2 fallback"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.11"
+authors = [{ name = "HUMMBL", email = "dev@hummbl.io" }]
+keywords = [
+    "bibliography",
+    "bibtex",
+    "citations",
+    "sqlite",
+    "fts5",
+    "crossref",
+    "openalex",
+    "datacite",
+    "arxiv",
+    "retraction-watch",
+    "agents",
+    "hummbl",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Indexing",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/hummbl-io/oss"
+Documentation = "https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-bib/README.md"
+Repository = "https://github.com/hummbl-io/oss"
+Issues = "https://github.com/hummbl-io/oss/issues"
+
+[project.optional-dependencies]
+# Live PyPI-resolvable HUMMBL extras
+governance = ["hummbl-governance>=1.5.1"]
+cognition = ["hummbl-cognition>=0.1.0"]
+bus = ["hummbl-bus>=0.2.1"]
+tuples = ["hummbl-tuples>=0.2.2"]
+# In-tree / post-PyPI-release HUMMBL extras (install from monorepo source until published)
+intel = ["hummbl-intel"]
+contracts = ["hummbl-contracts", "hummbl-validation"]
+delegation = ["idp-spec", "hummbl-agent-governance"]
+test = [
+    "pytest>=7.0",
+    "coverage>=7.0",
+]
+
+[project.scripts]
+hummbl-bib = "hummbl_bib.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["hummbl_bib*"]
+
+[tool.setuptools.package-dir]
+"" = "src"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
