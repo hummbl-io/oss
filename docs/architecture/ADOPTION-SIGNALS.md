@@ -22,7 +22,7 @@ offering fit are **assumptions** and are labeled as such.
 |---------|---------------------:|------------:|-------:|------|------|-------|
 | `hummbl-governance` | 1429 | 2 | 0 | 1.5.1 | 1.5.1 | live |
 | `hummbl-bus` | 204 | 2 | 0 | 0.2.1 | 0.2.1 | live |
-| `hummbl-cognition` | 207 | 2 | 1 | 0.1.0 | 0.1.0 | live |
+| `hummbl-cognition` | 207 | 2 | 1 | 0.2.0 | 0.2.0 | live |
 | `hummbl-tuples` | 11 | 2 | 0 | 0.3.0 | 0.2.2 | live |
 | `hummbl-bif` | 16 | 2 | 0 | 1.0.1 | 1.0.1 | live |
 | `base120` | 210 | 2 | 1 | 3.1.0 | 3.1.0 | live |
