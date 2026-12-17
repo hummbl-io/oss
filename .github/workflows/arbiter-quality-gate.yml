@@ -1,5 +1,5 @@
 # Inline variant of the Code Quality gate.
-# Runs on GitHub-hosted Linux (hummbl-io/agents#2695): hosted runners are (internal repo — fleet members only)
+# Runs on GitHub-hosted Linux (hummbl-io/agents#2695): hosted runners are (internal repo - fleet members only)
 # free for public repositories.
 # SHA-pinned actions per oss validate-workflows.yml.
 name: Code Quality (Arbiter)
@@ -27,12 +27,12 @@ jobs:
 
       - name: Install Arbiter
         # PyPI 1.1.0 for now: the git-SHA install path is blocked because
-        # hummbl-io/arbiter is private and GITHUB_TOKEN cannot read it. (internal repo — fleet members only)
+        # hummbl-io/arbiter is private and GITHUB_TOKEN cannot read it. (internal repo - fleet members only)
         # CAVEAT: 1.1.0's bandit parser silently zeroes security findings
         # when bandit's progress preamble precedes the JSON (fixed upstream
         # in #218, unreleased). Lint/complexity signals are unaffected.
         # Upgrade to `arbiter-score[analyzers] @ git+https://github.com/
-        # hummbl-io/arbiter.git@<sha>` once v1.2.0 ships or a read token exists. (internal repo — fleet members only)
+        # hummbl-io/arbiter.git@<sha>` once v1.2.0 ships or a read token exists. (internal repo - fleet members only)
         # Analyzer versions are pinned: unpinned ruff/radon/vulture/bandit
         # drift changes findings and makes the gate non-reproducible
         # (arbiter #230 now reports tool_versions in JSON output).

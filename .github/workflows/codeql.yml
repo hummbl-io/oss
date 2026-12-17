@@ -26,7 +26,7 @@ permissions:
 jobs:
   analyze:
     name: analyze (python)
-    # Public repository: GitHub-hosted Linux (hummbl-io/agents#2695). (internal repo — fleet members only)
+    # Public repository: GitHub-hosted Linux (hummbl-io/agents#2695). (internal repo - fleet members only)
     runs-on: ubuntu-latest
     # This job runs unconditionally. The 2026-09-16 note about GHAS gating
     # was never implemented as an `if:` condition and is stale: this repo is
