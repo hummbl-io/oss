@@ -28,12 +28,23 @@ ARXIV_PREFIX_RE = re.compile(
 )
 PMID_PREFIX_RE = re.compile(r"^(?:pmid:|pubmed:)\s*", re.IGNORECASE)
 
-# Unicode bidi overrides, directional isolates, zero-width chars, BOM,
-# Tag characters (U+E0000-U+E007F ASCII smuggling), and Variation Selectors
-_BIDI_AND_INVISIBLE_RE = re.compile(
-    "[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f"
-    "\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
-)
+def _is_bidi_or_invisible(ch: str) -> bool:
+    """Return True for bidi overrides, directional isolates, zero-width chars, BOM, tags, or variation selectors."""
+    cp = ord(ch)
+    return (
+        0x200B <= cp <= 0x200F
+        or 0x202A <= cp <= 0x202E
+        or 0x2060 <= cp <= 0x2069
+        or cp == 0xFEFF
+        or 0xFE00 <= cp <= 0xFE0F
+        or 0xE0000 <= cp <= 0xE007F
+        or 0xE0100 <= cp <= 0xE01EF
+    )
+
+
+def _strip_bidi_and_invisible(text: str) -> str:
+    """Strip bidi, zero-width, tag, and variation-selector codepoints without regex astral ranges."""
+    return "".join(ch for ch in text if not _is_bidi_or_invisible(ch))
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _WHITESPACE_RE = re.compile(r"\s+")
 
@@ -181,7 +192,7 @@ def sanitize_external_text(text: str | None, field_kind: str = "title") -> str |
         return None
     max_len = FIELD_MAX_LENGTHS.get(field_kind, 500)
     cleaned = unicodedata.normalize("NFKC", str(text))
-    cleaned = _BIDI_AND_INVISIBLE_RE.sub("", cleaned)
+    cleaned = _strip_bidi_and_invisible(cleaned)
     cleaned = _CONTROL_RE.sub(" ", cleaned)
     cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
     if len(cleaned) > max_len:
@@ -210,7 +221,7 @@ def sanitize_fts5_query(raw_query: str, max_tokens: int = 24, max_chars: int = 5
     if not raw_query or not raw_query.strip():
         return ""
     text = unicodedata.normalize("NFKC", raw_query)
-    text = _BIDI_AND_INVISIBLE_RE.sub("", text)
+    text = _strip_bidi_and_invisible(text)
     text = _CONTROL_RE.sub(" ", text).strip()
     if len(text) > max_chars:
         text = text[:max_chars]
