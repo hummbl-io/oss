@@ -798,4 +798,3 @@ Built by [HUMMBL](https://hummbl.io). Base120 powers the cognitive layer behind 
 - X/Twitter: [@ReubenBowlby](https://x.com/ReubenBowlby)
 - LinkedIn: [reuben-bowlby](https://www.linkedin.com/in/reuben-bowlby/)
 - Website: [hummbl.io](https://www.hummbl.io)
-

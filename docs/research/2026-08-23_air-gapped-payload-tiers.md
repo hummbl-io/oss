@@ -8,7 +8,7 @@
 
 ## 1. Where Does the 5.1 MB Come From?
 
-In the 5.1 MB package, **88% of the weight is a single file: `tla2tools.jar` (4.5 MB)**, which is the pre-compiled Java model checker toolchain. 
+In the 5.1 MB package, **88% of the weight is a single file: `tla2tools.jar` (4.5 MB)**, which is the pre-compiled Java model checker toolchain.
 
 If we remove the Java toolchain and evaluate the **actual HUMMBL software code**, the payload drops drastically:
 

@@ -203,10 +203,11 @@ in the publish workflow and fails closed on a missing or stale lock.
 1. `git fetch origin` — ensure local refs are current
 2. `git rebase origin/main` — PR branch starts from latest
 3. Run tests for the affected package(s)
-4. If runtime dependencies changed, regenerate `requirements.lock` for the affected package(s) (`python .github/scripts/package_parity.py lock <package>`)
-5. If any dependency, extra, or build-system requirement changed, regenerate `requirements-build.lock` (`python .github/scripts/lock_build_env.py lock <package>`)
-6. Verify no internal docs (handoffs, AARs, receipts, trackers) are in the public repo
-7. If the package set changed: README, this file, `docs/architecture/PACKAGES.md`, CI matrix, publish tag filter
+4. If Python files changed, run `ruff check` on the affected package(s) and `arbiter diff . --base origin/<base-branch> --profile oss --fail-under 70 --noise-threshold 50` locally before pushing (matches `.github/workflows/arbiter-quality-gate.yml`)
+5. If runtime dependencies changed, regenerate `requirements.lock` for the affected package(s) (`python .github/scripts/package_parity.py lock <package>`)
+6. If any dependency, extra, or build-system requirement changed, regenerate `requirements-build.lock` (`python .github/scripts/lock_build_env.py lock <package>`)
+7. Verify no internal docs (handoffs, AARs, receipts, trackers) are in the public repo
+8. If the package set changed: README, this file, `docs/architecture/PACKAGES.md`, CI matrix, publish tag filter
 
 ## PR review protocol
 

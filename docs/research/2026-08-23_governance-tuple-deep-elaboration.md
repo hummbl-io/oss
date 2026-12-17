@@ -62,7 +62,7 @@ If an adversary attempts to retroactively alter a single bit in the historical s
 One of the greatest hazards in autonomous swarms is **Capability Escalation** (an agent delegating more permissions to a subagent than the parent possessed).
 
 ### 3.1 Theorem (Monotonic Capability Decay)
-Let $D_{\text{parent}}$ be a token granting tool set $\mathcal{P}_{\text{parent}}$ with depth $d_{\text{parent}}$. Let $D_{\text{child}}$ be a sub-token issued by the parent. 
+Let $D_{\text{parent}}$ be a token granting tool set $\mathcal{P}_{\text{parent}}$ with depth $d_{\text{parent}}$. Let $D_{\text{child}}$ be a sub-token issued by the parent.
 
 KRINEIA enforces the invariant:
 

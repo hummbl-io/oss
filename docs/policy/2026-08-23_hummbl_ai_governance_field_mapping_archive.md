@@ -1,10 +1,12 @@
 # HUMMBL AI Governance Field Mapping & Provider-Neutral Agent Architecture
 ## Conversation Preservation Record and Research Archive
 
-**Date:** 2026-08-23  
-**Time context:** Morning session, America/New_York  
-**Purpose:** Preserve the context, research findings, architecture reasoning, terminology distinctions, corrections, open questions, and proposed next steps developed in this conversation.  
-**Status:** Working research record; not a final specification.  
+**Date:** 2026-08-23
+**Time context:** Morning session, America/New_York
+**Purpose:** Preserve the context, research findings, architecture reasoning, terminology distinctions, corrections, open questions, and proposed next steps developed in this conversation.
+**Status:** Working research record; not a final specification.
+> **Archived snapshot (agents#2712):** conversation-preservation record; repeated H1 headings and formatting anomalies are intentional archive structure, exempt from Markdown hygiene norms.
+
 **Primary themes:** HUMMBL OSS, AI governance open questions, field mapping, surveys, provider adapters, plugins, skills, MCP, local/remote execution boundaries, provider neutrality, and a detailed normalization of Google’s AI/agent ecosystem.
 
 ---
@@ -3316,164 +3318,164 @@ The following sources were used to verify and harden the conversation.
 
 ## HUMMBL
 
-1. HUMMBL — Control and proof for agentic AI  
+1. HUMMBL — Control and proof for agentic AI
    https://hummbl.io/
 
-2. HUMMBL Research  
+2. HUMMBL Research
    https://hummbl.io/research
 
-3. HUMMBL Method  
+3. HUMMBL Method
    https://hummbl.io/method
 
-4. HUMMBL Delegation Tokens  
+4. HUMMBL Delegation Tokens
    https://hummbl.io/primitives/delegation-tokens
 
-5. HUMMBL Playground / Base120  
+5. HUMMBL Playground / Base120
    https://hummbl.io/playground
 
 ---
 
 ## AI governance / open questions
 
-6. Google DeepMind — Exploring institutions for global AI governance  
+6. Google DeepMind — Exploring institutions for global AI governance
    https://deepmind.google/blog/exploring-institutions-for-global-ai-governance/
 
-7. Allan Dafoe — AI Governance: A Research Agenda  
+7. Allan Dafoe — AI Governance: A Research Agenda
    https://cdn.governance.ai/GovAI-Research-Agenda.pdf
 
-8. GovAI Annual Report 2018 description of the research agenda  
+8. GovAI Annual Report 2018 description of the research agenda
    https://www.governance.ai/post/govai-annual-report-2018
 
-9. Google DeepMind — Securing the future of AI agents  
+9. Google DeepMind — Securing the future of AI agents
    https://deepmind.google/blog/securing-the-future-of-ai-agents/
 
-10. Google DeepMind — Conjecture Machines / validation bottleneck  
+10. Google DeepMind — Conjecture Machines / validation bottleneck
     https://deepmind.google/public-policy/conjecture-machines-ai-agents-and-the-new-validation-bottleneck-in-science/
 
-11. Google DeepMind — From AGI to ASI  
+11. Google DeepMind — From AGI to ASI
     https://deepmind.google/research/publications/239142/
 
 ---
 
 ## MCP
 
-12. MCP 2025 Streamable HTTP / stdio transports  
+12. MCP 2025 Streamable HTTP / stdio transports
     https://modelcontextprotocol.io/specification/2025-06-18/basic/transports
 
-13. MCP 2026-07-28 specification release notes  
+13. MCP 2026-07-28 specification release notes
     https://blog.modelcontextprotocol.io/posts/2026-07-28/
 
-14. MCP roadmap, post-2026-07-28 transport direction  
+14. MCP roadmap, post-2026-07-28 transport direction
     https://blog.modelcontextprotocol.io/posts/mcp-roadmap/
 
 ---
 
 ## Google AI / agents
 
-15. Google AI Studio Build mode  
+15. Google AI Studio Build mode
     https://ai.google.dev/gemini-api/docs/aistudio-build-mode
 
-16. Gemini API  
+16. Gemini API
     https://ai.google.dev/gemini-api/docs
 
-17. Gemini Interactions API overview  
+17. Gemini Interactions API overview
     https://ai.google.dev/gemini-api/docs/interactions-overview
 
-18. Migration to Interactions API  
+18. Migration to Interactions API
     https://ai.google.dev/gemini-api/docs/migrate-to-interactions
 
-19. Background execution  
+19. Background execution
     https://ai.google.dev/gemini-api/docs/background-execution
 
-20. Gemini remote MCP / function calling  
+20. Gemini remote MCP / function calling
     https://ai.google.dev/gemini-api/docs/function-calling
 
-21. Managed Agents overview  
+21. Managed Agents overview
     https://ai.google.dev/gemini-api/docs/agents
 
-22. Antigravity managed agent  
+22. Antigravity managed agent
     https://ai.google.dev/gemini-api/docs/antigravity-agent
 
-23. Building managed agents  
+23. Building managed agents
     https://ai.google.dev/gemini-api/docs/custom-agents
 
-24. Google Antigravity announcement  
+24. Google Antigravity announcement
     https://developers.googleblog.com/build-with-google-antigravity-our-new-agentic-development-platform/
 
-25. Antigravity 2.0  
+25. Antigravity 2.0
     https://www.antigravity.google/product/antigravity-2
 
-26. Gemini CLI → Antigravity CLI transition  
+26. Gemini CLI → Antigravity CLI transition
     https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/
 
-27. Antigravity plugins  
+27. Antigravity plugins
     https://antigravity.google/docs/plugins/
 
-28. Antigravity CLI plugins / skills / hooks  
+28. Antigravity CLI plugins / skills / hooks
     https://antigravity.google/docs/cli/plugins
 
-29. Conductor → Antigravity plugin  
+29. Conductor → Antigravity plugin
     https://developers.googleblog.com/evolving-spec-driven-development-conductor-now-supports-antigravity/
 
-30. Agent Plugins 1.0.0  
+30. Agent Plugins 1.0.0
     https://developers.googleblog.com/agent-plugins-package-your-skills-tools-and-more/
 
-31. Agents CLI templates  
+31. Agents CLI templates
     https://google.github.io/agents-cli/guide/templates/
 
-32. Agents CLI quickstart tutorial  
+32. Agents CLI quickstart tutorial
     https://google.github.io/agents-cli/guide/quickstart-tutorial/
 
-33. Agents CLI development guide  
+33. Agents CLI development guide
     https://google.github.io/agents-cli/guide/development/
 
-34. Agents CLI skills  
+34. Agents CLI skills
     https://google.github.io/agents-cli/reference/skills/
 
-35. Agents CLI command reference  
+35. Agents CLI command reference
     https://google.github.io/agents-cli/cli/
 
-36. Gemini Enterprise Agent Platform introduction  
+36. Gemini Enterprise Agent Platform introduction
     https://cloud.google.com/blog/products/ai-machine-learning/introducing-gemini-enterprise-agent-platform
 
-37. Gemini Enterprise Agent Platform latest overview  
+37. Gemini Enterprise Agent Platform latest overview
     https://cloud.google.com/blog/products/ai-machine-learning/whats-new-in-gemini-enterprise-agent-platform
 
-38. Gemini Enterprise Agent Platform release notes  
+38. Gemini Enterprise Agent Platform release notes
     https://docs.cloud.google.com/gemini-enterprise-agent-platform/release-notes
 
-39. Gemini Enterprise Agent Platform remote MCP server  
+39. Gemini Enterprise Agent Platform remote MCP server
     https://cloud.google.com/blog/products/ai-machine-learning/gemini-enterprise-agent-platform-remote-mcp-server/
 
-40. Google Developer’s Guide to AI Agent Protocols  
+40. Google Developer’s Guide to AI Agent Protocols
     https://developers.googleblog.com/developers-guide-to-ai-agent-protocols/
 
-41. Firebase Studio sunset and migration  
+41. Firebase Studio sunset and migration
     https://firebase.google.com/docs/studio/migrating-project
 
-42. Jules homepage  
+42. Jules homepage
     https://jules.google/
 
-43. Jules FAQ  
+43. Jules FAQ
     https://jules.google/docs/faq/
 
-44. Jules MCP support  
+44. Jules MCP support
     https://jules.google/docs/changelog/2026-02-02/
 
 ---
 
 ## Google Forms
 
-45. Google Forms branching  
+45. Google Forms branching
     https://support.google.com/docs/answer/141062
 
-46. Google Forms → Google Sheets responses  
+46. Google Forms → Google Sheets responses
     https://support.google.com/docs/answer/2917686
 
-47. Google Forms general documentation  
+47. Google Forms general documentation
     https://support.google.com/docs/answer/6281888
 
-48. Google Forms sharing updates  
+48. Google Forms sharing updates
     https://support.google.com/docs/answer/16319311
 
 ---
@@ -3482,25 +3484,25 @@ The following sources were used to verify and harden the conversation.
 
 The following should not be silently promoted to settled facts without a separate research pass:
 
-1. **The final HUMMBL ontology.**  
+1. **The final HUMMBL ontology.**
    This chat generated candidates, not a final ontology.
 
-2. **The exact meaning/name of “Rum’s field mapping.”**  
+2. **The exact meaning/name of “Rum’s field mapping.”**
    The phrase was spoken but not formally defined.
 
-3. **The precise boundary between ADK and Genkit.**  
+3. **The precise boundary between ADK and Genkit.**
    “Agent-first” vs “application-first” is a useful working distinction, not an official universal law.
 
-4. **Whether every provider’s “skill” is semantically equivalent.**  
+4. **Whether every provider’s “skill” is semantically equivalent.**
    There is strong convergence, but semantics and lifecycle still differ.
 
-5. **Whether “plugin” deserves a canonical cross-provider primitive.**  
+5. **Whether “plugin” deserves a canonical cross-provider primitive.**
    It may be better modeled as packaging metadata.
 
-6. **Whether local/remote MCP should be exposed as user-facing categories.**  
+6. **Whether local/remote MCP should be exposed as user-facing categories.**
    They are useful operational categories but are not the same as transport identity.
 
-7. **Any novelty claim about the user’s field-mapping approach.**  
+7. **Any novelty claim about the user’s field-mapping approach.**
    The architecture is distinctive, but novelty requires a formal prior-art search.
 
 ---

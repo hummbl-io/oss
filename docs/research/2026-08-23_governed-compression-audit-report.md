@@ -4,13 +4,13 @@
 **Published PyPI Designation:** `governed-compression` (v0.1.0)  
 **License:** Apache 2.0  
 **Test Status:** ✅ **14/14 tests passing** (`pytest tests/ -v` passed in 0.23s)  
-**Date:** August 2026  
+**Date:** August 2026
 
 ---
 
 ## 1. What is `governed-compression`?
 
-`governed-compression` is a specialized research and implementation surface for **governed vector and KV-cache quantization**. 
+`governed-compression` is a specialized research and implementation surface for **governed vector and KV-cache quantization**.
 
 While mainstream machine learning focuses on unconstrained lossy compression (such as TurboQuant, QJL, and extreme 1-bit / 2-bit quantization), `governed-compression` introduces **tuple-native governance constraints** to verify that quantized KV caches and embeddings preserve semantic invariants and maintain bounded distortion error.
 

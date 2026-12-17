@@ -85,22 +85,22 @@ Audit checkpoints are mandatory approval points in mission workflows that ensure
 ```python
 def enforce_checkpoint(checkpoint: Checkpoint, context: Dict) -> CheckpointStatus:
     """Enforce a checkpoint and return status"""
-    
+
     # Check preconditions
     preconditions_met = check_preconditions(checkpoint.preconditions, context)
     if not preconditions_met:
         return CheckpointStatus.BLOCKED, "Preconditions not met"
-    
+
     # Handle based on checkpoint type
     if checkpoint.checkpoint_type == "MILESTONE":
         # Auto-approve if preconditions met
         return CheckpointStatus.APPROVED, "Milestone reached"
-    
+
     elif checkpoint.checkpoint_type == "APPROVAL":
         # Check if already approved
         if checkpoint.approved_at:
             return CheckpointStatus.APPROVED, "Already approved"
-        
+
         # Check timeout
         if is_timeout(checkpoint):
             if checkpoint.timeout_action == "escalate":
@@ -108,10 +108,10 @@ def enforce_checkpoint(checkpoint: Checkpoint, context: Dict) -> CheckpointStatu
                 return CheckpointStatus.ESCALATED, "Timeout - escalated to operator"
             else:
                 return CheckpointStatus.BLOCKED, "Timeout - blocked"
-        
+
         # Wait for approval
         return CheckpointStatus.PENDING, "Awaiting approval"
-    
+
     elif checkpoint.checkpoint_type == "VALIDATION":
         # Check evidence validation
         validation_passed = validate_evidence(checkpoint, context)
@@ -120,12 +120,12 @@ def enforce_checkpoint(checkpoint: Checkpoint, context: Dict) -> CheckpointStatu
         else:
             escalate_checkpoint(checkpoint)
             return CheckpointStatus.ESCALATED, "Evidence validation failed - escalated"
-    
+
     elif checkpoint.checkpoint_type == "ESCALATION":
         # Always escalate to operator
         escalate_checkpoint(checkpoint)
         return CheckpointStatus.ESCALATED, "Escalated to operator"
-    
+
     else:
         return CheckpointStatus.BLOCKED, f"Unknown checkpoint type: {checkpoint.checkpoint_type}"
 ```
@@ -165,7 +165,7 @@ workflow:
   - step: initialize_mission
     agent: compliance_analyst
     outputs: {}
-  
+
   - step: assess_controls
     agent: compliance_analyst
     outputs: {}
@@ -176,7 +176,7 @@ workflow:
       preconditions:
         - type: controls_assessed
           min_controls: 90
-  
+
   - step: collect_evidence
     agent: evidence_collector
     outputs:
@@ -190,7 +190,7 @@ workflow:
           min_evidence_count: 3
         - type: validation_passed
           evidence_refs: ["ev_001", "ev_002", "ev_003"]
-  
+
   - step: configure_system
     agent: system_admin
     outputs: {}
@@ -203,7 +203,7 @@ workflow:
           reason: System configuration changes require operator approval
       timeout_seconds: 3600
       timeout_action: escalate
-  
+
   - step: generate_report
     agent: report_generator
     outputs:
@@ -330,12 +330,12 @@ def escalate_checkpoint(
 ```python
 def monitor_checkpoints(interval_seconds: int = 60):
     """Monitor checkpoint status and handle timeouts"""
-    
+
     while True:
         try:
             # Check for pending checkpoints
             pending_checkpoints = get_pending_checkpoints()
-            
+
             for checkpoint in pending_checkpoints:
                 # Check timeout
                 if is_timeout(checkpoint):
@@ -343,15 +343,15 @@ def monitor_checkpoints(interval_seconds: int = 60):
                         escalate_checkpoint(checkpoint)
                     else:
                         block_checkpoint(checkpoint)
-                
+
                 # Check preconditions
                 preconditions_met = check_preconditions(checkpoint.preconditions, get_context())
                 if preconditions_met and checkpoint.checkpoint_type == "MILESTONE":
                     approve_checkpoint(checkpoint.id, "kernel", "Preconditions met - auto-approved")
-        
+
         except Exception as e:
             logger.error(f"Error monitoring checkpoints: {e}")
-        
+
         # Wait for next interval
         await asyncio.sleep(interval_seconds)
 ```

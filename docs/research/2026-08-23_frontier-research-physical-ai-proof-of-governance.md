@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-As AI moves beyond text chat into **autonomous multi-agent swarms** and **embodied physical systems (robotics, autonomous vehicles, industrial automation)**, conventional "prompt-based safety" has collapsed. 
+As AI moves beyond text chat into **autonomous multi-agent swarms** and **embodied physical systems (robotics, autonomous vehicles, industrial automation)**, conventional "prompt-based safety" has collapsed.
 
 The industry in 2026 is rapidly converging on three structural pillars that mirror HUMMBL’s core architecture:
 

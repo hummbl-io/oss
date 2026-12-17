@@ -19,7 +19,6 @@ Design documents, frameworks, and research digests.
 | [crucible-verdict-vocabulary.md](crucible-verdict-vocabulary.md) | Draft contract: how debate verdicts + PAIDEIA gaps + release-gate decision roll up into one crucible status (SURVIVED/WEAKENED/REFUTED/HOLD) |
 | [psi-ship-to-arcana-topic-spec-mapping.md](psi-ship-to-arcana-topic-spec-mapping.md) | Draft contract: how a PSI Ship-gated innovation becomes an arcana topic-spec input (field mapping + seed schema + push direction) |
 | [quickstart.md](quickstart.md) | From zero to one generated article in ~20 minutes (Ollama + one topic) |
-| [AUDIT-2026-08-23.md](AUDIT-2026-08-23.md) | Repository audit snapshot, 2026-08-23 |
 
 ## Conceptual map
 

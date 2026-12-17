@@ -86,8 +86,8 @@ $$E = \langle \text{ReceiptID}, n_{\text{seq}}, t_{\text{timestamp}}, \Delta S, 
 
 Let $\Sigma$ be the global runtime state, and let an agent propose an action $a$ with intent payload $m$:
 
-$$\text{Evaluate}(T, a, m) = 
-\begin{cases} 
+$$\text{Evaluate}(T, a, m) =
+\begin{cases}
 \text{EMIT}(E) \land \text{EXECUTE}(a), & \text{if } \text{Valid}(C) \land \text{Verify}(D) \land a \in \mathcal{P}_{\text{tools}} \land t \le t_{\text{expires}} \\
 \text{TRIP}(\text{CircuitBreaker}) \land \text{ABORT}, & \text{otherwise}
 \end{cases}$$
