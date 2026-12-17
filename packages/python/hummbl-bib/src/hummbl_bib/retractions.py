@@ -149,6 +149,9 @@ class RetractionWatchStore:
                     "INSERT OR REPLACE INTO retraction_meta(key, value) VALUES ('row_count', ?);",
                     (str(len(rows)),),
                 )
+                conn.execute(
+                    "DELETE FROM retraction_meta WHERE key IN ('etag', 'last_modified');"
+                )
                 if etag:
                     conn.execute(
                         "INSERT OR REPLACE INTO retraction_meta(key, value) VALUES ('etag', ?);",

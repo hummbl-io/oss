@@ -159,11 +159,11 @@ def _parse_crossref_item(item: dict[str, Any]) -> ResolvedCitation:
     )
     abstract = sanitize_external_text(_strip_xml_tags(item.get("abstract")), "abstract")
 
-    # Strict retraction check: only update-to entries with type == "retraction"
+    # Strict retraction check: Crossref places updated-by (type == "retraction") on the retracted work
     retraction_status = RetractionStatus.NONE
     retracted = False
     retraction_reason: str | None = None
-    for upd in item.get("update-to") or []:
+    for upd in item.get("updated-by") or []:
         if isinstance(upd, dict) and str(upd.get("type", "")).lower() == "retraction":
             retraction_status = RetractionStatus.RETRACTED
             retracted = True

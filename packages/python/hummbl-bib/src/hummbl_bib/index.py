@@ -199,16 +199,19 @@ class LocalBibliographyIndex:
                             raise ValueError(f"Duplicate bibkey {e.bibkey!r} within shard {rel!r}")
                         seen_in_shard.add(e.bibkey)
                     if entries:
-                        placeholders = ",".join("?" for _ in entries)
-                        conflict = conn.execute(
-                            f"SELECT bibkey, shard_path FROM entries WHERE bibkey IN ({placeholders}) LIMIT 1;",
-                            [e.bibkey for e in entries],
-                        ).fetchone()
-                        if conflict is not None:
-                            raise ValueError(
-                                f"Duplicate bibkey {conflict['bibkey']!r} in shard {rel!r} "
-                                f"(already indexed in {conflict['shard_path']!r})"
-                            )
+                        bibkeys = [e.bibkey for e in entries]
+                        for start in range(0, len(bibkeys), 500):
+                            batch = bibkeys[start : start + 500]
+                            placeholders = ",".join("?" for _ in batch)
+                            conflict = conn.execute(
+                                f"SELECT bibkey, shard_path FROM entries WHERE bibkey IN ({placeholders}) LIMIT 1;",
+                                batch,
+                            ).fetchone()
+                            if conflict is not None:
+                                raise ValueError(
+                                    f"Duplicate bibkey {conflict['bibkey']!r} in shard {rel!r} "
+                                    f"(already indexed in {conflict['shard_path']!r})"
+                                )
                     conn.executemany(
                         """
                         INSERT OR REPLACE INTO entries(

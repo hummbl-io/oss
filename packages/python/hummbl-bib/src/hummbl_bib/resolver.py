@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable, Sequence
 
+from hummbl_bib.bibtex import synthesize_bibtex
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
     MetadataLicense,
@@ -167,6 +168,17 @@ class BibliographyResolver:
         )
         if not include_abstract or (commercial_safe_only and not citation.abstract_redistributable):
             citation.abstract = None
+            if citation.bibtex and "abstract" in citation.bibtex.lower():
+                citation.bibtex = synthesize_bibtex(
+                    bibkey=citation.citation_id,
+                    entry_type="misc",
+                    title=citation.title,
+                    authors=citation.authors,
+                    year=citation.year,
+                    venue=citation.venue,
+                    doi=citation.doi,
+                    abstract=None,
+                )
         if not include_bibtex:
             citation.bibtex = None
         return citation
