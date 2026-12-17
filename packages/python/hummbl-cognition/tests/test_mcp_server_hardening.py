@@ -52,3 +52,12 @@ def test_ledger_stats_and_reindex_skip_non_object_jsonl_lines(
     reidx = mcp_server.handle_tool("reindex", {})
     assert reidx["reindexed"] is True
     assert reidx["entries_indexed"] == 1
+
+
+def test_ledger_query_passes_bounded_limit_to_reader(tmp_path: Path, monkeypatch) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(mcp_server, "LEDGER_FILE", ledger)
+    for requested, expected in [(51, 51), (600, 500)]:
+        with patch.object(mcp_server, "query_entries", return_value=[]) as reader:
+            mcp_server.handle_tool("ledger_query", {"limit": requested, "agent": "fixture"})
+            reader.assert_called_once_with(ledger_path=str(ledger), limit=expected, agent="fixture")
