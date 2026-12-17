@@ -71,7 +71,7 @@ To achieve complete third-party verifiability, HUMMBL enforces the **Four Pillar
 - A single-command verification script that any security researcher can run in a clean Docker container or air-gapped terminal:
   ```bash
   # Reproduce all HUMMBL mathematical invariants independently
-  git clone https://github.com/hummbl-io/krineia.git (internal repo — fleet members only)
+  git clone https://github.com/hummbl-io/krineia.git  # internal repo — fleet members only
   cd krineia/papers/krineia-invariants/tla
   java -jar tla2tools.jar -modelcheck KRINEIA.tla
   ```

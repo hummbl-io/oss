@@ -118,7 +118,7 @@ namespace ratification.
 
 ```yaml
 issue_admission:
-  target_repo: hummbl-io/hummbl-governance (internal repo — fleet members only)
+  target_repo: hummbl-io/hummbl-governance  # internal repo — fleet members only
   owner_of_record: governance
   title: Define public-safe admission gates for draft PR promotion
   dedupe_terms:
@@ -149,7 +149,7 @@ Gate outcome: `pass` for issue creation.
 
 ```yaml
 issue_admission:
-  target_repo: hummbl-io/hummbl-governance (internal repo — fleet members only)
+  target_repo: hummbl-io/hummbl-governance  # internal repo — fleet members only
   title: Upload the whole private machine context and make PRs
   dedupe_terms: []
   duplicate_status: not_checked

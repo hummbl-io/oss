@@ -42,7 +42,7 @@ This evidence pack addresses all three. It is the credibility pack.
 **How to verify:**
 
 ```bash
-cd hummbl-io/hummbl-production (internal repo — fleet members only)
+cd hummbl-io/hummbl-production  # internal repo — fleet members only
 python3 -c "
 import json, hashlib
 lines = open('_receipts/krineia/primary.jsonl', encoding='utf-8').read().strip().split('\n')
@@ -84,7 +84,7 @@ else:
 **How to verify:**
 
 ```bash
-cd hummbl-io/hummbl-production (internal repo — fleet members only)
+cd hummbl-io/hummbl-production  # internal repo — fleet members only
 python3 -c "
 import json
 data = json.loads(open('web/manifest/claims-provenance.json', encoding='utf-8').read())
@@ -118,7 +118,7 @@ print(f'Claims with invalid status: {len(unverified)}')
 **How to verify:**
 
 ```bash
-cd hummbl-io/hummbl-governance (internal repo — fleet members only)
+cd hummbl-io/hummbl-governance  # internal repo — fleet members only
 python -m pytest --collect-only -q | tail -1  # should show "1234 tests collected"
 python -m pytest -q  # should pass
 ```
@@ -142,7 +142,7 @@ python -m pytest -q  # should pass
 **How to verify:**
 
 ```bash
-cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md (internal repo — fleet members only) | head -60
+cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md | head -60  # internal repo — fleet members only
 # Check the summary table: 113 articles, 23 fulfilled, 19 partial, 71 boundary
 ```
 
@@ -164,7 +164,7 @@ cat hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md (internal repo — fl
 **How to verify:**
 
 ```bash
-cat hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md (internal repo — fleet members only) | head -60
+cat hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md | head -60  # internal repo — fleet members only
 # Check the summary table: ~70 subcategories, 20 fulfilled, 31 partial, 19 boundary
 ```
 
@@ -263,7 +263,7 @@ cat docs/artifacts/CHARTER_hri.md | grep "^## "
 **How to verify:**
 
 ```bash
-curl -s https://api.github.com/repos/hummbl-io/hummbl-governance (internal repo — fleet members only) | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'License: {d[\"license\"][\"spdx_id\"]}')"
+curl -s https://api.github.com/repos/hummbl-io/hummbl-governance | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'License: {d[\"license\"][\"spdx_id\"]}')"  # internal repo — fleet members only
 pip install hummbl-governance  # should install from PyPI
 ```
 
