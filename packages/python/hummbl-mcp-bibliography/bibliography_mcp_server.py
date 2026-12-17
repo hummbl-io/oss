@@ -128,7 +128,9 @@ def _wrap_payload(
             "data": data,
         }
     if extra:
-        body.update(extra)
+        for k, v in extra.items():
+            if k not in body:
+                body[k] = v
     return {"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False)}]}
 
 
@@ -336,8 +338,8 @@ class BibliographyMCPServer:
             raise TypeError("Missing required list argument: items")
         max_batch = 100
         truncated = len(items) > max_batch
-        dropped_count = max(0, len(items) - max_batch)
         bounded_items = [it for it in items[:max_batch] if isinstance(it, dict)]
+        dropped_count = len(items) - len(bounded_items)
         include_bibtex = _as_bool(args.get("include_bibtex"), False)
         # Default include_abstract=False against indirect prompt injection
         include_abstract = _as_bool(args.get("include_abstract"), False)
