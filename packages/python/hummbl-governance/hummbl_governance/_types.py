@@ -879,7 +879,9 @@ def require_type(value: Any, *types: type, field: str = "value") -> Any:
     """
     if not types:
         raise ValueError("require_type requires at least one expected type")
-    if not isinstance(value, types) or (isinstance(value, bool) and bool not in types):
+    if not isinstance(value, types) or (
+        isinstance(value, bool) and int in types and bool not in types
+    ):
         expected = " or ".join(t.__name__ for t in types)
         raise TypeError(f"{field} must be {expected}, got {type(value).__name__}")
     return value

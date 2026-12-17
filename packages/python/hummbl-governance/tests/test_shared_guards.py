@@ -65,6 +65,9 @@ class TestRequireType:
     def test_accepts_bool_when_explicitly_allowed(self) -> None:
         assert require_type(False, bool, field="flag") is False
 
+    def test_accepts_bool_when_object_requested(self) -> None:
+        assert require_type(True, object, field="obj") is True
+
     def test_rejects_mismatched_type(self) -> None:
         with pytest.raises(TypeError, match="schema must be str, got int"):
             require_type(123, str, field="schema")
