@@ -110,10 +110,14 @@ def _configure_stdio_streams(stdin: Any, stdout: Any) -> tuple[Any, Any]:
     )
 
 
-def _wrap_payload(data: Any, contains_untrusted: bool) -> dict[str, Any]:
+def _wrap_payload(
+    data: Any,
+    contains_untrusted: bool,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Wrap MCP tool output in a structural untrusted-data envelope when L2 data is present."""
     if contains_untrusted:
-        body: Any = {
+        body: dict[str, Any] = {
             "untrusted_external_data": True,
             "notice": UNTRUSTED_DATA_NOTICE,
             "data": data,
@@ -123,6 +127,8 @@ def _wrap_payload(data: Any, contains_untrusted: bool) -> dict[str, Any]:
             "untrusted_external_data": False,
             "data": data,
         }
+    if extra:
+        body.update(extra)
     return {"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False)}]}
 
 
@@ -328,7 +334,10 @@ class BibliographyMCPServer:
         items = args.get("items")
         if not isinstance(items, list):
             raise TypeError("Missing required list argument: items")
-        bounded_items = [it for it in items[:100] if isinstance(it, dict)]
+        max_batch = 100
+        truncated = len(items) > max_batch
+        dropped_count = max(0, len(items) - max_batch)
+        bounded_items = [it for it in items[:max_batch] if isinstance(it, dict)]
         include_bibtex = _as_bool(args.get("include_bibtex"), False)
         # Default include_abstract=False against indirect prompt injection
         include_abstract = _as_bool(args.get("include_abstract"), False)
@@ -344,6 +353,12 @@ class BibliographyMCPServer:
         return _wrap_payload(
             [r.to_dict(include_bibtex=include_bibtex) for r in results],
             contains_untrusted=has_untrusted,
+            extra={
+                "total_items": len(items),
+                "processed_items": len(bounded_items),
+                "truncated": truncated,
+                "dropped_count": dropped_count,
+            },
         )
 
     def _handle_status(self, _args: dict[str, Any]) -> dict[str, Any]:

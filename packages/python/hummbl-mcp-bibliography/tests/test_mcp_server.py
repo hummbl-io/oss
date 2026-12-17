@@ -177,6 +177,18 @@ def test_mcp_search_and_verify_batch_guardrails(tmp_path: Path) -> None:
     )
     body_batch = json.loads(r_batch["result"]["content"][0]["text"])
     assert body_batch["data"][0]["abstract"] is None
+    assert body_batch["truncated"] is False
+    assert body_batch["dropped_count"] == 0
+
+    # Batch truncation metadata when items > 100
+    many_items = [{"doi": "10.1017/cbo9780511803161"} for _ in range(105)]
+    r_trunc = _call_tool(srv, "bib_verify_batch", {"items": many_items}, req_id=3)
+    body_trunc = json.loads(r_trunc["result"]["content"][0]["text"])
+    assert body_trunc["total_items"] == 105
+    assert body_trunc["processed_items"] == 100
+    assert body_trunc["truncated"] is True
+    assert body_trunc["dropped_count"] == 5
+    assert len(body_trunc["data"]) == 100
 
 
 def test_mcp_taxonomy_grounding_flat_and_nested(tmp_path: Path) -> None:
