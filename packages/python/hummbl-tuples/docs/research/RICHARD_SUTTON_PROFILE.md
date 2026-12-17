@@ -24,21 +24,21 @@ For HUMMBL, that is a strong warning against turning Base120 or BaseN into a cle
 
 ## Primary Sources
 
-- `Learning to Predict by the Methods of Temporal Differences`
+- `Learning to Predict by the Methods of Temporal Differences`\
   https://jmvidal.cse.sc.edu/library/sutton88a.pdf
-- `Predictive Representations of State`
+- `Predictive Representations of State`\
   https://papers.neurips.cc/paper/1983-predictive-representations-of-state.pdf
-- `Temporal-Difference Networks`
+- `Temporal-Difference Networks`\
   https://arxiv.org/abs/1504.05539
-- `The Bitter Lesson`
+- `The Bitter Lesson`\
   https://www.incompleteideas.net/IncIdeas/BitterLesson.html
-- `The Quest for a Common Model of the Intelligent Decision Maker`
+- `The Quest for a Common Model of the Intelligent Decision Maker`\
   https://incompleteideas.net/papers/RLDM22-quest-common-model.pdf
-- `Reward and Related`
+- `Reward and Related`\
   https://incompleteideas.net/Talks/reward-hypothesis.pdf
-- `Reward-Respecting Subtasks for Model-Based Reinforcement Learning`
+- `Reward-Respecting Subtasks for Model-Based Reinforcement Learning`\
   https://arxiv.org/abs/2202.03466
-- `Multi-Step Average-Reward Prediction via Differential TD(lambda)`
+- `Multi-Step Average-Reward Prediction via Differential TD(lambda)`\
   https://incompleteideas.net/papers/RLDM22-NS-Differential_TDlambda.pdf
 
 ## What HUMMBL Should Borrow
@@ -58,13 +58,13 @@ For HUMMBL, that is a strong warning against turning Base120 or BaseN into a cle
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN
+- Base120 / BaseN\
   Sutton argues against over-encoding human knowledge; BaseN should be a flexible reasoning-control layer, not a frozen theory of intelligence.
-- tuples / governance
+- tuples / governance\
   Tuples can record prediction, evaluation, reward structure, and evidence so experience becomes inspectable.
-- world models / reasoning traces
+- world models / reasoning traces\
   His work strongly supports predictive representation and internal evaluation as distinct from surface reasoning traces.
-- readiness / BKI / mission-governed operation
+- readiness / BKI / mission-governed operation\
   His common-model framing reinforces input/output/goal plus internal evaluation and world model, which aligns with a disciplined readiness layer.
 
 ## Ranking Snapshot
