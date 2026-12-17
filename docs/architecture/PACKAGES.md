@@ -2,7 +2,7 @@
 **Scope:** Packages in this monorepo and their public release state.
 Internal migration planning, unpublished-repo inventories, and org-wide
 scan results stay private.
-**Tree inventory updated:** 2026-11-09, `packages/python/` = 49 packages.
+**Tree inventory updated:** 2026-12-16, `packages/python/` = 50 packages.
 Release verification dates are recorded separately below. The two new
 imports are source-only entries and do not authorize a PyPI release.
 Versions below are `pyproject.toml` on `main`.
@@ -39,7 +39,7 @@ Tree versions and the nine listed live PyPI versions checked 2026-10-02 UTC. Mat
 | `hummbl-bif` | 1.0.1 | 1.0.1 | Batch Ingestion Framework. |
 | `hummbl-tuples` | 0.2.2 | 0.2.2 | Typed tuples. Empty `project_urls` on live metadata as of 2026-08-31. `0.2.2` renames VERUM→Krineia in README/spec; includes the 0.2.1 wheel-contents fix. |
 | `hummbl-bus` | 0.2.1 | 0.2.1 | TSV coordination bus. Published 0.2.1 has the canonical `python/hummbl-bus/v0.2.1` tag. The historical 0.2.0 missing-tag gap remains documented in `docs/operations/RELEASE.md`; future releases must follow its tag contract. |
-| `hummbl-cognition` | 0.1.0 | 0.1.0 | CLP + Open Brain. Live license field may still say MIT vs tree Apache-2.0. |
+| `hummbl-cognition` | 0.2.0 | 0.2.0 | CLP + Open Brain. Live license field may still say MIT vs tree Apache-2.0. |
 | `governed-compression` | 0.1.0 | 0.1.0 | Compression experiments. Live summary may still say "Private research surface". |
 | `hummbl` | 0.1.0 | 0.1.0 | Shipped 2026-08-25. |
 | `hummbl-kernel` | 0.1.0 | 0.1.0 | Shipped 2026-08-25. |
@@ -85,6 +85,7 @@ Tree versions and the nine listed live PyPI versions checked 2026-10-02 UTC. Mat
 | `hummbl-agent-governance` | 0.2.0 | Deterministic Runtime Safety Primitives for Multi-Agent AI Fleets |
 | `hummbl-eval` | 0.1.0 | Evidence-governed evaluation contracts for compositional Human-AI systems |
 | `hummbl-gitops` | 0.1.0 | Bidirectional multi-agent peer-review GitOps loop |
+| `hummbl-bib` | 0.1.0 | Local-first federated epistemic bibliography resolver (WAL SQLite FTS5 + offline Retraction Watch + 4-provider L2 fallback) |
 | `wags` | 0.2.0 | Polyglot, air-gappable multi-agent peer review protocol |
 ### Excluded (not HUMMBL's)
 | Package | Version | Owner | Notes |

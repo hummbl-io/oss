@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from hummbl_governance._types import resolve_within
 from hummbl_governance.regulatory_context import RegulatoryContext
 
 
@@ -361,26 +362,13 @@ class AuthorityEngine:
         role_charters_dir: Path | None,
     ) -> AuthorityCheck:
         """Fallback: check authority against markdown charter files."""
-        if (
-            not isinstance(role_id, str)
-            or not role_id.strip()
-            or "/" in role_id
-            or "\\" in role_id
-            or ".." in role_id
-            or "\x00" in role_id
-        ):
-            return AuthorityCheck(
-                permitted=False,
-                reason=f"Invalid role_id for charter lookup: {role_id!r}",
-            )
-        base_dir = (role_charters_dir or Path("_internal/governance/ai-roles")).resolve()
-        charter_path = (base_dir / f"{role_id}.md").resolve()
+        base_dir = role_charters_dir or Path("_internal/governance/ai-roles")
         try:
-            charter_path.relative_to(base_dir)
-        except ValueError:
+            charter_path = resolve_within(base_dir, role_id, suffix=".md", field="role_id")
+        except ValueError as exc:
             return AuthorityCheck(
                 permitted=False,
-                reason=f"Role charter path escapes charters directory: {role_id!r}",
+                reason=str(exc),
             )
         if not charter_path.exists():
             return AuthorityCheck(

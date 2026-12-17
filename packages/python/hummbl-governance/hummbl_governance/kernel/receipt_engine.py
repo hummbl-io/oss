@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .._types import resolve_within
 from .invariants import KernelInvariant, KernelPanic
 
 logger = logging.getLogger(__name__)
@@ -114,22 +115,7 @@ class ReceiptEngine:
 
     def _receipt_file_for_agent(self, agent_id: str) -> Path:
         """Resolve an agent's JSONL path strictly inside self.receipts_dir."""
-        if (
-            not isinstance(agent_id, str)
-            or not agent_id.strip()
-            or "/" in agent_id
-            or "\\" in agent_id
-            or ".." in agent_id
-            or "\x00" in agent_id
-        ):
-            raise ValueError(f"Invalid agent_id for receipt path: {agent_id!r}")
-        base = self.receipts_dir.resolve()
-        candidate = (base / f"{agent_id}.jsonl").resolve()
-        try:
-            candidate.relative_to(base)
-        except ValueError as exc:
-            raise ValueError(f"agent_id escapes receipts_dir: {agent_id!r}") from exc
-        return candidate
+        return resolve_within(self.receipts_dir, agent_id, suffix=".jsonl", field="agent_id")
 
     def register_agent_key(self, agent_id: str, key: bytes) -> None:
         """Bind a dedicated signing key to a specific agent_id (non-shared attribution)."""

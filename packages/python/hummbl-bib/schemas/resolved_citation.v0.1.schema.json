@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hummbl.io/schemas/bibliography/resolved_citation.v0.1.schema.json",
+  "title": "HUMMBL Resolved Citation v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "citation_id",
+    "resolution_status",
+    "metadata_match",
+    "doi",
+    "title",
+    "authors",
+    "year",
+    "venue",
+    "abstract",
+    "tier",
+    "origin",
+    "in_corpus",
+    "ephemeral",
+    "corpus_digest",
+    "retrieved_at",
+    "retraction_status",
+    "retracted",
+    "retraction_reason",
+    "metadata_license",
+    "abstract_redistributable",
+    "reliability_grade",
+    "l0_available",
+    "l0_notes",
+    "untrusted_external_text",
+    "error"
+  ],
+  "properties": {
+    "citation_id": { "type": "string" },
+    "resolution_status": {
+      "type": "string",
+      "enum": ["VERIFIED", "NOT_FOUND", "UNAVAILABLE"]
+    },
+    "metadata_match": {
+      "type": "string",
+      "enum": ["exact", "partial", "mismatch", "unchecked"]
+    },
+    "doi": { "type": ["string", "null"] },
+    "title": { "type": ["string", "null"] },
+    "authors": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "year": { "type": ["integer", "null"] },
+    "venue": { "type": ["string", "null"] },
+    "abstract": { "type": ["string", "null"] },
+    "tier": { "type": ["string", "null"] },
+    "origin": { "type": "string" },
+    "in_corpus": { "type": "boolean" },
+    "ephemeral": { "type": "boolean" },
+    "corpus_digest": { "type": ["string", "null"] },
+    "retrieved_at": { "type": ["string", "null"] },
+    "retraction_status": {
+      "type": "string",
+      "enum": ["retracted", "expression_of_concern", "reinstated", "none", "unknown"]
+    },
+    "retracted": { "type": ["boolean", "null"] },
+    "retraction_reason": { "type": ["string", "null"] },
+    "metadata_license": {
+      "type": "string",
+      "enum": ["cc0", "cc_by", "non_commercial", "custom_tos", "unknown"]
+    },
+    "abstract_redistributable": { "type": "boolean" },
+    "reliability_grade": { "type": "string" },
+    "l0_available": { "type": "boolean" },
+    "l0_notes": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "untrusted_external_text": { "type": "boolean" },
+    "error": { "type": ["string", "null"] },
+    "bibtex": { "type": ["string", "null"] }
+  }
+}

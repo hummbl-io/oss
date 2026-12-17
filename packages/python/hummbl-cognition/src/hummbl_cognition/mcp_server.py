@@ -391,7 +391,7 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         limit = _clamp_int(arguments.get("limit", 20), default=20, minimum=0, maximum=500)
         try:
             entries = (
-                list(query_entries(ledger_path=str(LEDGER_FILE), **kwargs))[:limit]
+                list(query_entries(ledger_path=str(LEDGER_FILE), limit=limit, **kwargs))[:limit]
                 if limit > 0
                 else []
             )

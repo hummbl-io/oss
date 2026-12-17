@@ -795,6 +795,6 @@ Built by [HUMMBL](https://hummbl.io). Base120 powers the cognitive layer behind 
 **Reuben Bowlby** — Founder, [HUMMBL](https://github.com/hummbl-io)
 
 - GitHub: [@hummbl-io](https://github.com/hummbl-io)
-- X/Twitter: [@ReubenBowlby](https://x.com/ReubenBowlby)
+- X/Twitter: [@rpbx429](https://x.com/rpbx429)
 - LinkedIn: [reuben-bowlby](https://www.linkedin.com/in/reuben-bowlby/)
 - Website: [hummbl.io](https://www.hummbl.io)
