@@ -6,9 +6,9 @@
 **Supersedes:** hummbl-governance `docs/reference/COORDINATION_LEXICON.md` (2026-03-02, stale)
 **Related:**
 - `DOCTRINE.md` §2 (6 terms, incomplete — needs update to reference this doc)
-- `rules/bus-lexicon.md` in the private `hummbl-io/agents` repository (244 lines, CANONICAL operational source — this doc formalizes what that doc governs)
-- `rules/bus-protocol.md` in the private `hummbl-io/agents` repository (68 lines, CANONICAL protocol mechanics)
-- `ROSTER.md` in the private `hummbl-io/agents` repository (201 lines, CANONICAL agent identities)
+- `rules/bus-lexicon.md` in the private `hummbl-io/agents` repository (872 lines, CANONICAL operational source — this doc formalizes what that doc governs)
+- `rules/bus-protocol.md` in the private `hummbl-io/agents` repository (86 lines, CANONICAL protocol mechanics)
+- `ROSTER.md` in the private `hummbl-io/agents` repository (421 lines, CANONICAL agent identities)
 - `FLEET_VOCABULARY_MAP.md` (fleet-facing index of all vocabulary surfaces)
 
 ---
@@ -174,7 +174,7 @@ classification.**
 
 ### 1.7 Existing Operational Lexicon (exploration finding)
 
-A 244-line operational lexicon already exists at `rules/bus-lexicon.md`
+A 872-line operational lexicon already exists at `rules/bus-lexicon.md`
 in the private `hummbl-io/agents` repository (codified 2026-05-01). This document was not
 known when §1.1-1.5 were written. It is the **de facto canonical source** for
 bus protocol vocabulary and is loaded as a rule for all agents.
