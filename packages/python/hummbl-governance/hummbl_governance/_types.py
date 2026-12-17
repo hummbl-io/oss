@@ -33,6 +33,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum, auto
+from pathlib import Path
 from typing import Any, Literal
 
 
@@ -830,3 +831,57 @@ class DPIADocument:
         lines.append("")
 
         return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Shared input-validation guards (oss#656)
+# ---------------------------------------------------------------------------
+
+
+def resolve_within(
+    base: Path | str,
+    name: str,
+    *,
+    suffix: str = "",
+    field: str = "name",
+) -> Path:
+    """Resolve ``base / f"{name}{suffix}"`` and ensure it stays strictly inside ``base``.
+
+    Rejects non-string, blank, ``"."``/``".."``, path-separator, and NUL-byte
+    inputs, as well as symlink or traversal escapes outside ``base``.
+    """
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or name.strip() in (".", "..")
+        or "/" in name
+        or "\\" in name
+        or ".." in name
+        or "\x00" in name
+    ):
+        raise ValueError(f"Invalid {field} for path resolution: {name!r}")
+    resolved_base = Path(base).resolve()
+    candidate = (resolved_base / f"{name}{suffix}").resolve()
+    try:
+        candidate.relative_to(resolved_base)
+    except ValueError as exc:
+        raise ValueError(f"{field} escapes base directory: {name!r}") from exc
+    if candidate == resolved_base:
+        raise ValueError(f"{field} resolves to base directory: {name!r}")
+    return candidate
+
+
+def require_type(value: Any, *types: type, field: str = "value") -> Any:
+    """Validate that ``value`` is an instance of one of ``types``.
+
+    Rejects ``bool`` when ``int`` is requested unless ``bool`` is explicitly
+    included in ``types``.
+    """
+    if not types:
+        raise ValueError("require_type requires at least one expected type")
+    if not isinstance(value, types) or (
+        isinstance(value, bool) and int in types and bool not in types
+    ):
+        expected = " or ".join(t.__name__ for t in types)
+        raise TypeError(f"{field} must be {expected}, got {type(value).__name__}")
+    return value
