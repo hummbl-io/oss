@@ -314,7 +314,9 @@ def _parse_openalex_work(work: dict[str, Any]) -> ResolvedCitation:
         retracted=is_retracted,
         retraction_reason=retraction_reason,
         metadata_license=MetadataLicense.CC0,
-        abstract_redistributable=True,
+        # OpenAlex omits plaintext abstracts for legal constraints; the
+        # inverted-index reconstruction must not be treated as redistributable.
+        abstract_redistributable=False,
         reliability_grade="ungraded",
         l0_available=False,
         l0_notes=[],
@@ -567,7 +569,7 @@ def _parse_arxiv_atom(xml_bytes: bytes) -> list[ResolvedCitation]:
                 retracted=None,
                 retraction_reason=None,
                 metadata_license=MetadataLicense.CC0,
-                abstract_redistributable=True,
+                abstract_redistributable=False,
                 reliability_grade="ungraded",
                 l0_available=False,
                 l0_notes=[],

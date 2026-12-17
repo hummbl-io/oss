@@ -116,7 +116,7 @@ def _sha256_file(path: Path) -> str:
 
 def _connect_wal(db_path: Path, readonly: bool = False) -> sqlite3.Connection:
     if readonly:
-        uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
+        uri = db_path.resolve().as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=5.0)
         conn.execute("PRAGMA busy_timeout=5000;")
     else:
