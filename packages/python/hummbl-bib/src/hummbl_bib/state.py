@@ -292,6 +292,15 @@ class RuntimeStateStore:
             conn.execute("BEGIN IMMEDIATE;")
             conn.execute(
                 """
+                DELETE FROM http_cache
+                WHERE cache_key IN (
+                    SELECT cache_key FROM http_cache WHERE expires_at <= ? LIMIT 100
+                );
+                """,
+                (now,),
+            )
+            conn.execute(
+                """
                 INSERT OR REPLACE INTO http_cache(cache_key, status, payload_json, expires_at, updated_at)
                 VALUES (?, ?, ?, ?, ?);
                 """,
@@ -425,7 +434,7 @@ class RuntimeStateStore:
             total = int(conn.execute("SELECT COUNT(*) FROM retrieval_misses;").fetchone()[0])
             if total > self.max_miss_rows:
                 overflow = total - self.max_miss_rows
-                conn.execute(
+                cur = conn.execute(
                     """
                     DELETE FROM retrieval_misses
                     WHERE normalized_key IN (
@@ -437,6 +446,19 @@ class RuntimeStateStore:
                     """,
                     (overflow,),
                 )
+                still_over = overflow - cur.rowcount
+                if still_over > 0:
+                    conn.execute(
+                        """
+                        DELETE FROM retrieval_misses
+                        WHERE normalized_key IN (
+                            SELECT normalized_key FROM retrieval_misses
+                            ORDER BY last_seen_at ASC
+                            LIMIT ?
+                        );
+                        """,
+                        (still_over,),
+                    )
             conn.execute("COMMIT;")
         except Exception:
             conn.execute("ROLLBACK;")
