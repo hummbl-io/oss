@@ -4,7 +4,7 @@
 **Owner:** Operator
 **Steward:** HUMMBL
 **Date:** 2026-06-23
-**Tracking:** hummbl-io/hummbl-production (internal repo — fleet members only)#410
+**Tracking:** hummbl-io/hummbl-production#410 (internal repo — fleet members only)
 
 ## 1. Problem
 
@@ -162,7 +162,7 @@ KRINEIA receipts (JSONL)┘                                              │
 
 ## References
 
-- Issue: hummbl-io/hummbl-production (internal repo — fleet members only)#410
+- Issue: hummbl-io/hummbl-production#410 (internal repo — fleet members only)
 - HUMMBL Repo Standard: hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md (internal repo — fleet members only)
 - KRINEIA receipt schema: hummbl-io/krineia/RECEIPT_SCHEMA.md (internal repo — fleet members only)
 - Coordination bus: hummbl-governance bus infrastructure

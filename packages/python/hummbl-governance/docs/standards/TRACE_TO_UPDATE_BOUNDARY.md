@@ -177,11 +177,11 @@ Minimum gate:
 
 ## Cross-Repository Links
 
-- Source packet PR: `hummbl-io/hummbl-production (internal repo — fleet members only)#579`
-- Model Router v2 grindability/learnability routing: `hummbl-io/hummbl-production (internal repo — fleet members only)#580`
+- Source packet PR: `hummbl-io/hummbl-production#579` (internal repo — fleet members only)
+- Model Router v2 grindability/learnability routing: `hummbl-io/hummbl-production#580` (internal repo — fleet members only)
 - Founder Mode ops traces as organizational learning substrate:
-  `hummbl-io/hummbl-governance (internal repo — fleet members only)#1204`
-- Runtime/event-ledger adjacent lane: `hummbl-io/hummbl-governance (internal repo — fleet members only)#158`
+  `hummbl-io/hummbl-governance#1204` (internal repo — fleet members only)
+- Runtime/event-ledger adjacent lane: `hummbl-io/hummbl-governance#158` (internal repo — fleet members only)
 
 ## Non-Inference Rules
 

@@ -54,5 +54,5 @@ Adopt the HUMMBL Repo Standard v0.1 artifact stack for `hummbl-io/hummbl-product
 - HUMMBL Repo Standard: `hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md` (internal repo — fleet members only)
 - Standard adoption ADR: `hummbl-io/hummbl-governance/docs/adr/ADR-003-hummbl-repo-standard.md` (internal repo — fleet members only)
 - Self-compliance reference: `hummbl-io/hummbl-governance/docs/adr/ADR-004-repo-governance-baseline.md` (internal repo — fleet members only)
-- Fleet audit: `hummbl-io/hummbl-governance (internal repo — fleet members only)#72`
-- Issue: `hummbl-io/hummbl-production (internal repo — fleet members only)#407`
+- Fleet audit: `hummbl-io/hummbl-governance#72` (internal repo — fleet members only)
+- Issue: `hummbl-io/hummbl-production#407` (internal repo — fleet members only)

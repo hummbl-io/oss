@@ -208,5 +208,5 @@ Track practical indicators such as:
 ## References
 
 - Issue: hummbl-io/hummbl-io#162
-- Seed example: hummbl-io/hummbl-production (internal repo — fleet members only)#747
+- Seed example: hummbl-io/hummbl-production#747 (internal repo — fleet members only)
 - Existing vocabulary: evidence-grade skill, claim-verify skill

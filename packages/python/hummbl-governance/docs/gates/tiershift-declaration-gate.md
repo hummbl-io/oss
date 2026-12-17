@@ -92,7 +92,7 @@ lower than first assumed.
 - hummbl-dev/hummbl-production#540: candidate namespace audit.
 - hummbl-dev/hummbl-production#541: namespace source-of-record draft PR.
 - hummbl-dev/hummbl-production#560: HUMMBL TierShift governed execution-intensity architecture.
-- hummbl-io/hummbl-governance (internal repo — fleet members only)#1185: Ownward TierShift coaching application.
+- hummbl-io/hummbl-governance#1185 (internal repo — fleet members only): Ownward TierShift coaching application.
 - hummbl-dev/hummbl-music#2: HUMMBL TierShift sound family.
 
 ## Out of Scope

@@ -2,7 +2,7 @@
 
 **Status: PROPOSED FLEET STANDARD — MANDATORY AGENT GATE FOR ACTIVE THIRD-PARTY FORKS**
 
-Issue: hummbl-io/hummbl-governance (internal repo — fleet members only)#239
+Issue: hummbl-io/hummbl-governance#239 (internal repo — fleet members only)
 
 ## Purpose
 

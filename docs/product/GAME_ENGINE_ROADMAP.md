@@ -4,7 +4,7 @@
 **Owner:** Operator
 **Steward:** HUMMBL
 **Date:** 2026-06-23
-**Tracking:** hummbl-io/hummbl-production (internal repo — fleet members only)#408
+**Tracking:** hummbl-io/hummbl-production#408 (internal repo — fleet members only)
 
 ## 1. Problem
 
@@ -174,8 +174,8 @@ These may be engine-specific:
 
 This roadmap references:
 
-- **Simulation-governance prior-art corpus:** hummbl-io/hummbl-governance (internal repo — fleet members only)#1018 — a curated corpus of prior art on governance in simulation/game environments
-- **Governance registry:** hummbl-io/hummbl-governance (internal repo — fleet members only)#79 — the registry of governance primitives that will be embodied
+- **Simulation-governance prior-art corpus:** hummbl-io/hummbl-governance#1018 (internal repo — fleet members only) — a curated corpus of prior art on governance in simulation/game environments
+- **Governance registry:** hummbl-io/hummbl-governance#79 (internal repo — fleet members only) — the registry of governance primitives that will be embodied
 - **Arbiter novelty rubric:** the `arbiter` tool's novelty scoring, used to evaluate whether a primitive embodiment is novel or derivative
 
 Before each stage, the prior-art corpus is reviewed to ensure the embodiment is grounded. After each stage, the novelty rubric is applied to the embodiment to document what is novel.
@@ -265,9 +265,9 @@ Research experiments may use any engine and any prototype quality. Public demos 
 
 ## References
 
-- Issue: hummbl-io/hummbl-production (internal repo — fleet members only)#408
-- ChatGPT review surface: hummbl-io/hummbl-governance (internal repo — fleet members only)#981
-- Simulation prior-art corpus: hummbl-io/hummbl-governance (internal repo — fleet members only)#1018
-- Governance registry: hummbl-io/hummbl-governance (internal repo — fleet members only)#79
+- Issue: hummbl-io/hummbl-production#408 (internal repo — fleet members only)
+- ChatGPT review surface: hummbl-io/hummbl-governance#981 (internal repo — fleet members only)
+- Simulation prior-art corpus: hummbl-io/hummbl-governance#1018 (internal repo — fleet members only)
+- Governance registry: hummbl-io/hummbl-governance#79 (internal repo — fleet members only)
 - HUMMBL Repo Standard: hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md (internal repo — fleet members only)
 - KRINEIA receipt schema: hummbl-io/krineia/RECEIPT_SCHEMA.md (internal repo — fleet members only)

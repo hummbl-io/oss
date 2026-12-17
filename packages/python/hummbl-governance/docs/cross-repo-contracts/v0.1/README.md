@@ -4,8 +4,8 @@ Status: **candidate, non-canonical, not automatically enforced**
 
 Controlling work:
 
-- `hummbl-io/hummbl-governance (internal repo — fleet members only)#234`
-- draft PR `hummbl-io/hummbl-governance (internal repo — fleet members only)#235`
+- `hummbl-io/hummbl-governance#234` (internal repo — fleet members only)
+- draft PR `hummbl-io/hummbl-governance#235` (internal repo — fleet members only)
 - portfolio ledger `hummbl-io/hummbl-io#194`
 - Wave 1 pilot `hummbl-io/hummbl-io#195`
 

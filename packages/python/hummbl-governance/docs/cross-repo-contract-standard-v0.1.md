@@ -2,7 +2,7 @@
 
 **Status: PROPOSED ORGANIZATION-WIDE INTERFACE STANDARD — NON-CANONICAL — NO AUTOMATIC ENFORCEMENT**
 
-Issue: hummbl-io/hummbl-governance (internal repo — fleet members only)#234
+Issue: hummbl-io/hummbl-governance#234 (internal repo — fleet members only)
 
 ## Purpose
 
@@ -222,8 +222,8 @@ lifecycle:
 - `hummbl-io/hummbl-io#105` — completed implementation slice
 - `hummbl-io/hummbl-io#146` — active domain integration pilot
 - `hummbl-io/hummbl-io#153` — research-integrity master index
-- `hummbl-io/hummbl-governance (internal repo — fleet members only)#225` — research-integrity parent standard
-- `hummbl-io/hummbl-papers (internal repo — fleet members only)#19` — publication gate
+- `hummbl-io/hummbl-governance#225` (internal repo — fleet members only) — research-integrity parent standard
+- `hummbl-io/hummbl-papers#19` (internal repo — fleet members only) — publication gate
 - `hummbl-io/hummbl-io#154` — repository responsibility topology
 
 ## Fact posture
@@ -232,7 +232,7 @@ This is a proposed organization-wide interface standard derived from issue #234.
 
 ## Receipt
 
-- **Issue**: hummbl-io/hummbl-governance (internal repo — fleet members only)#234
+- **Issue**: hummbl-io/hummbl-governance#234 (internal repo — fleet members only)
 - **Existing schemas**: 10
 - **Interoperability gaps**: 11
 - **Topology tiers**: 5

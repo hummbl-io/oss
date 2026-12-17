@@ -93,7 +93,7 @@ These are independent features with their own rationale (memory-infrastructure P
 - `kai`, `agy`: MEDIUM → TRUSTED
 - `gemini`: PROBATIONARY → TRUSTED
 
-Revocation language is updated ("AIP strips scope, not trust; trust remains TRUSTED for bus agents"). Companion PRs: `hummbl-io/agents (internal repo — fleet members only)#259`, `hummbl-io/hummbl-production (internal repo — fleet members only)#1261`.
+Revocation language is updated ("AIP strips scope, not trust; trust remains TRUSTED for bus agents"). Companion PRs: `hummbl-io/agents#259` (internal repo — fleet members only), `hummbl-io/hummbl-production#1261` (internal repo — fleet members only).
 
 **Assessment:**
 - Diff is clean and scoped: tier values + revocation wording + onboarding playbook. The general-purpose tier ladder in `identity_engine.py` / `trust_adjuster.py` / `trust_adjuster.schema.json` is intentionally left intact — correct.
