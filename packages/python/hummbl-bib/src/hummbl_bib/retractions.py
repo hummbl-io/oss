@@ -100,6 +100,9 @@ class RetractionWatchStore:
     ) -> tuple[int, int]:
         """Parse and atomically replace retraction_notices from Retraction Watch CSV text."""
         reader = csv.DictReader(io.StringIO(csv_text))
+        fieldnames = set(reader.fieldnames or [])
+        if "OriginalPaperDOI" not in fieldnames:
+            raise ValueError("Invalid Retraction Watch CSV: missing 'OriginalPaperDOI' column")
         rows: list[tuple[int, str, str, str, str]] = []
         skipped = 0
 
@@ -240,11 +243,19 @@ class RetractionWatchStore:
             )
 
         csv_text = resp.body.decode("utf-8", errors="replace")
-        imported, skipped = self.import_csv_text(
-            csv_text,
-            etag=resp.headers.get("etag"),
-            last_modified=resp.headers.get("last-modified"),
-        )
+        try:
+            imported, skipped = self.import_csv_text(
+                csv_text,
+                etag=resp.headers.get("etag"),
+                last_modified=resp.headers.get("last-modified"),
+            )
+        except ValueError as exc:
+            return RetractionSyncReport(
+                status="stale_fallback",
+                rows_imported=int(meta.get("row_count", "0")),
+                http_status=200,
+                message=f"Invalid CSV payload ({exc}); retaining existing local cache",
+            )
         return RetractionSyncReport(
             status="updated",
             rows_imported=imported,

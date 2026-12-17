@@ -239,8 +239,8 @@ def sanitize_fts5_query(raw_query: str, max_tokens: int = 24, max_chars: int = 5
 
 def _content_tokens(text: str) -> set[str]:
     norm = unicodedata.normalize("NFKC", text).lower()
-    words = re.findall(r"[a-z0-9]+", norm)
-    return {w for w in words if len(w) > 1 and w not in _STOP_WORDS}
+    words = re.findall(r"[^\W_]+", norm, flags=re.UNICODE)
+    return {w for w in words if (len(w) > 1 or ord(w[0]) > 127) and w not in _STOP_WORDS}
 
 
 def _extract_surname(author: str) -> str:
@@ -252,7 +252,7 @@ def _extract_surname(author: str) -> str:
     else:
         tokens = [t for t in re.split(r"\s+", cleaned) if t]
         surname = tokens[-1] if tokens else ""
-    return re.sub(r"[^a-z0-9]", "", surname)
+    return re.sub(r"[\W_]+", "", surname, flags=re.UNICODE)
 
 
 def verify_metadata_match(

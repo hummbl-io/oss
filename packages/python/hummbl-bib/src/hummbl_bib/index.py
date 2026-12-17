@@ -193,6 +193,22 @@ class LocalBibliographyIndex:
                 conn.execute("BEGIN IMMEDIATE;")
                 try:
                     conn.execute("DELETE FROM entries WHERE shard_path = ?;", (rel,))
+                    seen_in_shard: set[str] = set()
+                    for e in entries:
+                        if e.bibkey in seen_in_shard:
+                            raise ValueError(f"Duplicate bibkey {e.bibkey!r} within shard {rel!r}")
+                        seen_in_shard.add(e.bibkey)
+                    if entries:
+                        placeholders = ",".join("?" for _ in entries)
+                        conflict = conn.execute(
+                            f"SELECT bibkey, shard_path FROM entries WHERE bibkey IN ({placeholders}) LIMIT 1;",
+                            [e.bibkey for e in entries],
+                        ).fetchone()
+                        if conflict is not None:
+                            raise ValueError(
+                                f"Duplicate bibkey {conflict['bibkey']!r} in shard {rel!r} "
+                                f"(already indexed in {conflict['shard_path']!r})"
+                            )
                     conn.executemany(
                         """
                         INSERT OR REPLACE INTO entries(
@@ -332,12 +348,13 @@ class LocalBibliographyIndex:
         authors = split_bib_authors(row["authors"])
         bibtex: str | None = None
         if include_bibtex:
-            bibtex = recover_raw_bibtex(
-                row["shard_path"],
-                row["byte_offset"],
-                row["byte_len"],
-                root_dir=root_dir,
-            )
+            if include_abstract:
+                bibtex = recover_raw_bibtex(
+                    row["shard_path"],
+                    row["byte_offset"],
+                    row["byte_len"],
+                    root_dir=root_dir,
+                )
             if bibtex is None:
                 bibtex = synthesize_bibtex(
                     bibkey=row["bibkey"],

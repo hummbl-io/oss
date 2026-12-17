@@ -343,19 +343,16 @@ class BibliographyResolver:
                 last_error = f"{provider.name}_circuit_open"
                 continue
 
-            if self.state is not None and not self.state.check_and_consume_quota(
-                provider.name,
-                daily_request_limit=provider.daily_request_limit,
-                daily_credit_limit=provider.daily_credit_limit,
-                credits=0.0,  # Single-ID lookups are 0 credits on OpenAlex
-            ):
-                had_unavailable = True
-                last_error = f"{provider.name}_quota_exceeded"
-                continue
-
             cache_key = f"resolve:{provider.name}:{id_type}:{norm}"
 
             def _do_fetch(p: ProviderAdapter = provider) -> tuple[int, Any]:
+                if self.state is not None and not self.state.check_and_consume_quota(
+                    p.name,
+                    daily_request_limit=p.daily_request_limit,
+                    daily_credit_limit=p.daily_credit_limit,
+                    credits=0.0,  # Single-ID lookups are 0 credits on OpenAlex
+                ):
+                    return (429, {"error": f"{p.name}_quota_exceeded"})
                 try:
                     res = p.resolve_id(id_type, norm, self.http_client)
                     if res.http_status == 200 and res.citation is not None:
@@ -491,19 +488,18 @@ class BibliographyResolver:
             if self.state is not None and self.state.is_circuit_open(provider.name):
                 continue
             search_credits = 0.001 if provider.name == "openalex" else 0.0
-            if self.state is not None and not self.state.check_and_consume_quota(
-                provider.name,
-                daily_request_limit=provider.daily_request_limit,
-                daily_credit_limit=provider.daily_credit_limit,
-                credits=search_credits,
-            ):
-                continue
+            cache_key = f"search:{provider.name}:{remaining}:{query.strip().lower()}"
 
-            cache_key = f"search:{provider.name}:{limit}:{query.strip().lower()}"
-
-            def _do_search(p: ProviderAdapter = provider) -> tuple[int, Any]:
+            def _do_search(p: ProviderAdapter = provider, req_limit: int = remaining, credits: float = search_credits) -> tuple[int, Any]:
+                if self.state is not None and not self.state.check_and_consume_quota(
+                    p.name,
+                    daily_request_limit=p.daily_request_limit,
+                    daily_credit_limit=p.daily_credit_limit,
+                    credits=credits,
+                ):
+                    return (429, {"error": f"{p.name}_quota_exceeded"})
                 try:
-                    res = p.search(query, remaining, self.http_client)
+                    res = p.search(query, req_limit, self.http_client)
                     if res.http_status == 200:
                         return (200, [c.to_dict(include_bibtex=True) for c in res.citations])
                     return (res.http_status, {"error": res.error or f"http_{res.http_status}"})
