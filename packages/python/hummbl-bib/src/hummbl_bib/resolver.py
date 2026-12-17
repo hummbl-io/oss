@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Iterable, Sequence
 
 from hummbl_bib.bibtex import synthesize_bibtex
@@ -168,10 +169,12 @@ class BibliographyResolver:
         )
         if not include_abstract or (commercial_safe_only and not citation.abstract_redistributable):
             citation.abstract = None
-            if citation.bibtex and "abstract" in citation.bibtex.lower():
+            if citation.bibtex and re.search(r"(?im)^\s*abstract\s*=", citation.bibtex):
+                m = re.match(r"\s*@([A-Za-z]+)\{", citation.bibtex)
+                entry_type = m.group(1) if m else "misc"
                 citation.bibtex = synthesize_bibtex(
                     bibkey=citation.citation_id,
-                    entry_type="misc",
+                    entry_type=entry_type,
                     title=citation.title,
                     authors=citation.authors,
                     year=citation.year,

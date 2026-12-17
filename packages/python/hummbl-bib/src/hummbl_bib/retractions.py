@@ -118,9 +118,9 @@ class RetractionWatchStore:
 
             raw_id = (rec.get("Record ID") or "").strip()
             try:
-                record_id = int(raw_id) if raw_id else idx
+                record_id = int(raw_id) if raw_id else -idx
             except ValueError:
-                record_id = idx
+                record_id = -idx
 
             nature = sanitize_external_text(rec.get("RetractionNature") or "", "venue") or ""
             reason = sanitize_external_text(rec.get("Reason") or "", "retraction_reason") or ""
@@ -252,7 +252,7 @@ class RetractionWatchStore:
                 etag=resp.headers.get("etag"),
                 last_modified=resp.headers.get("last-modified"),
             )
-        except ValueError as exc:
+        except (ValueError, csv.Error) as exc:
             return RetractionSyncReport(
                 status="stale_fallback",
                 rows_imported=int(meta.get("row_count", "0")),

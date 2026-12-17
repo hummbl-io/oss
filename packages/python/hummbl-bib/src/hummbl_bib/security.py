@@ -118,7 +118,7 @@ def normalize_doi(raw: str | None) -> str | None:
         return None
     if any(seg == ".." for seg in text.split("/")):
         return None
-    if text.count("/") >= 2:
+    while text.count("/") >= 2 and _DOI_WEB_SUFFIX_RE.search(text):
         text = _DOI_WEB_SUFFIX_RE.sub("", text)
     if not DOI_RE.match(text):
         return None

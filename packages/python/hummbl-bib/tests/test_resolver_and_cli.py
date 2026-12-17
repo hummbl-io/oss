@@ -249,3 +249,33 @@ def test_cli_index_resolve_status_and_export_misses(tmp_path: Path, capsys) -> N
     assert rc3 == 0
     status_out = json.loads(capsys.readouterr().out)
     assert status_out["l1_index"]["total_entries"] == 1
+
+
+def test_crossref_updated_by_retraction_vs_update_to_notice() -> None:
+    """Crossref places updated-by on the retracted original and update-to on the notice."""
+    from hummbl_bib.providers import _parse_crossref_item
+
+    retracted_original = _parse_crossref_item(
+        {
+            "DOI": "10.1016/S0140-6736(97)11096-0",
+            "title": ["Ileal-lymphoid-nodular hyperplasia"],
+            "author": [{"given": "A J", "family": "Wakefield"}],
+            "issued": {"date-parts": [[1998]]},
+            "updated-by": [{"type": "retraction", "label": "Retraction"}],
+            "update-to": [],
+        }
+    )
+    assert retracted_original.retraction_status == RetractionStatus.RETRACTED
+    assert retracted_original.retracted is True
+
+    retraction_notice = _parse_crossref_item(
+        {
+            "DOI": "10.1016/S0140-6736(10)60175-4",
+            "title": ["Retraction--Ileal-lymphoid-nodular hyperplasia"],
+            "author": [{"given": "The Editors", "family": "Lancet"}],
+            "issued": {"date-parts": [[2010]]},
+            "update-to": [{"type": "retraction", "label": "Retraction"}],
+        }
+    )
+    assert retraction_notice.retraction_status == RetractionStatus.NONE
+    assert retraction_notice.retracted is False

@@ -312,7 +312,7 @@ def _sanitize_bibtex_field(value: str) -> str:
     cleaned = _BIB_CTRL_RE.sub(" ", value)
     cleaned = cleaned.replace("{", "(").replace("}", ")")
     cleaned = _WS_RE.sub(" ", cleaned).strip()
-    return cleaned.rstrip("\\").strip()
+    return cleaned.rstrip("\\ ")
 
 
 def synthesize_bibtex(
