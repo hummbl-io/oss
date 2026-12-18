@@ -1,9 +1,9 @@
 # BaseN x Levin Crosswalk v0.1
 
 **Status:** `APPROVED_RESEARCH_CROSSWALK_NOT_CANON`
-**Issue:** [hummbl-production#751](https://github.com/hummbl-io/hummbl-production/issues/751)
-**Parent research packet:** [hummbl-research#65](https://github.com/hummbl-io/hummbl-research/issues/65)
-**Prior-art record:** [hummbl-bibliography#91](https://github.com/hummbl-io/hummbl-bibliography/issues/91)
+**Issue:** [hummbl-production#751](https://github.com/hummbl-io/hummbl-production/issues/751) (internal repo — fleet members only)
+**Parent research packet:** [hummbl-research#65](https://github.com/hummbl-io/hummbl-research/issues/65) (internal repo — fleet members only)
+**Prior-art record:** [hummbl-bibliography#91](https://github.com/hummbl-io/hummbl-bibliography/issues/91) (internal repo — fleet members only)
 **Approved by:** Operator, 2026-07-11
 
 ## What this is

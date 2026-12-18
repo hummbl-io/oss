@@ -31,7 +31,7 @@ HUMMBL alignment: PRAXIS archetypes model the cognitive posture that a governed 
 
 All 11 PRAXIS archetypes now have system prompts in `scripts/lenses.json` under the `lenses` key: `mond`, `aurelius`, `prospero`, `cincinnatus`, `sekhmet`, `solon`, `picard`, `oracle`, `janus`, `demerzel`, `leto_ii`. The five archetypes added in v0.4 (`mond`, `prospero`, `janus`, `demerzel`, `leto_ii`) bring the full PRAXIS roster into the inlined prompt set used by overnight ARCANA runs.
 
-**SOUL.md files**: All 11 PRAXIS archetypes now have SOUL.md files in `~/.agents/agents/souls/` (e.g., `~/.agents/agents/souls/mond/SOUL.md`, `~/.agents/agents/souls/demerzel/SOUL.md`). These provide persistent identity and behavioral context for each archetype when invoked as a fleet agent.
+**SOUL.md files**: All 11 PRAXIS archetypes now have SOUL.md files in the fleet agent registry (private `hummbl-io/agents` repository, `agents/souls/`; e.g., `mond/SOUL.md`, `demerzel/SOUL.md`). These provide persistent identity and behavioral context for each archetype when invoked as a fleet agent.
 
 ### `mond` — The Architect of Consent
 **Source**: Aldous Huxley, *Brave New World* (1932)
@@ -131,7 +131,7 @@ PROJECTS/arcana/PRAXIS/
     praxis_ingest.py  ← CLP ingest pipeline (mirrors arcana_ingest.py)
 ```
 
-Status: v0.4 — all 11 archetypes have system prompts in lenses.json and SOUL.md files. Individual lens essays in `agents/` remain TBD. `praxis_ingest.py` blocked on ARCANA pipeline review.
+Status: v0.4 — all 11 archetypes have system prompts in lenses.json and SOUL.md files. Individual lens essays in `agents/` are planned. `praxis_ingest.py` blocked on ARCANA pipeline review.
 
 ---
 

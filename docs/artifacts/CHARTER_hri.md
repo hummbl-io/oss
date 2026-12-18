@@ -200,13 +200,13 @@ A reader can re-verify every claim in this charter independently:
 
 1. **HRI is the steward** — inspect `CONSTITUTION.md` §5 ("Steward: HUMMBL").
 2. **HRI stewards the doctrine** — inspect `docs/artifacts/DOCTRINE_ai_governance.md` (authored by HRI).
-3. **HRI stewards coverage matrices** — inspect `hummbl-io/hummbl-governance/docs/coverage/` (maintained by HRI).
+3. **HRI stewards coverage matrices** — inspect `hummbl-io/hummbl-governance/docs/coverage/` (internal repo — fleet members only) (maintained by HRI).
 4. **HRI convenes the Board** — inspect the Board review log in `docs/artifacts/ARTIFACT_MANIFEST.md` (Board meeting 2026-06-23).
 5. **HRI is not a legal entity** — this is a self-declaration; verify by checking that no incorporation documents exist for "HUMMBL" (it is a functional role, not a legal entity).
 6. **The Director is the Principal Agent** — inspect the authority boundary section in any HUMMBL artifact.
 7. **The Board is advisory** — inspect the Board Constitution Registry and the board-meeting-orchestrator skill.
 
-If any claim in this charter cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+If any claim in this charter cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 
@@ -216,11 +216,11 @@ If any claim in this charter cannot be re-verified, open an issue at `hummbl-io/
 - Doctrine: `docs/artifacts/DOCTRINE_ai_governance.md`
 - White paper: `docs/artifacts/WHITE_PAPER_governance_infrastructure.md`
 - Supporting private records are omitted from this public tree; claims depending on them cannot be independently re-verified here.
-- Board Constitution Registry: `hummbl-io/hummbl-governance/.agents/board/BOARD_CONSTITUTION_REGISTRY.md`
+- Board Constitution Registry: `hummbl-io/hummbl-governance/.agents/board/BOARD_CONSTITUTION_REGISTRY.md` (internal repo — fleet members only)
 - Board meeting orchestrator: `board-meeting-orchestrator` skill
 - Claims manifest: `web/manifest/claims-provenance.json`
 - KRINEIA receipt chain: `_receipts/krineia/primary.jsonl`
-- MULTI_AGENT.md governance model: `hummbl-io/hummbl-governance/MULTI_AGENT.md`
+- MULTI_AGENT.md governance model: `hummbl-io/hummbl-governance/MULTI_AGENT.md` (internal repo — fleet members only)
 
 ---
 

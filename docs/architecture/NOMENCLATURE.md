@@ -30,7 +30,7 @@ Two expansions of `CRAB` exist across HUMMBL operational and public methods surf
 
 | Convention | Expansion | Scope | Status |
 |---|---|---|---|
-| **CRAB (turn-execution protocol)** | **Check (CRAWL) → Reason → Act → Bus** | Mandatory multi-agent turn-execution protocol defined in HUMMBL fleet governance rules (`~/.agents/rules/crab-protocol.md`) and referenced in OSS ecosystem tables. | Active fleet protocol |
+| **CRAB (turn-execution protocol)** | **Check (CRAWL) → Reason → Act → Bus** | Mandatory multi-agent turn-execution protocol defined in HUMMBL fleet governance rules (`rules/crab-protocol.md` in the private `hummbl-io/agents` repository) and referenced in OSS ecosystem tables. | Active fleet protocol |
 | **CRAB (public methods lifecycle)** | **Commit / Receipt / Audit / Broadcast** | Appears on external public methods surfaces as an evidence/broadcast lifecycle convention. | Distinct convention — **do not merge with turn-execution CRAB without an explicit owner decision** |
 
 **Usage rules in `hummbl-io/oss`:**

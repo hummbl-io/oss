@@ -2,7 +2,7 @@
   "schema_version": "0.1.0",
   "registry_status": "candidate",
   "canonical_path": "docs/research/public-intelligence/federal/source-entity-links.registry.yaml",
-  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/764",
+  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/764",  # internal repo — fleet members only
   "snapshot_date": "2026-07-18",
   "verified_through": "2026-07-18",
   "last_verified_at": "2026-07-18T00:00:00Z",

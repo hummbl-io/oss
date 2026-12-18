@@ -289,7 +289,7 @@ A reader can re-verify the playbook's claims by:
 4. **The CONSTITUTION invariants are present** — `grep "Public claim honesty" CONSTITUTION.md` and `grep "Claims provenance manifest integrity" CONSTITUTION.md`.
 5. **The utf-8 convention is documented** — `grep "utf-8" AGENTS.md`.
 
-If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`.
+If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`. (internal repo — fleet members only)
 
 ---
 

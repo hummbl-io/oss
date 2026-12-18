@@ -3,7 +3,7 @@
 **Status:** v0.1 (draft)
 **Steward:** HUMMBL
 **Approving human:** Human Principal Agent
-**Source of record:** this file in `hummbl-io/hummbl-governance` (canonical)
+**Source of record:** this file in `hummbl-io/hummbl-governance` (internal repo — fleet members only) (canonical)
 **Depends on:** HUMMBL Repo Standard v0.1
 **Reference implementation:** `scripts/hummbl_release.py` in this repo
 **Provenance:** adapted from Hermes Agent's CalVer release script (Nous Research, MIT), verified against live tags `v2026.7.7`, `v2026.7.7.2`, `v2026.5.29`, `v2026.5.29.2`
@@ -317,7 +317,7 @@ The tool:
 
 ## 11. Amendment
 
-Changes to this standard require: a PR to `hummbl-io/hummbl-governance`, an
+Changes to this standard require: a PR to `hummbl-io/hummbl-governance` (internal repo — fleet members only), an
 ADR under `docs/adr/`, a KRINEIA receipt, and human approval (Human Principal Agent).
 Breaking changes bump the standard version (SemVer) and trigger a fleet
 re-audit of all repos using CalVer.

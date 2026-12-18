@@ -2,7 +2,7 @@
   "schema_version": "0.1.0",
   "schema_status": "candidate",
   "title": "Public intelligence source registry schema",
-  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/565",
+  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/565",  # internal repo — fleet members only
   "format_note": "YAML-compatible flow-style JSON subset. This file documents the registry contract; scripts/validate_public_intelligence_sources.py is the enforcement path.",
   "source_required_fields":
     [

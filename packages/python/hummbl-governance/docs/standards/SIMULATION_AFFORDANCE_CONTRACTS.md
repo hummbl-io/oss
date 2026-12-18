@@ -15,7 +15,7 @@ truth enters `hummbl-governance` only after human and governance review.
 
 ## Evidence Baseline
 
-Source repository: `hummbl-io/hummbl-production`.
+Source repository: `hummbl-io/hummbl-production` (internal repo — fleet members only).
 Evidence commit: `1838d30e553003115c1acaa11b7c1a993d7d6cf3`.
 Commit summary: `chore(deps): bump gradle/actions from 4 to 6 (#546)`.
 

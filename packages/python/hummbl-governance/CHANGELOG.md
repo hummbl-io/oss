@@ -428,8 +428,8 @@ All primitives, tests, and data files from the standalone repo are now in
 
 ---
 
-[0.5.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.5.0
-[0.4.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.4.0
-[0.3.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.1.0
+[0.5.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.5.0 (internal repo — fleet members only)
+[0.4.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.4.0 (internal repo — fleet members only)
+[0.3.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.2.0...v0.3.0 (internal repo — fleet members only)
+[0.2.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.1.0...v0.2.0 (internal repo — fleet members only)
+[0.1.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.1.0 (internal repo — fleet members only)

@@ -16,7 +16,7 @@
 - evidence_class: `institutional_event_archive_and_secondary_institutional_summary`
 - HUMMBL_status: `tier_1_conceptual_source_candidate_not_canon`
 - lint_context_code: `P1`
-- issue: `https://github.com/hummbl-io/hummbl-production/issues/595`
+- issue: `https://github.com/hummbl-io/hummbl-production/issues/595` (internal repo — fleet members only)
 
 ## Verified metadata
 

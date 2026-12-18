@@ -7,8 +7,8 @@ governed behavior without creating parallel systems that drift from ARCANA core.
 ## Current State
 
 The ecosystem has matured significantly. All nine modules now have personas
-inlined in `scripts/lenses.json`, and most have SOUL.md files in
-`~/.agents/agents/souls/`. The current persona count:
+inlined in `scripts/lenses.json`, and most have SOUL.md files in the fleet
+agent registry (private `hummbl-io/agents` repository, `agents/souls/`). The current persona count:
 
 | Module | Personas | Status |
 |--------|----------|--------|

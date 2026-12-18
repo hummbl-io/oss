@@ -7,7 +7,7 @@
 **Reader:** agents, operators
 **Decision:** how to roll out HUMMBL governance infrastructure across a fleet of machines and agents
 
-**TL;DR:** This playbook is the step-by-step protocol for rolling out HUMMBL governance infrastructure (the `hummbl-governance` library, the `.agents/` rules, the coordination bus, the KRINEIA receipt chain) across a fleet of machines and agents. It covers 4 rollout scenarios (single-machine pilot, multi-machine mesh, agent-by-agent activation, customer organization rollout), the pre-flight checks, the rollout sequence, the verification steps, and the rollback procedure. Every rollout must follow this protocol; deviating from the protocol risks orphan states, broken receipts, or governance gaps.
+**TL;DR:** This playbook is the step-by-step protocol for rolling out HUMMBL governance infrastructure (the `hummbl-governance` library, the `.agents/` rules (the private `hummbl-io/agents` governance checkout), the coordination bus, the KRINEIA receipt chain) across a fleet of machines and agents. It covers 4 rollout scenarios (single-machine pilot, multi-machine mesh, agent-by-agent activation, customer organization rollout), the pre-flight checks, the rollout sequence, the verification steps, and the rollback procedure. Every rollout must follow this protocol; deviating from the protocol risks orphan states, broken receipts, or governance gaps.
 
 ---
 
@@ -358,7 +358,7 @@ A reader can re-verify the playbook's claims by:
 6. **The claims manifest is valid** — run V5
 7. **The doctrine and charter exist** — `ls docs/artifacts/DOCTRINE_ai_governance.md docs/artifacts/CHARTER_hri.md`
 
-If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`.
+If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`. (internal repo — fleet members only)
 
 ---
 
@@ -369,9 +369,9 @@ If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`
 - Evidence pack: `docs/artifacts/EVIDENCE_PACK_fleet_rollout.md` (credibility pack)
 - Claims change playbook: `docs/artifacts/PLAYBOOK_claims_change.md` (item 14)
 - Supporting private records are omitted from this public tree; claims depending on them cannot be independently re-verified here.
-- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (Apache 2.0)
+- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) (Apache 2.0)
 - mesh-sync skill: `~/.claude/skills/mesh-sync/SKILL.md`
-- hummbl-governance: https://github.com/hummbl-io/hummbl-governance
+- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only)
 - CONSTITUTION: `CONSTITUTION.md` (§3.6 receipt integrity, §6 receipt-triggering changes)
 - KRINEIA receipt chain: `_receipts/krineia/primary.jsonl`
 - Coordination bus: `the coordination bus log`

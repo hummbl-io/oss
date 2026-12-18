@@ -11,7 +11,7 @@
 
 Section 10 of the HUMMBL Repo Standard required every repository to use the `hummbl-` prefix unless it held an approved exception in one of four classes (`authored_artifact`, `protocol`, `reference_archive`, `research_object`), declared per-repo in a nine-field `hummbl.repo.yaml` naming block.
 
-A review of that section against the live organisation found the rule did not describe reality and could not be enforced as written: at the 2026-11-05 census, 267 of 455 repositories in `hummbl-io` were non-prefixed (230 of them active), and no repository in the org carried a complete compliant exception block. The internal review record (Red Team attacks 1143–1149; Blue Team Sortie 12, concurring and drafting the repair) recommended rejecting §10 as binding and replacing it with a narrowed, honestly-labelled rule. The decision owner adopted the restated text on 2026-11-05 and ruled custody in the same motion: this repository's copy of the standard is canonical; the `hummbl-io/hummbl-governance` copy of §10 becomes a pointer to it.
+A review of that section against the live organisation found the rule did not describe reality and could not be enforced as written: at the 2026-11-05 census, 267 of 455 repositories in `hummbl-io` were non-prefixed (230 of them active), and no repository in the org carried a complete compliant exception block. The internal review record (Red Team attacks 1143–1149; Blue Team Sortie 12, concurring and drafting the repair) recommended rejecting §10 as binding and replacing it with a narrowed, honestly-labelled rule. The decision owner adopted the restated text on 2026-11-05 and ruled custody in the same motion: this repository's copy of the standard is canonical; the `hummbl-io/hummbl-governance` (internal repo — fleet members only) copy of §10 becomes a pointer to it.
 
 ## Decision
 
@@ -20,7 +20,7 @@ A review of that section against the live organisation found the rule did not de
 3. The four exception classes and the per-repo nine-field exception block are abolished. Bare names are governed by **populations P1–P6**, ruled once per population and recorded in one **central naming registry**, which wins on divergence; `hummbl.repo.yaml` naming blocks are optional mirrors, never authoritative.
 4. The three historical exceptions (`whether-book`, approved 2026-06-25; `base120` and `idp-spec`, approved 2026-06-24) migrate into the registry with their original approval dates; no re-approval is required.
 5. Scope: `hummbl-io` only. The `hummbl-dev` personal account is out of scope. Naming grammar for new names: lowercase kebab-case, single prefix, PyPI stem-collision check at creation.
-6. Custody: this copy of the standard is canonical. The `hummbl-io/hummbl-governance` copy of §10 is replaced with a pointer to this file in a companion amendment PR.
+6. Custody: this copy of the standard is canonical. The `hummbl-io/hummbl-governance` (internal repo — fleet members only) copy of §10 is replaced with a pointer to this file in a companion amendment PR.
 
 ## Census annotation (grandfathering baseline)
 
@@ -32,7 +32,7 @@ Re-run at landing time (2026-11-05, this amendment): Re-run at landing time (202
 
 - **Positive:** the standard now describes enforceable reality — one prospective rule, one registry, no per-repo exception machinery that nothing complied with.
 - **Positive:** custody is unambiguous: one canonical copy, one pointer; the registry wins on divergence.
-- **Note:** §13 of the standard names `hummbl-io/hummbl-governance` as the PR venue for amendments. This amendment is executed under the 2026-11-05 custody ruling: the canonical text lands here, and a companion PR in `hummbl-io/hummbl-governance` reduces its §10 to the pointer, so the §13 path (PR + ADR + KRINEIA receipt + human approval) is satisfied in both repositories.
+- **Note:** §13 of the standard names `hummbl-io/hummbl-governance` (internal repo — fleet members only) as the PR venue for amendments. This amendment is executed under the 2026-11-05 custody ruling: the canonical text lands here, and a companion PR in `hummbl-io/hummbl-governance` (internal repo — fleet members only) reduces its §10 to the pointer, so the §13 path (PR + ADR + KRINEIA receipt + human approval) is satisfied in both repositories.
 - **Note:** the standard's header in both copies still reads "draft v0.1" and names the governance copy as source of record. Correcting the header is outside this amendment's scope and is left to a follow-up amendment.
 - **Note:** no repository is renamed, approved, or excepted by this amendment.
 
@@ -50,6 +50,6 @@ SHA-256 chain for this amendment:
 ## References
 
 - HUMMBL Repo Standard (this repo): `packages/python/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md`
-- Companion pointer amendment: `hummbl-io/hummbl-governance`, `docs/standards/HUMMBL_REPO_STANDARD.md` §10
-- Superseded policy ADR: `hummbl-io/hummbl-governance/docs/adr/ADR-006-repo-naming-exception-policy.md`
+- Companion pointer amendment: `hummbl-io/hummbl-governance` (internal repo — fleet members only), `docs/standards/HUMMBL_REPO_STANDARD.md` §10
+- Superseded policy ADR: `hummbl-io/hummbl-governance/docs/adr/ADR-006-repo-naming-exception-policy.md` (internal repo — fleet members only)
 - Internal review record: Red Team attacks 1143–1149; Blue Team Sortie 12 (defense and restatement draft)

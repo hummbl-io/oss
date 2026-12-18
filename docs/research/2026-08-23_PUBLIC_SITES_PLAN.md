@@ -190,7 +190,7 @@ Proposed structure (to be built in `hummbl-dev/docs` repo via Mintlify):
 | LinkedIn | Post embeds | Manual |
 | YouTube | Video embeds | YouTube channel |
 | Substack | Newsletter archive | Substack (not yet created) |
-| Podcast | Episode feed | TBD |
+| Podcast | Episode feed | Planned |
 | GitHub | OSS activity | GitHub API |
 
 ---

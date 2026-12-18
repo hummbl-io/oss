@@ -3,7 +3,7 @@
 **Status:** draft v0.1
 **Steward:** HUMMBL
 **Approving human:** Human Principal Agent
-**Source of record:** this file in `hummbl-io/oss` at `packages/python/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md` (canonical); templates mirrored in `hummbl-io/.github`. The copy in the archived `hummbl-io/hummbl-governance` repo is historical and read-only.
+**Source of record:** this file in `hummbl-io/oss` at `packages/python/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md` (canonical); templates mirrored in `hummbl-io/.github`. The copy in the archived `hummbl-io/hummbl-governance` (internal repo — fleet members only) repo is historical and read-only.
 
 ## 1. Purpose
 
@@ -118,7 +118,7 @@ Every active repo carries one. It is the machine-readable registry atom. Schema:
 
 ## 7. `KRINEIA.md` — repo-local manifest (not the schema)
 
-`KRINEIA.md` declares how a repo participates in KRINEIA governance: chains, governed events, trust-root mode, allowed/forbidden operators, verification, and what changes require receipts. It does **not** redefine the canonical receipt schema (that lives in `hummbl-io/krineia/RECEIPT_SCHEMA.md`). Repo-specific data belongs inside receipt `state`, never as new top-level envelope fields.
+`KRINEIA.md` declares how a repo participates in KRINEIA governance: chains, governed events, trust-root mode, allowed/forbidden operators, verification, and what changes require receipts. It does **not** redefine the canonical receipt schema (that lives in `hummbl-io/krineia/RECEIPT_SCHEMA.md`) (internal repo — fleet members only). Repo-specific data belongs inside receipt `state`, never as new top-level envelope fields.
 
 Allowed first-class chain operators: `append`, `project`, `cut`. Forbidden: `update`, `delete`, `rewrite`, `summarize_and_replace`, `score_and_train`.
 

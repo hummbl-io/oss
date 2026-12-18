@@ -2,9 +2,9 @@
 #
 # Canonical dev repo per published package; packages/<ecosystem>/<dist>
 # here is a verified mirror of the listed code_paths plus oss-native
-# packaging files. Design: hummbl-io/agents
+# packaging files. Design: hummbl-io/agents (internal repo — fleet members only)
 # docs/architecture/package-mirror-sync-design.md. Audit facts:
-# hummbl-io/agents registry/published-packages.yaml.
+# hummbl-io/agents registry/published-packages.yaml. (internal repo — fleet members only)
 #
 # Fields:
 #   dist_name         PyPI/npm distribution name
@@ -33,7 +33,7 @@ last_verified: "2026-12-15"
 mirrors:
   - dist_name: arcana
     ecosystem: pypi
-    canonical_repo: hummbl-io/arcana
+    canonical_repo: hummbl-io/arcana  # internal repo — fleet members only
     canonical_ref: main
     code_paths: []
     oss_path: packages/python/arcana
@@ -44,7 +44,7 @@ mirrors:
     notes: >-
       NOT PUBLISHED: PyPI name "arcana" belongs to a third-party project
       (Thomas G. Close, arcana 0.10.19 — coincidentally same version
-      string as the in-tree package). hummbl-io/arcana is in-tree only.
+      string as the in-tree package). hummbl-io/arcana is in-tree only.  # internal repo — fleet members only
       If it ever publishes it needs a distinct dist name first; the
       non-1:1 layout (repo root vs curated package subset) also needs
       content review before any mirroring.
@@ -52,7 +52,7 @@ mirrors:
 
   - dist_name: base120
     ecosystem: pypi
-    canonical_repo: hummbl-io/base120
+    canonical_repo: hummbl-io/base120  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [base120]
     oss_path: packages/python/base120
@@ -72,7 +72,7 @@ mirrors:
 
   - dist_name: governed-compression
     ecosystem: pypi
-    canonical_repo: hummbl-io/governed-compression
+    canonical_repo: hummbl-io/governed-compression  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [governed_compression, tests, LICENSE, LICENSE-APACHE,
                  LICENSE-MIT, PROPRIETARY-METHODS.md]
@@ -99,7 +99,7 @@ mirrors:
 
   - dist_name: hummbl-bif
     ecosystem: pypi
-    canonical_repo: hummbl-io/bif
+    canonical_repo: hummbl-io/bif  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [bif_cli.py, mcp_server.py, tests, examples, templates,
                  governance.yml]
@@ -119,7 +119,7 @@ mirrors:
 
   - dist_name: hummbl-bus
     ecosystem: pypi
-    canonical_repo: hummbl-io/hummbl-bus
+    canonical_repo: hummbl-io/hummbl-bus  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [src/hummbl_bus]
     oss_path: packages/python/hummbl-bus
@@ -137,7 +137,7 @@ mirrors:
 
   - dist_name: hummbl-cognition
     ecosystem: pypi
-    canonical_repo: hummbl-io/hummbl-cognition
+    canonical_repo: hummbl-io/hummbl-cognition  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [src/hummbl_cognition]
     oss_path: packages/python/hummbl-cognition
@@ -152,7 +152,7 @@ mirrors:
 
   - dist_name: hummbl-kernel
     ecosystem: pypi
-    canonical_repo: hummbl-io/kernel
+    canonical_repo: hummbl-io/kernel  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [kernel]
     oss_path: packages/python/hummbl-kernel
@@ -165,13 +165,13 @@ mirrors:
       OSS DE-FACTO CANONICAL 2026-12-15: repo last pushed 2026-11-02 and
       lacks the 2026-12-13 security fixes (oss#686: audit_trail_id path
       traversal, fsync/HMAC hardening). kernel/ vs hummbl_kernel/ layout
-      also diverged. Recommend archiving hummbl-io/kernel with a
+      also diverged. Recommend archiving hummbl-io/kernel with a  # internal repo — fleet members only
       SUPERSEDED pointer (operator decision) rather than reconciling.
     last_verified: "2026-12-15"
 
   - dist_name: hummbl-tuples
     ecosystem: pypi
-    canonical_repo: hummbl-io/hummbl-tuples
+    canonical_repo: hummbl-io/hummbl-tuples  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [hummbl_tuples]
     oss_path: packages/python/hummbl-tuples
@@ -191,7 +191,7 @@ mirrors:
 
   - dist_name: "@hummbl/mcp-server"
     ecosystem: npm
-    canonical_repo: hummbl-io/mcp-server
+    canonical_repo: hummbl-io/mcp-server  # internal repo — fleet members only
     canonical_ref: main
     code_paths: [src]
     oss_path: packages/node/mcp-server
@@ -211,7 +211,7 @@ exempt:
   - dist_name: hummbl
     ecosystem: pypi
     reason: >-
-      hummbl-io/hummbl declares dist name hummbl-core, not hummbl.
+      hummbl-io/hummbl declares dist name hummbl-core, not hummbl.  # internal repo — fleet members only
       Naming decision pending.
   - dist_name: hummbl-governance
     ecosystem: pypi

@@ -39,11 +39,11 @@ boundaries with operator-approved gates.
 - Bus policy per stage (playground: none; sandbox: no fleet writes;
   innovations: STATUS/PROPOSAL/SITREP allowed, adoption still needs operator)
 
-### crucible-telemetry — skill (`~/.agents/skills/crucible-telemetry/SKILL.md`)
+### crucible-telemetry — skill (`skills/crucible-telemetry/SKILL.md` in the private `hummbl-io/agents` checkout)
 
 Agent lifecycle metrics, guardrail violations, fleet health.
 
-- Event TSV: `~/.claude/telemetry/crucible-events.tsv`
+- Event TSV: `telemetry/crucible-events.tsv` under the runtime telemetry directory
 - Columns: `timestamp_utc, event_type, agent, detail, machine, session_id`
 - Event types: `GUARD_BLOCK`, `SCOPE_VIOLATION`, `HOOK_FAILURE`
 - Secondary source: bus messages (`_state/coordination/messages.tsv`)

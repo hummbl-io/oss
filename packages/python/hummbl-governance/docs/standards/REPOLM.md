@@ -2,7 +2,7 @@
 
 Status: candidate standard
 Date: 2026-07-03
-Scope: `hummbl-io/hummbl-governance#143`
+Scope: `hummbl-io/hummbl-governance#143` (internal repo — fleet members only)
 Parent standard: `docs/standards/HUMMBL_REPO_STANDARD.md`
 ADR basis: `docs/adr/ADR-003-hummbl-repo-standard.md`
 

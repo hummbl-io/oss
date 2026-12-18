@@ -2,8 +2,8 @@
 
 **Author:** Operator & the HUMMBL Fleet  
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-tuples`](https://github.com/hummbl-io/hummbl-tuples), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)  
-**Status:** Protocol Engineering Reference
+**Canonical Surface:** [`hummbl-tuples`](https://github.com/hummbl-io/hummbl-tuples) (internal repo — fleet members only), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss)  
+**Status:** Protocol Engineering Reference  
 
 ---
 

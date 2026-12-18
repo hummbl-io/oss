@@ -3,7 +3,7 @@
 **Subject:** Hardening HUMMBL Formal Proofs for Independent Third-Party Verification  
 **Dedicated Portal:** `proofs.hummbl.io` (or `krineia.hummbl.io`)  
 **Date:** August 2026  
-**Canonical Surface:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production)
+**Canonical Surface:** [`krineia`](https://github.com/hummbl-io/krineia) (internal repo — fleet members only), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production) (internal repo — fleet members only)  
 
 ---
 
@@ -71,7 +71,7 @@ To achieve complete third-party verifiability, HUMMBL enforces the **Four Pillar
 - A single-command verification script that any security researcher can run in a clean Docker container or air-gapped terminal:
   ```bash
   # Reproduce all HUMMBL mathematical invariants independently
-  git clone https://github.com/hummbl-io/krineia.git
+  git clone https://github.com/hummbl-io/krineia.git  # internal repo — fleet members only
   cd krineia/papers/krineia-invariants/tla
   java -jar tla2tools.jar -modelcheck KRINEIA.tla
   ```

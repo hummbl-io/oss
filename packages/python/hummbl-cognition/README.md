@@ -83,12 +83,14 @@ python -m hummbl_cognition scitt-export --id <clp-id>   # SCITT-shaped statement
 
 Note on fleet layouts: `state/` (repo-relative, partially tracked, legacy)
 and `_state/` (machine-local runtime, gitignored) are different surfaces.
-The live cognition ledger on fleet hosts is `~/PROJECTS/_state/cognition/
-ledger.jsonl`; `~/.agents/state/cognition/ledger.jsonl` was retired and
-frozen as `ledger.jsonl.archived-20261104` on 2026-11-04. The retriever's
+The live cognition ledger on fleet hosts is `_state/cognition/
+ledger.jsonl` under the operator's projects root (internal path);
+`state/cognition/ledger.jsonl` under the agent-governance checkout
+(internal, private `hummbl-io/agents` repo) was retired and frozen as
+`ledger.jsonl.archived-20261104` on 2026-11-04. The retriever's
 closeouts pool defaults to that archive; `HUMMBL_SECONDARY_LEDGERS`
-overrides it. `session-claims/` and `session-ledgers/` under
-`~/.agents/state/cognition/` are frozen archives (no writer since
+overrides it. `session-claims/` and `session-ledgers/` under the same
+retired state directory are frozen archives (no writer since
 2026-09-25) — hits from the session pool are historical.
 
 ## Local bus cache retrieval

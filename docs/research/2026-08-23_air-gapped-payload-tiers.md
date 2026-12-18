@@ -2,7 +2,7 @@
 
 **Target:** Extreme Low-Bandwidth / Air-Gapped Transfer Constraints  
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`base120`](https://github.com/hummbl-io/base120), [`kernel`](https://github.com/hummbl-io/kernel)
+**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`base120`](https://github.com/hummbl-io/base120) (internal repo — fleet members only), [`kernel`](https://github.com/hummbl-io/kernel) (internal repo — fleet members only)  
 
 ---
 

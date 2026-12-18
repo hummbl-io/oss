@@ -1,6 +1,6 @@
 # PROVENANCE — hummbl-mcp-basen
 
-- **Original repo:** https://github.com/hummbl-io/mcp-server
+- **Original repo:** https://github.com/hummbl-io/mcp-server (internal repo — fleet members only)
 - **Original maintainer:** Reuben Bowlby
 - **Import date:** 2026-09-09
 - **Import mechanism:** File-copy only (no git history imported)

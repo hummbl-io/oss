@@ -62,7 +62,7 @@ Each stage is governed by a distinct PRAXIS posture and leaves a specific govern
 
 All 5 POIESIS stages (`seed`, `demiurge`, `crucible`, `loom`, `threshold`) now have system prompts in `scripts/lenses.json` under the `lenses` key, making them available for overnight ARCANA runs alongside ARCANA theoretical lenses and PRAXIS archetypes.
 
-**SOUL.md files**: All 5 POIESIS personas now have SOUL.md files in `~/.agents/agents/souls/` (e.g., `~/.agents/agents/souls/seed/SOUL.md`, `~/.agents/agents/souls/demiurge/SOUL.md`). These provide persistent identity and behavioral context for each stage persona when invoked as a fleet agent.
+**SOUL.md files**: All 5 POIESIS personas now have SOUL.md files in the fleet agent registry (private `hummbl-io/agents` repository, `agents/souls/`; e.g., `seed/SOUL.md`, `demiurge/SOUL.md`). These provide persistent identity and behavioral context for each stage persona when invoked as a fleet agent.
 
 ---
 

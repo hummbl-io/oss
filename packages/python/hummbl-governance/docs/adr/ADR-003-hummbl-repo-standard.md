@@ -24,7 +24,7 @@ A prior audit cited in the originating handoff was public-only and treated `krin
 
 ## Decision
 
-Adopt **HUMMBL Repo Standard v0.1** as the global baseline for all `hummbl-io` repositories, with canonical home in `hummbl-io/hummbl-governance` and templates mirrored in `hummbl-io/.github`.
+Adopt **HUMMBL Repo Standard v0.1** as the global baseline for all `hummbl-io` repositories, with canonical home in `hummbl-io/hummbl-governance` (internal repo — fleet members only) and templates mirrored in `hummbl-io/.github`.
 
 The standard defines:
 
@@ -55,10 +55,10 @@ The standard is **global** (informs every repo) but **not templated** (each repo
 ## Validation
 
 - `schemas/hummbl-repo-manifest.schema.json` validates against JSON Schema Draft 2020-12.
-- The companion `hummbl-io/krineia/hummbl.repo.yaml` (to be added in a follow-up PR) is the reference instantiation.
+- The companion `hummbl-io/krineia/hummbl.repo.yaml` (internal repo — fleet members only) (to be added in a follow-up PR) is the reference instantiation.
 - The fleet audit matrix (`/tmp/hummbl_repo_audit_matrix.md` at draft time; to be committed as `docs/standards/AUDIT_2026-06-22.md` in a follow-up) is the baseline against which rollout progress is measured.
 
 ## Receipts
 
 - This ADR is a receipt-triggering change per the standard's §11 amendment process.
-- A KRINEIA receipt will be appended to `hummbl-io/hummbl-governance/_receipts/` once the krineia manifest PR lands and the chain is bootstrapped. (Chicken-and-egg: the standard defines the receipt requirement; the first receipt proves the standard is in force.)
+- A KRINEIA receipt will be appended to `hummbl-io/hummbl-governance/_receipts/` (internal repo — fleet members only) once the krineia manifest PR lands and the chain is bootstrapped. (Chicken-and-egg: the standard defines the receipt requirement; the first receipt proves the standard is in force.)

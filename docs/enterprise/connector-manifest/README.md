@@ -5,7 +5,7 @@
 - **Concept status:** candidate
 - **Canon status:** not canon — namespace audit required before durable/public adoption
 - **Issue:** #539
-- **Upstream reference:** https://github.com/hummbl-io/hummbl-governance/issues/1115
+- **Upstream reference:** https://github.com/hummbl-io/hummbl-governance/issues/1115 (internal repo — fleet members only)
 
 ## Purpose
 

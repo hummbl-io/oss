@@ -2,9 +2,9 @@
 
 Status: candidate research crosswalk
 Date: 2026-07-03
-Scope: `hummbl-io/hummbl-governance#157`
+Scope: `hummbl-io/hummbl-governance#157` (internal repo — fleet members only)
 Related routing issues: `hummbl-dev/hummbl-production#566`,
-`hummbl-io/hummbl-governance#1189`, `hummbl-io/hummbl-governance#1125`
+`hummbl-io/hummbl-governance#1189` (internal repo — fleet members only), `hummbl-io/hummbl-governance#1125` (internal repo — fleet members only)
 
 This document governs routing review for open-weight model candidates. It does
 not approve production routing, client use, sensitive-data use, public claims,

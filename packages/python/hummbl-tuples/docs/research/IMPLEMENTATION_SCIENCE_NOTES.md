@@ -24,19 +24,19 @@ For HUMMBL, that means treating Base120/BaseN and tuple-governed reasoning as de
 
 ## Primary Sources
 
-- `Implementation outcomes taxonomy`  
+- `Implementation outcomes taxonomy`\
   https://pubmed.ncbi.nlm.nih.gov/26537706/
-- `Implementation outcomes taxonomy update`  
+- `Implementation outcomes taxonomy update`\
   https://implementationscience.biomedcentral.com/articles/10.1186/s13012-023-01286-z
-- `A theory of organizational readiness for change`  
+- `A theory of organizational readiness for change`\
   https://implementationscience.biomedcentral.com/articles/10.1186/1748-5908-4-67
-- `CFIR implementation climate`  
+- `CFIR implementation climate`\
   https://cfirguide.org/constructs-old/implementation-climate/
-- `CFIR constructs`  
+- `CFIR constructs`\
   https://cfirguide.org/wp-content/uploads/2017/04/cfirconstructs.pdf
-- `RE-AIM`  
+- `RE-AIM`\
   https://re-aim.org/
-- `Implementation outcomes instruments`  
+- `Implementation outcomes instruments`\
   https://implementationscience.biomedcentral.com/articles/10.1186/s13012-015-0287-0
 
 ## What HUMMBL Should Borrow
@@ -57,13 +57,13 @@ For HUMMBL, that means treating Base120/BaseN and tuple-governed reasoning as de
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN\
   Should be treated as an implementable reasoning intervention whose fit, adoption, and fidelity can be measured.
-- tuples / governance  
+- tuples / governance\
   Very strong fit. Tuples can record readiness signals, adoption events, local adaptations, and implementation outcomes.
-- world models / reasoning traces  
+- world models / reasoning traces\
   Implementation science is the bridge between a good reasoning artifact and a usable operational workflow.
-- readiness / BKI  
+- readiness / BKI\
   Very strong fit. BKI is part of the shared interpretive and execution environment that determines whether HUMMBL can actually land.
 
 ## Confidence

@@ -34,7 +34,7 @@ mapped to recognized regulatory and governance regimes.
 ## Personas (v0.2)
 
 NOMOS has 3 personas inlined in `scripts/lenses.json` under the `lenses` key.
-All 3 have SOUL.md files in `~/.agents/agents/souls/`.
+All 3 have SOUL.md files in the fleet agent registry (private `hummbl-io/agents` repository, `agents/souls/`).
 
 ### `hammurabi` — The Law Code Architect
 **School**: NOMOS / law-code-architect
