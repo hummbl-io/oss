@@ -46,7 +46,7 @@ What receipts do prove is **process auditability**: who drafted, who attacked, w
 For any piece carrying the mark publicly, the audit may not rest only on private stores: **a lodged, inspectable evidence pack per marked piece** is required, or the mark may not be used for that piece.
 
 ### 5. Memory compounds — in whichever direction correction discipline sets (1650)
-A single session forgets when its window ends. The fleet writes to a shared substrate — hummbl-io/agents as governance root, memory, ledgers, BACKLOG — so work can compound across rooms and months.
+A single session forgets when its window ends. The fleet writes to a shared substrate — hummbl-io/agents (internal repo — fleet members only) as governance root, memory, ledgers, BACKLOG — so work can compound across rooms and months.
 
 Memory alone compounds errors as faithfully as truths. The distinctive claim is the conjunction: **shared memory *plus* a correction discipline** — dated, attributed corrections that supersede, never silently overwrite, and falsified figures retired on the record. That conjunction, not memory alone, sets the sign.
 

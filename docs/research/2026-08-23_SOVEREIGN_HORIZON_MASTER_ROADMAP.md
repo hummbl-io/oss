@@ -4,7 +4,7 @@
 **Owner:** Operator  
 **Date:** August 23, 2026  
 **Status:** Active Strategic Pursuit  
-**Canonical Anchors:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production)
+**Canonical Anchors:** [`krineia`](https://github.com/hummbl-io/krineia) (internal repo — fleet members only), [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`oss`](https://github.com/hummbl-io/oss), [`hummbl-production`](https://github.com/hummbl-io/hummbl-production) (internal repo — fleet members only)  
 
 ---
 

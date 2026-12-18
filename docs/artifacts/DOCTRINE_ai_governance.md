@@ -207,17 +207,17 @@ HUMMBL's compliance with its own doctrine is self-attested. The evidence of comp
 A reader can re-verify every principle's source independently:
 
 1. **P1 (honesty)** — inspect `web/manifest/claims-provenance.json`; every claim has a status and source.
-2. **P2 (determinism)** — inspect `hummbl-io/hummbl-governance/hummbl_governance/`; the primitives are deterministic Python.
+2. **P2 (determinism)** — inspect `hummbl-io/hummbl-governance/hummbl_governance/`; (internal repo — fleet members only) the primitives are deterministic Python.
 3. **P3 (in-process)** — `pip install hummbl-governance`; the library runs in your process.
-4. **P4 (open-source)** — check https://github.com/hummbl-io/hummbl-governance for Apache 2.0 license.
+4. **P4 (open-source)** — check https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) for Apache 2.0 license.
 5. **P5 (boundary honesty)** — inspect the EU AI Act and NIST AI RMF position papers; both state boundaries.
 6. **P6 (receipts)** — inspect `_receipts/krineia/primary.jsonl`; the chain is hash-linked and verifiable.
 7. **P7 (human authority)** — inspect the authority boundary section in any HUMMBL artifact.
 8. **P8 (framework-agnostic)** — inspect `compliance_mapper.py`; the primitives are shared across frameworks.
-9. **P9 (public matrices)** — inspect `hummbl-io/hummbl-governance/docs/coverage/`; the matrices are public.
+9. **P9 (public matrices)** — inspect `hummbl-io/hummbl-governance/docs/coverage/`; (internal repo — fleet members only) the matrices are public.
 10. **P10 (RSI)** — inspect the case study and this retrospective; HUMMBL uses its own primitives on itself.
 
-If any principle's source cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the principle will be corrected or removed per CONSTITUTION §3.1.
+If any principle's source cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the principle will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 
@@ -232,9 +232,9 @@ If any principle's source cannot be re-verified, open an issue at `hummbl-io/hum
 - Supporting private records are omitted from this public tree; claims depending on them cannot be independently re-verified here.
 - KRINEIA receipt chain: `_receipts/krineia/primary.jsonl`
 - Claims manifest: `web/manifest/claims-provenance.json`
-- EU AI Act coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md`
-- NIST AI RMF coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md`
-- MULTI_AGENT.md governance model: `hummbl-io/hummbl-governance/MULTI_AGENT.md`
+- EU AI Act coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/eu-ai-act.md` (internal repo — fleet members only)
+- NIST AI RMF coverage matrix: `hummbl-io/hummbl-governance/docs/coverage/nist-ai-rmf.md` (internal repo — fleet members only)
+- MULTI_AGENT.md governance model: `hummbl-io/hummbl-governance/MULTI_AGENT.md` (internal repo — fleet members only)
 
 ---
 

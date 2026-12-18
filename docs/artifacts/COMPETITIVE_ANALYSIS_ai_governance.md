@@ -332,10 +332,10 @@ A reader can re-verify the key claims of this analysis independently:
 2. **Gartner MQ and Forrester Wave positions** — check the referenced reports (Gartner MQ for AI Governance Platforms June 2026; Forrester Wave for AI Governance Solutions Q3 2025). Note: analyst reports are paywalled; summary positions are available in vendor press releases.
 3. **Deterministic vs. LLM-judged classification** — for each vendor, inspect their public documentation for the enforcement mechanism. Look for: "deterministic policy evaluation" (Airia), "Agentic Runtime Inspection™" + "Runtime Inspection" (Modulos — mixed), "LLM-as-judge" or "AI-assisted" (Arthur, Fiddler, Credo, IBM), "assessment-based" (Holistic AI).
 4. **Funding and pricing** — check Crunchbase, vendor pricing pages, and press releases. Funding amounts change; this analysis uses publicly reported amounts as of June 2026.
-5. **HUMMBL's own claims** — clone `hummbl-io/hummbl-governance`, run `pytest --collect-only` (1,234 tests), inspect `web/manifest/claims-provenance.json` (59 verified claims), inspect `_receipts/krineia/primary.jsonl` in any active repo (KRINEIA chain), run `tools/fleet_verify.py` (67 active stacks).
+5. **HUMMBL's own claims** — clone `hummbl-io/hummbl-governance` (internal repo — fleet members only), run `pytest --collect-only` (1,234 tests), inspect `web/manifest/claims-provenance.json` (59 verified claims), inspect `_receipts/krineia/primary.jsonl` in any active repo (KRINEIA chain), run `tools/fleet_verify.py` (67 active stacks).
 6. **Open-source status** — check `pypi.org/project/hummbl-governance/` and the GitHub repo for Apache 2.0 license.
 
-If any claim in this analysis cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+If any claim in this analysis cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 

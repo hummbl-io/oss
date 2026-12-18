@@ -1,6 +1,6 @@
 # PROVENANCE — hummbl-agent-governance
 
-- **Original repo:** https://github.com/hummbl-io/agent-governance
+- **Original repo:** https://github.com/hummbl-io/agent-governance (internal repo — fleet members only)
 - **Original maintainer:** Reuben Bowlby
 - **Import date:** 2026-09-09
 - **Import mechanism:** File-copy only (no git history imported)

@@ -13,11 +13,11 @@
 
 `hummbl-production` is the primary product repository (`hummbl.io`) and the estate authority. The relationship is publication-level:
 
-1. **Claim ledger references** — hummbl-production's public surface claims (e.g., `docs/artifacts/PUBLIC_SURFACE_CLAIM_SYNC_RECEIPT.md`) reference HUMMBL's open-source work. The source of truth for those claims was `hummbl-io/hummbl-governance` (now archived); the current public source is this repo.
+1. **Claim ledger references** — hummbl-production's public surface claims (e.g., `docs/artifacts/PUBLIC_SURFACE_CLAIM_SYNC_RECEIPT.md`) reference HUMMBL's open-source work. The source of truth for those claims was `hummbl-io/hummbl-governance` (internal repo — fleet members only) (now archived); the current public source is this repo.
 
-2. **Content claim audit** — `docs/audits/2026-08-26/06-content-claims.md` flags that `landing-claims.json` references `hummbl-io/hummbl-governance` but the OSS code is now at `hummbl-io/oss`. The commit hash and proof receipt are from the old repo. This drift needs reconciliation.
+2. **Content claim audit** — `docs/audits/2026-08-26/06-content-claims.md` flags that `landing-claims.json` references `hummbl-io/hummbl-governance` (internal repo — fleet members only) but the OSS code is now at `hummbl-io/oss`. The commit hash and proof receipt are from the old repo. This drift needs reconciliation.
 
-3. **White papers and strategic docs** — hummbl-production's `docs/artifacts/` directory references `hummbl-io/hummbl-governance` for the HUMMBL Repo Standard, fleet audit, and coverage matrices. These references should point to `hummbl-io/oss`.
+3. **White papers and strategic docs** — hummbl-production's `docs/artifacts/` directory references `hummbl-io/hummbl-governance` (internal repo — fleet members only) for the HUMMBL Repo Standard, fleet audit, and coverage matrices. These references should point to `hummbl-io/oss`.
 
 4. **Repository topology** — The apex-nexus AGENTS.md declares `hummbl-governance` as ARCHIVED AND DEAD, with `oss` as its successor. hummbl-production's AGENTS.md tier system still references `hummbl-governance` in Tier 0 — this is stale.
 

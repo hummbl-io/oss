@@ -781,7 +781,7 @@ trade secret. Trademarks listed in NOTICE are not licensed. See
 
 If Base120 helps you make better decisions, give it a star — it helps others discover it.
 
-[![Star History Chart](https://api.star-history.com/svg?repos=hummbl-io/base120&type=Date)](https://star-history.com/#hummbl-io/base120&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=hummbl-io/base120&type=Date)](https://star-history.com/#hummbl-io/base120&Date) (internal repo — fleet members only)
 
 ---
 

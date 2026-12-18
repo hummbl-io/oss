@@ -1,6 +1,6 @@
 # PROVENANCE — hummbl-eval
 
-- **Original repo:** https://github.com/hummbl-io/hummbl-eval
+- **Original repo:** https://github.com/hummbl-io/hummbl-eval (internal repo — fleet members only)
 - **Original maintainer:** Reuben Bowlby
 - **Import date:** 2026-09-09
 - **Import mechanism:** File-copy only (no git history imported)

@@ -131,10 +131,10 @@ These checks locate selected supporting artifacts; file presence does not valida
 
 1. **The competitive analysis exists** — `ls docs/artifacts/COMPETITIVE_ANALYSIS_ai_governance.md`
 2. **The white paper exists** — `ls docs/artifacts/WHITE_PAPER_governance_infrastructure.md`
-3. **The tracking issue exists** — `gh issue view 410 --repo hummbl-io/hummbl-production`
+3. **The tracking issue exists** — `gh issue view 410 --repo hummbl-io/hummbl-production` (internal repo — fleet members only)
 4. **This ADR is in the manifest** — `grep "ADR-002" docs/artifacts/ARTIFACT_MANIFEST.md`
 
-If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`.
+If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`. (internal repo — fleet members only)
 
 ## References
 

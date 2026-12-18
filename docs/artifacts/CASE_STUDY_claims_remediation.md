@@ -180,7 +180,7 @@ This is what "governance infrastructure" means. It is not a platform you trust. 
 
 A reader can re-verify every claim in this case study independently:
 
-1. **The audit happened** — inspect `docs/research/2026-06-23_hummbl-io-claims-audit.md` in `hummbl-io/hummbl-governance`. The audit artifact is 251 lines with every claim, its status, and its evidence.
+1. **The audit happened** — inspect `docs/research/2026-06-23_hummbl-io-claims-audit.md` in `hummbl-io/hummbl-governance` (internal repo — fleet members only). The audit artifact is 251 lines with every claim, its status, and its evidence.
 2. **The fixes shipped** — `pip install hummbl-governance==1.2.0` and test `.issue()` and `.append()`:
    ```python
    from hummbl_governance import DelegationTokenManager, BusWriter
@@ -189,13 +189,13 @@ A reader can re-verify every claim in this case study independently:
    bus = BusWriter("governance.jsonl")
    # bus.append(...) works in v1.2.0
    ```
-3. **The CI test exists** — inspect `.github/workflows/homepage-snippet.yml` in `hummbl-io/hummbl-production`.
-4. **The claims manifest exists** — inspect `web/manifest/claims-provenance.json` in `hummbl-io/hummbl-production`. 101 claims, 73 validated.
-5. **The KRINEIA receipt chain exists** — inspect `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production`. The `CLAIMS_AUDIT_COMPLETE` and `governance.artifact_stack_promoted` receipts are in the chain.
-6. **The Board review happened** — inspect `governance/board/records/CLAIMS_REMEDIATION_ACCEPTANCE_2026-06-23.md` in `hummbl-io/hummbl-production`. UNANIMOUS_ACCEPT, 5/5 Directors.
-7. **The commits exist** — `git log --oneline | grep -i claims` in `hummbl-io/hummbl-production` shows the remediation commits.
+3. **The CI test exists** — inspect `.github/workflows/homepage-snippet.yml` in `hummbl-io/hummbl-production` (internal repo — fleet members only).
+4. **The claims manifest exists** — inspect `web/manifest/claims-provenance.json` in `hummbl-io/hummbl-production` (internal repo — fleet members only). 101 claims, 73 validated.
+5. **The KRINEIA receipt chain exists** — inspect `_receipts/krineia/primary.jsonl` in `hummbl-io/hummbl-production` (internal repo — fleet members only). The `CLAIMS_AUDIT_COMPLETE` and `governance.artifact_stack_promoted` receipts are in the chain.
+6. **The Board review happened** — inspect `governance/board/records/CLAIMS_REMEDIATION_ACCEPTANCE_2026-06-23.md` in `hummbl-io/hummbl-production` (internal repo — fleet members only). UNANIMOUS_ACCEPT, 5/5 Directors.
+7. **The commits exist** — `git log --oneline | grep -i claims` in `hummbl-io/hummbl-production` (internal repo — fleet members only) shows the remediation commits.
 
-If any claim in this case study cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+If any claim in this case study cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 
@@ -209,11 +209,11 @@ If any claim in this case study cannot be re-verified, open an issue at `hummbl-
 
 ## References
 
-- Claims audit artifact: `hummbl-io/hummbl-governance/docs/research/2026-06-23_hummbl-io-claims-audit.md`
-- Claims remediation acceptance: `hummbl-io/hummbl-production/governance/board/records/CLAIMS_REMEDIATION_ACCEPTANCE_2026-06-23.md`
-- Claims provenance manifest: `hummbl-io/hummbl-production/web/manifest/claims-provenance.json`
-- KRINEIA receipt chain: `hummbl-io/hummbl-production/_receipts/krineia/primary.jsonl`
-- Homepage snippet CI test: `hummbl-io/hummbl-production/.github/workflows/homepage-snippet.yml`
+- Claims audit artifact: `hummbl-io/hummbl-governance/docs/research/2026-06-23_hummbl-io-claims-audit.md` (internal repo — fleet members only)
+- Claims remediation acceptance: `hummbl-io/hummbl-production/governance/board/records/CLAIMS_REMEDIATION_ACCEPTANCE_2026-06-23.md` (internal repo — fleet members only)
+- Claims provenance manifest: `hummbl-io/hummbl-production/web/manifest/claims-provenance.json` (internal repo — fleet members only)
+- KRINEIA receipt chain: `hummbl-io/hummbl-production/_receipts/krineia/primary.jsonl` (internal repo — fleet members only)
+- Homepage snippet CI test: `hummbl-io/hummbl-production/.github/workflows/homepage-snippet.yml` (internal repo — fleet members only)
 - Remediation commits: `3cc4cdb`, `726ae06`, `48b8b81`, `f93f8b1`, `3bdda9a`, `1f06087`
 - PyPI release: https://pypi.org/project/hummbl-governance/1.2.0/
 - CONSTITUTION: `CONSTITUTION.md` (§3.1 public claim honesty invariant)

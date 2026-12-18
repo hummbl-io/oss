@@ -3,23 +3,23 @@
 
 schema_version: levin-crosswalk-receipt.v1
 crosswalk_issue:
-  repo: hummbl-io/hummbl-production
+  repo: hummbl-io/hummbl-production  # internal repo — fleet members only
   number: 751
-  url: https://github.com/hummbl-io/hummbl-production/issues/751
+  url: https://github.com/hummbl-io/hummbl-production/issues/751  # internal repo — fleet members only
   title: "BaseN x Levin crosswalk v0.1"
   status: APPROVED_RESEARCH_CROSSWALK_NOT_CANON
   approved_by: Operator
   approved_date: 2026-07-11
 
 parent_research_packet:
-  repo: hummbl-io/hummbl-research
+  repo: hummbl-io/hummbl-research  # internal repo — fleet members only
   number: 65
-  url: https://github.com/hummbl-io/hummbl-research/issues/65
+  url: https://github.com/hummbl-io/hummbl-research/issues/65  # internal repo — fleet members only
 
 prior_art_record:
-  repo: hummbl-io/hummbl-bibliography
+  repo: hummbl-io/hummbl-bibliography  # internal repo — fleet members only
   number: 91
-  url: https://github.com/hummbl-io/hummbl-bibliography/issues/91
+  url: https://github.com/hummbl-io/hummbl-bibliography/issues/91  # internal repo — fleet members only
   status: OPEN
   note: "Attribution postures in this crosswalk are provisional until the prior-art record closes."
 

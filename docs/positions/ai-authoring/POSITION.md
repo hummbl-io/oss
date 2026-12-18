@@ -21,7 +21,7 @@
 
 **Self-binding, named and chosen:** publishing this position binds HUMMBL's own future submissions to these fences. That is a real cost — a HUMMBL submission that breached them would breach this stated position — and it is named and chosen here, not incidental.
 
-Related instrument: the Fleet Authoring rubric, filed as PR `hummbl-io/agents#1848` (cited as a related instrument; this statement does not summarise it).
+Related instrument: the Fleet Authoring rubric, filed as PR `hummbl-io/agents#1848` (internal repo — fleet members only) (cited as a related instrument; this statement does not summarise it).
 
 ## Part II — Fleet Authoring
 

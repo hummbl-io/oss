@@ -4,7 +4,7 @@
 
 Source repo compared:
 
-- `hummbl-governance/bus/` in `hummbl-io/hummbl-governance`
+- `hummbl-governance/bus/` in `hummbl-io/hummbl-governance` (internal repo — fleet members only)
 
 Target repo:
 
