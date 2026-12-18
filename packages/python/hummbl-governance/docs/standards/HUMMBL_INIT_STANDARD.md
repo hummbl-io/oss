@@ -396,7 +396,7 @@ authority change, release).
 6. If the directory will become a repo, follow §4.1.
 
 **Rules:**
-- Local directories in `~/PROJECTS/` are expected to have `.git`.
+- Local project directories on fleet hosts are expected to have `.git`.
 - Local directories in `~/` (home) that are not git repos are classified
   as "non-git content" and tracked in the fleet inventory.
 - Non-git directories should be archived or promoted to git repos.
