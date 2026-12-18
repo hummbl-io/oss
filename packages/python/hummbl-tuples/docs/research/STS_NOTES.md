@@ -23,19 +23,19 @@ For HUMMBL, the biggest lesson is that tuples and Base120/BaseN will not live in
 
 ## Primary Sources
 
-- `Science, Technology & Society` program at Stanford  
+- `Science, Technology & Society` program at Stanford\
   https://sts.stanford.edu/publications/infrastructure
-- Jasanoff, `Co-production` page  
+- Jasanoff, `Co-production` page\
   https://sheilajasanoff.org/research/co-production/
-- Jasanoff, `Research` page  
+- Jasanoff, `Research` page\
   https://sheilajasanoff.org/research/
-- NSF STS solicitation  
+- NSF STS solicitation\
   https://www.nsf.gov/funding/opportunities/sts-science-technology-society/5324/nsf08-553/solicitation
-- Bowker and Star, `Sorting Things Out: Classification and Its Consequences`  
+- Bowker and Star, `Sorting Things Out: Classification and Its Consequences`\
   https://direct.mit.edu/books/monograph/4738/Sorting-Things-OutClassification-and-Its
-- Bowker and Star, `Work and infrastructure`  
+- Bowker and Star, `Work and infrastructure`\
   https://cacm.acm.org/research/work-and-infrastructure/
-- Bowker, `Working Infrastructures`  
+- Bowker, `Working Infrastructures`\
   https://ics.uci.edu/~gbowker/classification
 
 ## What HUMMBL Should Borrow
@@ -56,13 +56,13 @@ For HUMMBL, the biggest lesson is that tuples and Base120/BaseN will not live in
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN\
   Should be treated as a sociotechnical classification and reasoning system, not a pure internal taxonomy.
-- tuples / governance  
+- tuples / governance\
   Very strong fit. Tuples can encode categories, standards, provenance, responsibilities, and infrastructural work.
-- world models / reasoning traces  
+- world models / reasoning traces\
   STS keeps HUMMBL honest about whose world is being modeled and whose practices make the traces meaningful.
-- readiness / BKI  
+- readiness / BKI\
   Extremely strong fit. BKI is the sociotechnical layer where shared categories, legitimacy, and interpretive infrastructure live.
 
 ## Confidence
