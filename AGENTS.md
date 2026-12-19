@@ -45,6 +45,7 @@ Tree version = `pyproject.toml`. "Live" = a wheel exists on PyPI.
 | hummbl-mcp | `packages/python/hummbl-mcp/` | 0.1.0 | In-tree | MCP server framework -- gateway, protocol, tools, and adapters |
 | hummbl-mcp-base120 | `packages/python/hummbl-mcp-base120/` | 0.1.0 | In-tree | MCP server exposing Base120 mental models engine |
 | hummbl-mcp-basen | `packages/python/hummbl-mcp-basen/` | 0.1.0 | In-tree | MCP server exposing Base120 + BaseN governance surface |
+| hummbl-mcp-bibliography | `packages/python/hummbl-mcp-bibliography/` | 0.1.0 | In-tree | Thin stdio MCP server shim for hummbl-bib |
 | hummbl-mcp-bif | `packages/python/hummbl-mcp-bif/` | 0.1.0 | In-tree | MCP server exposing BIF methodology tools |
 | hummbl-mcp-cognitive-ledger | `packages/python/hummbl-mcp-cognitive-ledger/` | 0.1.0 | In-tree | MCP server shim for Cognitive Ledger Protocol |
 | hummbl-mcp-coordination-bus | `packages/python/hummbl-mcp-coordination-bus/` | 0.1.0 | In-tree | MCP server shim for HUMMBL coordination bus |

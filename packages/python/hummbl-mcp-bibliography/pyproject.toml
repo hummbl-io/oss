@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hummbl-mcp-bibliography"
+version = "0.1.0"
+description = "Thin stdio MCP server shim for hummbl-bib (local-first L1 WAL FTS5 + offline Retraction Watch + L2 open-API fallback)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+authors = [{ name = "HUMMBL", email = "dev@hummbl.io" }]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+requires-python = ">=3.11"
+# hummbl-bib is in-tree and unpublished; the shim resolves it through its
+# sibling-src fallback. Declare the dependency when hummbl-bib reaches PyPI.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/hummbl-io/oss"
+Documentation = "https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-mcp-bibliography/README.md"
+Repository = "https://github.com/hummbl-io/oss"
+Issues = "https://github.com/hummbl-io/oss/issues"
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[project.scripts]
+hummbl-mcp-bibliography = "bibliography_mcp_server:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools]
+py-modules = ["bibliography_mcp_server"]
