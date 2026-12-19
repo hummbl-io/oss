@@ -13,6 +13,7 @@ from hummbl_bib.bibtex import (
     parse_bib_entries_from_file,
     recover_raw_bibtex,
     split_bib_authors,
+    strip_bibtex_field,
     synthesize_bibtex,
 )
 from hummbl_bib.models import (
@@ -289,7 +290,7 @@ class LocalBibliographyIndex:
             if manifest_digest is None:
                 agg = hashlib.sha256()
                 for rel, sha in sorted(per_file_digests):
-                    agg.update(f"{rel}:{sha}\n".encode("utf-8"))
+                    agg.update(f"{rel}:{sha}\n".encode())
                 corpus_digest = agg.hexdigest()
             else:
                 corpus_digest = manifest_digest
@@ -351,13 +352,14 @@ class LocalBibliographyIndex:
         authors = split_bib_authors(row["authors"])
         bibtex: str | None = None
         if include_bibtex:
-            if include_abstract:
-                bibtex = recover_raw_bibtex(
-                    row["shard_path"],
-                    row["byte_offset"],
-                    row["byte_len"],
-                    root_dir=root_dir,
-                )
+            bibtex = recover_raw_bibtex(
+                row["shard_path"],
+                row["byte_offset"],
+                row["byte_len"],
+                root_dir=root_dir,
+            )
+            if bibtex is not None and not include_abstract:
+                bibtex = strip_bibtex_field(bibtex, "abstract")
             if bibtex is None:
                 bibtex = synthesize_bibtex(
                     bibkey=row["bibkey"],

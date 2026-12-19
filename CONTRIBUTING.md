@@ -13,6 +13,33 @@ For merge gates and required-check names, see [`docs/operations/MERGE.md`](docs/
 
 ---
 
+## 0. First-time contributors (start here)
+
+Welcome. You do not need to know the whole monorepo to make a useful first
+contribution. Documentation fixes, broken-link repairs, and small tests are
+the best starting points.
+
+1. Pick a labeled issue: `good first issue` or `help wanted`
+   (https://github.com/hummbl-io/oss/issues). Comment on it to claim it
+   before starting work, so two people do not solve the same task.
+2. Ask questions in public: GitHub Discussions
+   (https://github.com/hummbl-io/oss/discussions) or the issue thread.
+3. Fork, branch, and make the smallest change that satisfies the issue's
+   acceptance criteria. Keep unrelated edits out of the diff.
+4. Open a pull request that links the issue. CI must pass; if your change
+   touches `.github/workflows/`, the mandatory rules in section 1 apply.
+5. A maintainer aims to acknowledge new issues and PRs within 48 hours.
+   If you have not heard back, ping the thread -- that is welcome, not rude.
+
+This project uses AI agents to assist maintenance. Every external
+contribution is reviewed before merge, and the same quality gates apply to
+everyone. Be kind; see CODE_OF_CONDUCT.md.
+
+The rest of this document covers the repo-specific rules that keep public
+releases safe. Read section 1 before touching any workflow file.
+
+---
+
 ## 1. Workflow authoring rules
 
 **These rules are mandatory on this repo.** They were learned from debugging

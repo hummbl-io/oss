@@ -80,8 +80,8 @@ jobs:
   # Most packages declare requires-python = ">=3.11". Two packages (hummbl,
   # hummbl-kernel) declare >=3.10 and get an extra 3.10 entry via `include`.
   #
-  # Coverage reporting is conditional on the package name: hummbl-governance
-  # uses pytest-cov (--cov) and hummbl-bus uses locked coverage directly.
+  # Coverage reporting is conditional on the package name so only
+  # hummbl-governance gets --cov (preserving the GAP-003 intent).
   # ---------------------------------------------------------------------------
   test:
     name: test (${{ matrix.package }}, ${{ matrix.python-version }})
@@ -131,9 +131,6 @@ jobs:
         run: |
           if [ "${{ matrix.package }}" = "hummbl-governance" ]; then
             python -m pytest tests/ -q --cov=hummbl_governance --cov-report=term
-          elif [ "${{ matrix.package }}" = "hummbl-bus" ]; then
-            python -m coverage run --source=hummbl_bus -m pytest tests/ -q
-            python -m coverage report
           else
             python -m pytest tests/ -q
           fi
@@ -241,9 +238,6 @@ jobs:
         run: |
           if [ "${{ matrix.package }}" = "hummbl-governance" ]; then
             python -m pytest tests/ -q --cov=hummbl_governance --cov-report=term
-          elif [ "${{ matrix.package }}" = "hummbl-bus" ]; then
-            python -m coverage run --source=hummbl_bus -m pytest tests/ -q
-            python -m coverage report
           else
             python -m pytest tests/ -q
           fi
@@ -265,7 +259,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [base120, governed-compression, hummbl, hummbl-agent-eval-harness, hummbl-agent-governance, hummbl-eval, hummbl-gitops, arcana, hummbl-axis, hummbl-bib, hummbl-bif, hummbl-bus, hummbl-cognition, hummbl-compass, hummbl-contracts, hummbl-design-tokens, hummbl-evidence, hummbl-free-models, hummbl-garage, hummbl-governance, hummbl-heraldry, hummbl-identity, hummbl-intel, hummbl-invariance, hummbl-kernel, hummbl-lattice, hummbl-lint-config, hummbl-mcp, hummbl-mcp-base120, hummbl-mcp-basen, hummbl-mcp-bif, hummbl-mcp-cognitive-ledger, hummbl-mcp-coordination-bus, hummbl-mcp-discord, hummbl-mcp-governance, hummbl-mcp-omnichannel, hummbl-mcp-onepassword, hummbl-mcp-proton, hummbl-mcp-signal, hummbl-mcp-stdio, hummbl-mcp-utf, hummbl-mcp-voice, hummbl-rubric-templates, hummbl-sast, hummbl-taxonomy, hummbl-tuples, hummbl-validation, hummbl-validation-framework, idp-spec, wags]
+        package: [base120, governed-compression, hummbl, hummbl-agent-eval-harness, hummbl-agent-governance, hummbl-eval, hummbl-gitops, arcana, hummbl-axis, hummbl-bib, hummbl-bif, hummbl-bus, hummbl-cognition, hummbl-compass, hummbl-contracts, hummbl-design-tokens, hummbl-evidence, hummbl-free-models, hummbl-garage, hummbl-governance, hummbl-heraldry, hummbl-identity, hummbl-intel, hummbl-invariance, hummbl-kernel, hummbl-lattice, hummbl-lint-config, hummbl-mcp, hummbl-mcp-base120, hummbl-mcp-basen, hummbl-mcp-bibliography, hummbl-mcp-bif, hummbl-mcp-cognitive-ledger, hummbl-mcp-coordination-bus, hummbl-mcp-discord, hummbl-mcp-governance, hummbl-mcp-omnichannel, hummbl-mcp-onepassword, hummbl-mcp-proton, hummbl-mcp-signal, hummbl-mcp-stdio, hummbl-mcp-utf, hummbl-mcp-voice, hummbl-rubric-templates, hummbl-sast, hummbl-taxonomy, hummbl-tuples, hummbl-validation, hummbl-validation-framework, idp-spec, wags]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -301,7 +295,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.x"
           cache: npm

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import re
-from typing import Any, Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
-from hummbl_bib.bibtex import synthesize_bibtex
+from hummbl_bib.bibtex import strip_bibtex_field
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
     MetadataLicense,
@@ -26,7 +26,6 @@ from hummbl_bib.security import (
     DEFAULT_ALLOWED_HOSTS,
     SafeHTTPClient,
     detect_identifier,
-    normalize_doi,
     verify_metadata_match,
 )
 from hummbl_bib.state import RuntimeStateStore
@@ -115,7 +114,7 @@ class BibliographyResolver:
             return False
         try:
             return bool(self.kill_switch_check())
-        except Exception:
+        except Exception:  # noqa: BLE001 - kill-switch check must fail closed on any error
             # Fail closed to local_only if kill switch check errors
             return True
 
@@ -169,19 +168,8 @@ class BibliographyResolver:
         )
         if not include_abstract or (commercial_safe_only and not citation.abstract_redistributable):
             citation.abstract = None
-            if citation.bibtex and re.search(r"(?im)^\s*abstract\s*=", citation.bibtex):
-                m = re.match(r"\s*@([A-Za-z]+)\{", citation.bibtex)
-                entry_type = m.group(1) if m else "misc"
-                citation.bibtex = synthesize_bibtex(
-                    bibkey=citation.citation_id,
-                    entry_type=entry_type,
-                    title=citation.title,
-                    authors=citation.authors,
-                    year=citation.year,
-                    venue=citation.venue,
-                    doi=citation.doi,
-                    abstract=None,
-                )
+            if citation.bibtex:
+                citation.bibtex = strip_bibtex_field(citation.bibtex, "abstract")
         if not include_bibtex:
             citation.bibtex = None
         return citation
@@ -373,7 +361,7 @@ class BibliographyResolver:
                     if res.http_status == 200 and res.citation is not None:
                         return (200, res.citation.to_dict(include_bibtex=True))
                     return (res.http_status, {"error": res.error or f"http_{res.http_status}"})
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - any provider failure maps to 503
                     return (503, {"error": str(exc)})
 
             if self.state is not None:
@@ -518,7 +506,7 @@ class BibliographyResolver:
                     if res.http_status == 200:
                         return (200, [c.to_dict(include_bibtex=True) for c in res.citations])
                     return (res.http_status, {"error": res.error or f"http_{res.http_status}"})
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - any provider failure maps to 503
                     return (503, {"error": str(exc)})
 
             if self.state is not None:

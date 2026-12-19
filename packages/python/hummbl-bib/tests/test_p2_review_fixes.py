@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
+from hummbl_bib.bibtex import strip_bibtex_field
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
     MetadataLicense,
@@ -38,7 +38,7 @@ class _StubProvider(ProviderAdapter):
         self.resolve_calls = 0
         self.search_calls: list[int] = []
 
-    def resolve_id(self, id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
+    def resolve_id(self, _id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
         self.resolve_calls += 1
         return ProviderFetchResult(
             http_status=200,
@@ -127,7 +127,8 @@ def test_include_abstract_false_suppresses_abstract_in_bibtex(tmp_path: Path) ->
     bib_root = tmp_path / "bibs"
     bib_root.mkdir()
     (bib_root / "a.bib").write_text(
-        '@article{abs2025, title={Paper}, author={Alice}, year={2025}, abstract={Confidential abstract text}}\n',
+        '@article{abs2025, title={Paper}, author={Alice}, year={2025}, '
+        'url={https://example.org/p}, note={keep me}, abstract={Confidential abstract text}}\n',
         encoding="utf-8",
     )
     idx = LocalBibliographyIndex(tmp_path / "bib.sqlite")
@@ -139,6 +140,8 @@ def test_include_abstract_false_suppresses_abstract_in_bibtex(tmp_path: Path) ->
     assert cit.bibtex is not None
     assert "Confidential abstract text" not in cit.bibtex
     assert "abstract" not in cit.bibtex.lower()
+    assert "url={https://example.org/p}" in cit.bibtex
+    assert "note={keep me}" in cit.bibtex
 
 
 def test_retraction_sync_rejects_html_200_without_wiping_snapshot(tmp_path: Path) -> None:
@@ -150,6 +153,7 @@ def test_retraction_sync_rejects_html_200_without_wiping_snapshot(tmp_path: Path
 
     class _HtmlHttp(SafeHTTPClient):
         def get(self, url: str, headers=None, max_bytes=None):  # type: ignore[override]
+            del url, headers, max_bytes
             from hummbl_bib.security import HTTPResponse
 
             return HTTPResponse(status=200, headers={}, body=b"<html><body>Error</body></html>")
@@ -175,3 +179,170 @@ def test_non_latin_metadata_matches_accurately() -> None:
         expected_authors=["Иванов Иван"],
     )
     assert cyrillic == MetadataMatch.EXACT
+
+
+def test_commercial_safe_only_strips_abstract_while_preserving_non_canonical_bibtex_fields(
+    tmp_path: Path,
+) -> None:
+    class _RichBibProvider(_StubProvider):
+        name = "richbib"
+        abstract_redistributable = False
+
+        def resolve_id(self, _id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
+            raw_bib = (
+                "@article{rich2025,\n"
+                "  title = {Rich BibTeX Entry},\n"
+                "  author = {Ada Lovelace},\n"
+                "  year = {2025},\n"
+                "  month = {mar},\n"
+                "  url = {https://example.org/paper},\n"
+                "  urldate = {2026-12-17},\n"
+                "  isbn = {978-0-12-345678-9},\n"
+                "  eprint = {2501.00001},\n"
+                "  note = {Preprint notes with {nested} braces},\n"
+                "  abstract = {Non-redistributable {proprietary} abstract}\n"
+                "}"
+            )
+            return ProviderFetchResult(
+                http_status=200,
+                citation=ResolvedCitation(
+                    citation_id=identifier,
+                    resolution_status=ResolutionStatus.VERIFIED,
+                    metadata_match=MetadataMatch.UNCHECKED,
+                    doi=identifier,
+                    title="Rich BibTeX Entry",
+                    authors=["Ada Lovelace"],
+                    year=2025,
+                    abstract="Non-redistributable {proprietary} abstract",
+                    bibtex=raw_bib,
+                    origin=self.name,
+                ),
+            )
+
+    state = RuntimeStateStore(tmp_path / "state.sqlite")
+    resolver = BibliographyResolver(state=state, providers=[_RichBibProvider()])
+    cit = resolver.resolve("10.1000/rich-bib", commercial_safe_only=True)
+
+    assert cit.abstract is None
+    assert cit.bibtex is not None
+    assert "Non-redistributable" not in cit.bibtex
+    assert "abstract" not in cit.bibtex.lower()
+    for preserved in (
+        "month = {mar}",
+        "url = {https://example.org/paper}",
+        "urldate = {2026-12-17}",
+        "isbn = {978-0-12-345678-9}",
+        "eprint = {2501.00001}",
+        "note = {Preprint notes with {nested} braces}",
+    ):
+        assert preserved in cit.bibtex
+
+
+def test_strip_bibtex_field_multi_entry() -> None:
+    bib = (
+        "@article{first2020,\n"
+        "  title = {First},\n"
+        "  abstract = {first abstract},\n"
+        "}\n"
+        "@book{second2021,\n"
+        "  title = {Second},\n"
+        "  abstract = {second abstract},\n"
+        "  year = {2021},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "abstract" not in out.lower()
+    assert "first abstract" not in out
+    assert "second abstract" not in out
+    assert "title = {First}" in out
+    assert "title = {Second}" in out
+    assert "year = {2021}" in out
+
+
+def test_strip_bibtex_field_skips_string_preamble_comment() -> None:
+    bib = (
+        '@string{pub = "Springer"}\n'
+        '@preamble{"Header"}\n'
+        "@Comment{see https://example.org/@handle for details}\n"
+        "@article{real2022,\n"
+        "  title = {Real},\n"
+        "  journal = pub,\n"
+        "  abstract = {the abstract},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "the abstract" not in out
+    assert '@string{pub = "Springer"}' in out
+    assert "title = {Real}" in out
+    assert "journal = pub" in out
+
+
+def test_strip_bibtex_field_paren_delimited() -> None:
+    bib = (
+        "@article(real2023,\n"
+        "  title = {Paren Entry},\n"
+        "  abstract = {paren abstract},\n"
+        "  note = {value with ) paren and {nested} braces},\n"
+        ")\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "paren abstract" not in out
+    assert "title = {Paren Entry}" in out
+    assert "note = {value with ) paren and {nested} braces}" in out
+
+
+def test_strip_bibtex_field_quote_inside_braces() -> None:
+    bib = (
+        '@Comment{12" screen}\n'
+        "@article{k,\n"
+        "  title = {T},\n"
+        "  note = {also 12\" screen},\n"
+        "  abstract = {private},\n"
+        "}\n"
+        "@book{later,\n"
+        "  title = {Later},\n"
+        "  abstract = {later private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "later private" not in out
+    assert "title = {T}" in out
+    assert "title = {Later}" in out
+
+
+def test_strip_bibtex_field_underscore_hyphen_entry_type() -> None:
+    bib = (
+        "@custom_type{k,\n"
+        "  title = {T},\n"
+        "  abstract = {private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "title = {T}" in out
+
+
+def test_strip_bibtex_field_paren_inside_brace_entry_key() -> None:
+    bib = (
+        "@article{k),\n"
+        "  title = {T},\n"
+        "  abstract = {private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "title = {T}" in out
+
+
+def test_strip_bibtex_field_percent_comments() -> None:
+    bib = (
+        "@article{k,\n"
+        "  title = {T},\n"
+        "  % editorial note } with tricky chars\n"
+        "  abstract = {private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "title = {T}" in out

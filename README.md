@@ -7,21 +7,6 @@ that runs inside your Python environment.
 That sentence is the public definition. It is the same sentence as
 [hummbl.io](https://hummbl.io). Do not invent a second one in this README,
 package blurbs, or agent briefs.
-
-## Start here: hummbl-bus
-
-**The flagship.** `hummbl-bus` is HUMMBL's secure append-only TSV coordination bus — the layer our own agent fleet runs on, published so yours can too.
-
-```bash
-pip install hummbl-bus
-```
-
-- **Quickstart & examples:** [`packages/python/hummbl-bus/`](packages/python/hummbl-bus/) — its README, worked examples, and provenance record.
-- **The numbers, dated:** hummbl-bus was downloaded **3,303 times in the 30 days to 7 Dec 2026** (PyPI, machine-adoption measure — most installs are automated; we publish the figure and its nature together). This repo is followed by **1** stargazer today; the weekly series that tracks both lives in the open.
-- **Running it in production?** Watch this repo — bus releases land monthly, and release notes are the announcements.
-
-Everything below is the library the bus ships with: governance primitives, Base120, and 49 packages in one governed monorepo.
-
 **HUMMBL** = **H**ighly **U**seful **M**ental **M**odel **B**ase **L**anguage.
 Base120 (120 mental models across 6 transformation families) is the substrate
 those governance primitives sit on. It is not a competing product story.
@@ -39,15 +24,15 @@ provide dated primary sources, claim boundaries and a commercial measurement
 proposal. Company adoption and deployed public copy remain separate review steps.
 
 ## Packages
-50 Python packages under `packages/python/<name>/`. Versions are
+51 Python packages under `packages/python/<name>/`. Versions are
 `pyproject.toml` on this branch.
 | Package | Tree | PyPI | Status |
 |---------|------|------|--------|
 | `hummbl-governance` | 1.5.1 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.5.1 — current tree includes the proposed 1.6.0 fail-closed `authorize` change (not tagged); see `docs/operations/RELEASE.md` |
 | `base120` | 3.1.0 | [PyPI](https://pypi.org/project/base120/) | Live — 120 reasoning operators for structured thinking |
-| `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus · ★ flagship (see Start here) |
+| `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus |
 | `hummbl-cognition` | 0.2.0 | [PyPI](https://pypi.org/project/hummbl-cognition/) | Live — Cognitive Ledger Protocol and Open Brain server |
-| `hummbl-tuples` | 0.3.0 | [PyPI](https://pypi.org/project/hummbl-tuples/) | Live 0.2.2 on PyPI; tree 0.3.0 — HUMMBL Typed Tuples governance model |
+| `hummbl-tuples` | 0.3.0 | [PyPI](https://pypi.org/project/hummbl-tuples/) | Live — HUMMBL Typed Tuples governance model |
 | `hummbl-bif` | 1.0.1 | [PyPI](https://pypi.org/project/hummbl-bif/) | Live — Batch Ingestion Framework |
 | `governed-compression` | 0.1.0 | [PyPI](https://pypi.org/project/governed-compression/) | Live — governed vector and KV-cache compression |
 | `hummbl` | 0.1.0 | [PyPI](https://pypi.org/project/hummbl/) | On PyPI (0.1.0, 2026-08-25) — structured reasoning framework |
@@ -92,6 +77,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 | `hummbl-eval` | 0.1.0 | — | Evidence-governed evaluation contracts for compositional Human-AI systems |
 | `hummbl-gitops` | 0.1.0 | — | Bidirectional multi-agent peer-review GitOps loop |
 | `hummbl-bib` | 0.1.0 | — | In-tree — local-first federated epistemic bibliography resolver |
+| `hummbl-mcp-bibliography` | 0.1.0 | — | In-tree — thin stdio MCP server shim for hummbl-bib |
 | `wags` | 0.2.0 | — | In-tree — polyglot, air-gappable multi-agent peer review protocol |
 Node packages:
 | Package | Tree | npm | Status |
@@ -102,7 +88,7 @@ Lean (not a PyPI package, not in the Python CI matrix):
 `packages/lean/hummbl-formalization`.
 Explore the [formal reasoning exhibits](packages/lean/hummbl-formalization/README.md#exhibit-gallery):
 tree recovery, operation order, quantifier scope, and vacuous checks. Synthetic
-data, a pinned Lean compiler, and zero external dependencies in the standalone `examples/*.lean` exhibits (`lakefile.toml` declares `mathlib` only for the surrounding Lake project).
+data, a pinned Lean compiler, and no Mathlib dependency.
 Canonical install names owned by HUMMBL and recommended from this repo:
 ```text
 pip install base120
@@ -113,7 +99,6 @@ Do not document `pip install arbiter`, `agent-governance`, or
 on PyPI (`#79`). Other live wheels from this tree (`hummbl-bus`,
 `hummbl-cognition`, and the rest of the Live column) may be installed by
 name; they are not the two names used on the public landing page.
-The README's flagship is `hummbl-bus` (see Start here, above); the landing-page pair named here is unchanged.
 ## Research data
 
 [HUMMBL Bibliography — public edition](https://github.com/hummbl-io/hummbl-bibliography-public)
@@ -173,6 +158,17 @@ runtime dependency set.
 Lock maintenance: `python .github/scripts/lock_build_env.py lock <package>`
 regenerates a lock after a `pyproject.toml` change; CI (`build-lock-check`)
 and the publish workflow both fail closed on a missing or stale lock.
+## Contributing -- humans welcome
+External contributions are welcome, and you do not need to understand the
+whole fleet to help. Good first contributions are documentation fixes,
+broken-link repairs, and small tests.
+- Start with a labeled issue: [good first issue](https://github.com/hummbl-io/oss/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  or [help wanted](https://github.com/hummbl-io/oss/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22). Comment to claim one before starting.
+- Questions and ideas: [GitHub Discussions](https://github.com/hummbl-io/oss/discussions) -- ask in public so everyone can follow.
+- How to submit: [CONTRIBUTING.md](CONTRIBUTING.md), section 0.
+We aim to acknowledge new issues and pull requests within 48 hours; if you
+have not heard back, ping the thread. This project uses AI agents to assist
+maintenance; every external contribution is reviewed before merge.
 ## License
 Dual-licensed at the repo level: MIT OR Apache-2.0. See [LICENSE](LICENSE),
 [LICENSE-MIT](LICENSE-MIT), and [LICENSE-APACHE](LICENSE-APACHE).
@@ -181,3 +177,4 @@ package `pyproject.toml` and `LICENSE` file.
 ## Contact
 - Web: [hummbl.io](https://hummbl.io)
 - Issues: [github.com/hummbl-io/oss/issues](https://github.com/hummbl-io/oss/issues)
+- Discussions: [github.com/hummbl-io/oss/discussions](https://github.com/hummbl-io/oss/discussions)

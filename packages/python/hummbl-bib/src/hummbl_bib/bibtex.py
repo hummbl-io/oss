@@ -346,3 +346,212 @@ def synthesize_bibtex(
         lines.append(f"  abstract = {{{_sanitize_bibtex_field(abstract)}}},")
     lines.append("}")
     return "\n".join(lines)
+
+
+def _skip_space(bibtex: str, i: int) -> int:
+    n = len(bibtex)
+    while i < n and bibtex[i].isspace():
+        i += 1
+    return i
+
+
+def _scan_braced_value(bibtex: str, i: int) -> int:
+    """Index just past a `{...}` value starting at i; honors backslash escapes."""
+    n = len(bibtex)
+    depth = 1
+    i += 1
+    while i < n and depth > 0:
+        if bibtex[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if bibtex[i] == "{":
+            depth += 1
+        elif bibtex[i] == "}":
+            depth -= 1
+        i += 1
+    return i
+
+
+def _scan_quoted_value(bibtex: str, i: int) -> int:
+    """Index just past a `"..."` value starting at i; honors escapes and nested braces."""
+    n = len(bibtex)
+    depth = 0
+    i += 1
+    while i < n:
+        if bibtex[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if bibtex[i] == "{":
+            depth += 1
+        elif bibtex[i] == "}" and depth > 0:
+            depth -= 1
+        elif bibtex[i] == '"' and depth == 0:
+            return i + 1
+        i += 1
+    return n
+
+
+def _scan_bibtex_value(bibtex: str, i: int) -> int:
+    """Index just past a BibTeX field value starting at i (brace/quote aware)."""
+    n = len(bibtex)
+    while i < n:
+        ch = bibtex[i]
+        if ch == "{":
+            i = _scan_braced_value(bibtex, i)
+        elif ch == '"':
+            i = _scan_quoted_value(bibtex, i)
+        elif ch in ",})":
+            break
+        else:
+            i += 1
+    return i
+
+
+def _field_value_end(bibtex: str, i: int) -> tuple[int, bool]:
+    """From just after `=`, return (index past value + trailing comma, had_comma)."""
+    n = len(bibtex)
+    i = _skip_space(bibtex, _scan_bibtex_value(bibtex, _skip_space(bibtex, i)))
+    has_comma = i < n and bibtex[i] == ","
+    return i + 1 if has_comma else i, has_comma
+
+
+def _removal_start(bibtex: str, field_start: int, has_trailing_comma: bool) -> int:
+    start = field_start
+    while start > 0 and bibtex[start - 1] in " \t":
+        start -= 1
+    if start > 0 and bibtex[start - 1] == "\n":
+        start -= 1
+        if start > 0 and bibtex[start - 1] == "\r":
+            start -= 1
+    if not has_trailing_comma:
+        prefix = bibtex[:start].rstrip()
+        if prefix.endswith(","):
+            start = len(prefix) - 1
+    return start
+
+
+def _entry_end(bibtex: str, opener: int) -> int:
+    """Index just past the BibTeX entry opened at `opener` (`{` or `(`)."""
+    n = len(bibtex)
+    open_ch = bibtex[opener]
+    brace = 0
+    paren = 0
+    in_quote = False
+    # Braced field values sit one level deeper than the entry delimiter for
+    # `{` entries and at depth 1 for `(` entries; quotes and `%` comments are
+    # literal inside them.
+    value_depth = 2 if open_ch == "{" else 1
+    k = opener
+    while k < n:
+        ch = bibtex[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if in_quote:
+            if ch == '"':
+                in_quote = False
+        elif ch == "%" and brace < value_depth:
+            nl = bibtex.find("\n", k)
+            k = n if nl < 0 else nl + 1
+            continue
+        elif ch == '"' and brace < value_depth:
+            # A quote only delimits a value right after `=`; literal quotes in
+            # keys, comments, or braced text must not open quote state.
+            p = k - 1
+            while p >= 0 and bibtex[p].isspace():
+                p -= 1
+            if p >= 0 and bibtex[p] == "=":
+                in_quote = True
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            if open_ch == "{" and brace == 1:
+                return k + 1
+            if brace > 0:
+                brace -= 1
+        elif open_ch == "(" and brace == 0:
+            if ch == "(":
+                paren += 1
+            elif ch == ")":
+                paren -= 1
+                if paren == 0:
+                    return k + 1
+        k += 1
+    return n
+
+
+def _find_bibtex_field_span(bibtex: str, field_name: str) -> tuple[int, int] | None:
+    """Locate the first top-level `field_name = value` span across all entries."""
+    n = len(bibtex)
+    target = field_name.lower()
+    pos = 0
+    while True:
+        at = bibtex.find("@", pos)
+        if at == -1:
+            return None
+        j = at + 1
+        if j >= n or not bibtex[j].isalpha():
+            pos = at + 1
+            continue
+        j += 1
+        while j < n and (bibtex[j].isalnum() or bibtex[j] in "_-"):
+            j += 1
+        entry_type = bibtex[at + 1:j].lower()
+        j = _skip_space(bibtex, j)
+        if j >= n or bibtex[j] not in "{(":
+            pos = at + 1
+            continue
+        opener = j
+        if entry_type in {"string", "preamble", "comment"}:
+            # Resume inside the block: nested `@`-looking text is harmless
+            # (over-strip only), while skipping to a computed end could
+            # overshoot past real entries on malformed content.
+            pos = opener + 1
+            continue
+        end = _entry_end(bibtex, opener)
+
+        # Entry key is bare text up to the first comma before the closer.
+        closer = "}" if bibtex[opener] == "{" else ")"
+        k = opener + 1
+        while k < n and bibtex[k] not in "," + closer:
+            k += 1
+        if k >= n or bibtex[k] != ",":
+            pos = end
+            continue
+        i = k + 1
+
+        while i < n:
+            while i < n and (bibtex[i].isspace() or bibtex[i] == ","):
+                i += 1
+            if i >= n or bibtex[i] == closer:
+                break
+            if bibtex[i] == "%":
+                nl = bibtex.find("\n", i)
+                i = n if nl < 0 else nl + 1
+                continue
+
+            field_start = i
+            while i < n and (bibtex[i].isalnum() or bibtex[i] in "_-"):
+                i += 1
+            name = bibtex[field_start:i].lower()
+
+            i = _skip_space(bibtex, i)
+            if i >= n or bibtex[i] != "=":
+                nxt = _scan_bibtex_value(bibtex, i)
+                i = nxt if nxt > i else i + 1
+                continue
+            i, has_trailing_comma = _field_value_end(bibtex, i + 1)
+
+            if name == target:
+                return _removal_start(bibtex, field_start, has_trailing_comma), i
+        pos = end
+    return None
+
+
+def strip_bibtex_field(bibtex: str, field_name: str = "abstract") -> str:
+    """Surgically remove top-level BibTeX fields while preserving all other fields."""
+    span = _find_bibtex_field_span(bibtex, field_name)
+    if span is None:
+        return bibtex
+    start, end = span
+    return strip_bibtex_field(bibtex[:start] + bibtex[end:], field_name)
