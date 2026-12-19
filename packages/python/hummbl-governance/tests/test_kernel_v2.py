@@ -654,11 +654,10 @@ class TestReviewRound3(unittest.TestCase):
             )
         # attenuated child tokens cannot smuggle the reserved subject either
         parent = self._token()
-        child = self.kernel.attenuate_token(
-            parent, "quorum_barrier", {"saas:deploy"}, 60.0
-        )
-        with self.assertRaises(PermissionError):
-            self.kernel.execute_governed_action(child, "deploy", "saas:deploy", {})
+        with self.assertRaises(ValueError):
+            self.kernel.attenuate_token(
+                parent, "quorum_barrier", {"saas:deploy"}, 60.0
+            )
         # direct ledger appends with the reserved actor are refused
         with self.assertRaises(ValueError):
             self.kernel.ledger.append("quorum_barrier", "read_data", {})

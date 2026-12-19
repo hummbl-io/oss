@@ -896,6 +896,10 @@ class Base120MicroKernel:
         lifetime_seconds: float,
     ) -> CapabilityToken:
         """Attenuate a kernel-issued token and sign the contracted child token."""
+        if new_subject == QUORUM_RECEIPT_ACTOR:
+            raise ValueError(
+                f"subject {QUORUM_RECEIPT_ACTOR!r} is reserved for quorum receipts"
+            )
         return parent.attenuate(
             new_subject=new_subject,
             sub_scopes=sub_scopes,
