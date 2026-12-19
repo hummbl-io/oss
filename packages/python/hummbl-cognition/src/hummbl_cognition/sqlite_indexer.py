@@ -78,6 +78,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
             content_hash TEXT NOT NULL,
             confidence REAL NOT NULL,
             supersedes TEXT,
+            contests TEXT,
+            valid_time TEXT,
             evidence TEXT,
             signature TEXT,
             assurance_level TEXT
@@ -108,6 +110,14 @@ def init_schema(conn: sqlite3.Connection) -> None:
             tokenize = 'porter unicode61'
         );
         """)
+        # Migrate existing SQLite databases created before CLP v1.1 epistemic columns.
+        existing_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(entries);").fetchall()
+        }
+        if "contests" not in existing_cols:
+            conn.execute("ALTER TABLE entries ADD COLUMN contests TEXT;")
+        if "valid_time" not in existing_cols:
+            conn.execute("ALTER TABLE entries ADD COLUMN valid_time TEXT;")
 
 
 def build_sqlite_index(
@@ -131,11 +141,13 @@ def build_sqlite_index(
             conn.execute("""
             INSERT INTO entries (
                 id, timestamp, agent, vendor, model, type, scope,
-                content, content_hash, confidence, supersedes, evidence, signature, assurance_level
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                content, content_hash, confidence, supersedes, contests, valid_time,
+                evidence, signature, assurance_level
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """, (
                 e.id, e.timestamp, e.agent, e.vendor, e.model, e.type, e.scope,
-                e.content, e.content_hash, e.confidence, e.supersedes, e.evidence, e.signature, e.assurance_level
+                e.content, e.content_hash, e.confidence, e.supersedes, e.contests, e.valid_time,
+                e.evidence, e.signature, e.assurance_level
             ))
 
             for tag in e.tags:
@@ -146,6 +158,9 @@ def build_sqlite_index(
 
             if e.supersedes:
                 conn.execute("INSERT OR IGNORE INTO links (src, dst, kind) VALUES (?, ?, ?);", (e.id, e.supersedes, "supersedes"))
+
+            if e.contests:
+                conn.execute("INSERT OR IGNORE INTO links (src, dst, kind) VALUES (?, ?, ?);", (e.id, e.contests, "contests"))
 
             conn.execute("""
             INSERT INTO fts_entries (id, content, tags, agent) VALUES (?, ?, ?, ?);
@@ -169,11 +184,13 @@ def index_single_entry(
         conn.execute("""
         INSERT OR REPLACE INTO entries (
             id, timestamp, agent, vendor, model, type, scope,
-            content, content_hash, confidence, supersedes, evidence, signature, assurance_level
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            content, content_hash, confidence, supersedes, contests, valid_time,
+            evidence, signature, assurance_level
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, (
             entry.id, entry.timestamp, entry.agent, entry.vendor, entry.model, entry.type, entry.scope,
-            entry.content, entry.content_hash, entry.confidence, entry.supersedes, entry.evidence, entry.signature, entry.assurance_level
+            entry.content, entry.content_hash, entry.confidence, entry.supersedes, entry.contests, entry.valid_time,
+            entry.evidence, entry.signature, entry.assurance_level
         ))
 
         for tag in entry.tags:
@@ -184,6 +201,9 @@ def index_single_entry(
 
         if entry.supersedes:
             conn.execute("INSERT OR IGNORE INTO links (src, dst, kind) VALUES (?, ?, ?);", (entry.id, entry.supersedes, "supersedes"))
+
+        if entry.contests:
+            conn.execute("INSERT OR IGNORE INTO links (src, dst, kind) VALUES (?, ?, ?);", (entry.id, entry.contests, "contests"))
 
         # FTS5 insert or replace
         conn.execute("DELETE FROM fts_entries WHERE id = ?;", (entry.id,))
@@ -202,9 +222,12 @@ def search_entries(
     scope: Optional[str] = None,
     entry_type: Optional[str] = None,
     since: Optional[str] = None,
+    as_of: Optional[str] = None,
+    exclude_superseded: bool = False,
+    exclude_contested: bool = False,
     limit: int = 20,
 ) -> List[Dict[str, Any]]:
-    """Search ledger using FTS5 full-text search with metadata filters."""
+    """Search ledger using FTS5 full-text search with metadata and epistemic filters."""
     db_file = _resolve_db_path(db_path)
     if not db_file.exists():
         return []
@@ -230,6 +253,38 @@ def search_entries(
     if since:
         conditions.append("e.timestamp >= ?")
         params.append(since)
+
+    if as_of:
+        conditions.append("COALESCE(e.valid_time, e.timestamp) <= ?")
+        params.append(as_of)
+
+    if exclude_superseded:
+        if as_of:
+            conditions.append(
+                "e.id NOT IN ("
+                "SELECT l.dst FROM links l JOIN entries s ON l.src = s.id "
+                "WHERE l.kind = 'supersedes' AND COALESCE(s.valid_time, s.timestamp) <= ?"
+                ")"
+            )
+            params.append(as_of)
+        else:
+            conditions.append(
+                "e.id NOT IN (SELECT dst FROM links WHERE kind = 'supersedes')"
+            )
+
+    if exclude_contested:
+        if as_of:
+            conditions.append(
+                "e.id NOT IN ("
+                "SELECT l.dst FROM links l JOIN entries s ON l.src = s.id "
+                "WHERE l.kind = 'contests' AND COALESCE(s.valid_time, s.timestamp) <= ?"
+                ")"
+            )
+            params.append(as_of)
+        else:
+            conditions.append(
+                "e.id NOT IN (SELECT dst FROM links WHERE kind = 'contests')"
+            )
 
     if tags:
         for t in tags:
@@ -294,3 +349,62 @@ def traverse_graph(
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
     return rows
+
+
+def get_epistemic_status(
+    entry_id: str,
+    *,
+    db_path: str | Path | None = None,
+    as_of: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Return epistemic status and incoming provenance edges for an entry.
+
+    Inspects ``valid_time``, incoming ``supersedes`` edges, and incoming
+    ``contests`` edges (optionally scoped to ``as_of`` ISO 8601 UTC timestamp).
+    """
+    db_file = _resolve_db_path(db_path)
+    if not db_file.exists():
+        return {"found": False, "entry_id": entry_id, "superseded_by": [], "contested_by": []}
+
+    conn = _get_connection(db_file)
+    row = conn.execute("SELECT * FROM entries WHERE id = ?;", (entry_id,)).fetchone()
+    if row is None:
+        conn.close()
+        return {"found": False, "entry_id": entry_id, "superseded_by": [], "contested_by": []}
+
+    entry = dict(row)
+    edge_sql = """
+    SELECT l.src AS source_id, l.kind, s.agent, s.timestamp, s.valid_time,
+           s.evidence, s.signature, s.confidence
+    FROM links l
+    JOIN entries s ON l.src = s.id
+    WHERE l.dst = ? AND l.kind = ?
+    """
+    if as_of:
+        edge_sql += " AND COALESCE(s.valid_time, s.timestamp) <= ?"
+
+    def _edges(kind: str) -> List[Dict[str, Any]]:
+        params: List[Any] = [entry_id, kind]
+        if as_of:
+            params.append(as_of)
+        return [dict(r) for r in conn.execute(edge_sql, params).fetchall()]
+
+    superseded_by = _edges("supersedes")
+    contested_by = _edges("contests")
+    conn.close()
+
+    effective_time = entry.get("valid_time") or entry["timestamp"]
+    valid_at_as_of = True if not as_of else (effective_time <= as_of)
+
+    return {
+        "found": True,
+        "entry_id": entry_id,
+        "timestamp": entry["timestamp"],
+        "valid_time": entry.get("valid_time"),
+        "valid_at_as_of": valid_at_as_of,
+        "confidence": entry["confidence"],
+        "assurance_level": entry.get("assurance_level"),
+        "evidence": entry.get("evidence"),
+        "superseded_by": superseded_by,
+        "contested_by": contested_by,
+    }

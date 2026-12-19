@@ -8,6 +8,7 @@ from hummbl_cognition.ledger_writer import read_entries
 from hummbl_cognition.models import LedgerEntry, compute_content_hash
 from hummbl_cognition.sqlite_indexer import (
     build_sqlite_index,
+    get_epistemic_status,
     index_single_entry,
     search_entries,
     traverse_graph,
@@ -111,3 +112,97 @@ def test_sqlite_indexer_lifecycle_and_traversal():
         assert chain[1]["from_id"] == "clp-222222222222"
         assert chain[1]["to_id"] == "clp-333333333333"
         assert chain[1]["depth"] == 2
+
+
+def test_sqlite_indexer_contests_and_valid_time(tmp_path: Path):
+    """Verify CLP v1.1 contests edges, valid_time as_of filtering, and get_epistemic_status."""
+    ledger_file = tmp_path / "ledger.jsonl"
+    db_file = tmp_path / "index.db"
+
+    def _mk(eid, ts, content, *, valid_time=None, supersedes=None, contests=None, evidence=None):
+        return LedgerEntry(
+            id=eid,
+            timestamp=ts,
+            agent="agy",
+            vendor="google",
+            model="gemini",
+            type="decision",
+            scope="project",
+            content=content,
+            content_hash=compute_content_hash(
+                agent="agy",
+                vendor="google",
+                model="gemini",
+                entry_type="decision",
+                scope="project",
+                content=content,
+            ),
+            valid_time=valid_time,
+            supersedes=supersedes,
+            contests=contests,
+            evidence=evidence,
+        )
+
+    e1 = _mk("clp-aaaaaaaaaaaa", "2026-10-01T00:00:00Z", "Original policy claim", valid_time="2026-10-01T00:00:00Z")
+    e2 = _mk(
+        "clp-bbbbbbbbbbbb",
+        "2026-10-05T00:00:00Z",
+        "Disputing original policy claim",
+        valid_time="2026-10-05T00:00:00Z",
+        contests="clp-aaaaaaaaaaaa",
+        evidence="audit://report-1",
+    )
+    e3 = _mk(
+        "clp-cccccccccccc",
+        "2026-10-10T00:00:00Z",
+        "Future scheduled policy",
+        valid_time="2026-11-01T00:00:00Z",
+    )
+    e4 = _mk(
+        "clp-dddddddddddd",
+        "2026-10-12T00:00:00Z",
+        "Replacement policy superseding original",
+        valid_time="2026-10-12T00:00:00Z",
+        supersedes="clp-aaaaaaaaaaaa",
+        evidence="adr://ADR-999",
+    )
+
+    ledger_file.write_text("\n".join(e.to_jsonl() for e in (e1, e2, e3, e4)) + "\n", encoding="utf-8")
+    assert build_sqlite_index(ledger_path=ledger_file, db_path=db_file) == 4
+
+    # as_of before future valid_time excludes e3
+    as_of_oct = search_entries("policy", db_path=db_file, as_of="2026-10-15T00:00:00Z")
+    ids_oct = {r["id"] for r in as_of_oct}
+    assert "clp-cccccccccccc" not in ids_oct
+    assert {"clp-aaaaaaaaaaaa", "clp-bbbbbbbbbbbb", "clp-dddddddddddd"} <= ids_oct
+
+    # exclude_contested and exclude_superseded filter out e1 as of Oct 15
+    clean_oct = search_entries(
+        "policy",
+        db_path=db_file,
+        as_of="2026-10-15T00:00:00Z",
+        exclude_contested=True,
+        exclude_superseded=True,
+    )
+    assert "clp-aaaaaaaaaaaa" not in {r["id"] for r in clean_oct}
+
+    # Before e2 contested or e4 superseded e1 (Oct 03), e1 is still clean
+    clean_early = search_entries(
+        "policy",
+        db_path=db_file,
+        as_of="2026-10-03T00:00:00Z",
+        exclude_contested=True,
+        exclude_superseded=True,
+    )
+    assert [r["id"] for r in clean_early] == ["clp-aaaaaaaaaaaa"]
+
+    # get_epistemic_status surfaces both incoming edges with provenance
+    status = get_epistemic_status("clp-aaaaaaaaaaaa", db_path=db_file, as_of="2026-10-15T00:00:00Z")
+    assert status["found"] is True
+    assert status["valid_at_as_of"] is True
+    assert len(status["contested_by"]) == 1
+    assert status["contested_by"][0]["source_id"] == "clp-bbbbbbbbbbbb"
+    assert status["contested_by"][0]["evidence"] == "audit://report-1"
+    assert len(status["superseded_by"]) == 1
+    assert status["superseded_by"][0]["source_id"] == "clp-dddddddddddd"
+
