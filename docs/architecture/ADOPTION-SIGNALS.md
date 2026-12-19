@@ -22,8 +22,8 @@ offering fit are **assumptions** and are labeled as such.
 |---------|---------------------:|------------:|-------:|------|------|-------|
 | `hummbl-governance` | 1429 | 2 | 0 | 1.5.1 | 1.5.1 | live |
 | `hummbl-bus` | 204 | 2 | 0 | 0.2.1 | 0.2.1 | live |
-| `hummbl-cognition` | 207 | 2 | 1 | 0.1.0 | 0.1.0 | live |
-| `hummbl-tuples` | 11 | 2 | 0 | 0.2.2 | 0.2.2 | live |
+| `hummbl-cognition` | 207 | 2 | 1 | 0.2.0 | 0.1.0 | live |
+| `hummbl-tuples` | 11 | 2 | 0 | 0.3.0 | 0.2.2 | live |
 | `hummbl-bif` | 16 | 2 | 0 | 1.0.1 | 1.0.1 | live |
 | `base120` | 210 | 2 | 1 | 3.1.0 | 3.1.0 | live |
 | `governed-compression` | 12 | 2 | 0 | 0.1.0 | 0.1.0 | live |
@@ -47,7 +47,7 @@ Tracked for downloads: 9 packages. In-tree but untracked:
 | `hummbl-bib` | P3 | in-tree only; no release to maintain |
 | `hummbl-bif` | P2 | live, low signal |
 | `hummbl-bus` | P1 | live with demand signal |
-| `hummbl-cognition` | P1 | live with demand signal |
+| `hummbl-cognition` | P1 | live with demand signal and unreleased tree changes |
 | `hummbl-compass` | P3 | in-tree only; no release to maintain |
 | `hummbl-contracts` | P3 | in-tree only; no release to maintain |
 | `hummbl-design-tokens` | P3 | in-tree only; no release to maintain |
@@ -83,7 +83,7 @@ Tracked for downloads: 9 packages. In-tree but untracked:
 | `hummbl-rubric-templates` | P3 | in-tree only; no release to maintain |
 | `hummbl-sast` | P3 | in-tree only; no release to maintain |
 | `hummbl-taxonomy` | P3 | in-tree only; no release to maintain |
-| `hummbl-tuples` | P2 | live, low signal |
+| `hummbl-tuples` | P1 | live with demand signal and unreleased tree changes |
 | `hummbl-validation` | P3 | in-tree only; no release to maintain |
 | `hummbl-validation-framework` | P3 | in-tree only; no release to maintain |
 | `idp-spec` | P3 | in-tree only; no release to maintain |
