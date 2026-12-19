@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
     MetadataLicense,
@@ -38,7 +37,7 @@ class _StubProvider(ProviderAdapter):
         self.resolve_calls = 0
         self.search_calls: list[int] = []
 
-    def resolve_id(self, id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
+    def resolve_id(self, _id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
         self.resolve_calls += 1
         return ProviderFetchResult(
             http_status=200,
@@ -150,6 +149,7 @@ def test_retraction_sync_rejects_html_200_without_wiping_snapshot(tmp_path: Path
 
     class _HtmlHttp(SafeHTTPClient):
         def get(self, url: str, headers=None, max_bytes=None):  # type: ignore[override]
+            del url, headers, max_bytes
             from hummbl_bib.security import HTTPResponse
 
             return HTTPResponse(status=200, headers={}, body=b"<html><body>Error</body></html>")
@@ -184,7 +184,7 @@ def test_commercial_safe_only_strips_abstract_while_preserving_non_canonical_bib
         name = "richbib"
         abstract_redistributable = False
 
-        def resolve_id(self, id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
+        def resolve_id(self, _id_type: str, identifier: str, http_client: SafeHTTPClient) -> ProviderFetchResult:
             raw_bib = (
                 "@article{rich2025,\n"
                 "  title = {Rich BibTeX Entry},\n"

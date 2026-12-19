@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import re
-from typing import Any, Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
@@ -25,99 +25,132 @@ from hummbl_bib.security import (
     DEFAULT_ALLOWED_HOSTS,
     SafeHTTPClient,
     detect_identifier,
-    normalize_doi,
     verify_metadata_match,
 )
 from hummbl_bib.state import RuntimeStateStore
 
 
-def _strip_bibtex_field(bibtex: str, field_name: str = "abstract") -> str:
-    """Surgically remove a top-level BibTeX field while preserving all other fields."""
+def _skip_space(bibtex: str, i: int) -> int:
+    n = len(bibtex)
+    while i < n and bibtex[i].isspace():
+        i += 1
+    return i
+
+
+def _scan_braced_value(bibtex: str, i: int) -> int:
+    """Index just past a `{...}` value starting at i; honors backslash escapes."""
+    n = len(bibtex)
+    depth = 1
+    i += 1
+    while i < n and depth > 0:
+        if bibtex[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if bibtex[i] == "{":
+            depth += 1
+        elif bibtex[i] == "}":
+            depth -= 1
+        i += 1
+    return i
+
+
+def _scan_quoted_value(bibtex: str, i: int) -> int:
+    """Index just past a `"..."` value starting at i; honors escapes and nested braces."""
+    n = len(bibtex)
+    depth = 0
+    i += 1
+    while i < n:
+        if bibtex[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if bibtex[i] == "{":
+            depth += 1
+        elif bibtex[i] == "}" and depth > 0:
+            depth -= 1
+        elif bibtex[i] == '"' and depth == 0:
+            return i + 1
+        i += 1
+    return n
+
+
+def _scan_bibtex_value(bibtex: str, i: int) -> int:
+    """Index just past a BibTeX field value starting at i (brace/quote aware)."""
+    n = len(bibtex)
+    while i < n:
+        ch = bibtex[i]
+        if ch == "{":
+            i = _scan_braced_value(bibtex, i)
+        elif ch == '"':
+            i = _scan_quoted_value(bibtex, i)
+        elif ch in ",}":
+            break
+        else:
+            i += 1
+    return i
+
+
+def _field_value_end(bibtex: str, i: int) -> tuple[int, bool]:
+    """From just after `=`, return (index past value + trailing comma, had_comma)."""
+    n = len(bibtex)
+    i = _skip_space(bibtex, _scan_bibtex_value(bibtex, _skip_space(bibtex, i)))
+    has_comma = i < n and bibtex[i] == ","
+    return i + 1 if has_comma else i, has_comma
+
+
+def _removal_start(bibtex: str, field_start: int, has_trailing_comma: bool) -> int:
+    start = field_start
+    while start > 0 and bibtex[start - 1] in " \t":
+        start -= 1
+    if start > 0 and bibtex[start - 1] == "\n":
+        start -= 1
+    if not has_trailing_comma:
+        prefix = bibtex[:start].rstrip()
+        if prefix.endswith(","):
+            start = len(prefix) - 1
+    return start
+
+
+def _find_bibtex_field_span(bibtex: str, field_name: str) -> tuple[int, int] | None:
+    """Locate the first top-level `field_name = value` span, or None."""
     open_brace = bibtex.find("{")
     if open_brace == -1:
-        return bibtex
-    first_comma = bibtex.find(",", open_brace + 1)
-    if first_comma == -1:
-        return bibtex
+        return None
+    i = bibtex.find(",", open_brace + 1)
+    if i == -1:
+        return None
 
     target = field_name.lower()
-    i = first_comma + 1
     n = len(bibtex)
     while i < n:
         while i < n and (bibtex[i].isspace() or bibtex[i] == ","):
             i += 1
         if i >= n or bibtex[i] == "}":
-            break
+            return None
 
         field_start = i
         while i < n and (bibtex[i].isalnum() or bibtex[i] in "_-"):
             i += 1
         name = bibtex[field_start:i].lower()
 
-        while i < n and bibtex[i].isspace():
-            i += 1
+        i = _skip_space(bibtex, i)
         if i >= n or bibtex[i] != "=":
             while i < n and bibtex[i] not in ",}":
                 i += 1
             continue
-        i += 1
-        while i < n and bibtex[i].isspace():
-            i += 1
-
-        while i < n:
-            ch = bibtex[i]
-            if ch == "{":
-                depth = 1
-                i += 1
-                while i < n and depth > 0:
-                    if bibtex[i] == "\\" and i + 1 < n:
-                        i += 2
-                        continue
-                    if bibtex[i] == "{":
-                        depth += 1
-                    elif bibtex[i] == "}":
-                        depth -= 1
-                    i += 1
-            elif ch == '"':
-                i += 1
-                depth = 0
-                while i < n:
-                    if bibtex[i] == "\\" and i + 1 < n:
-                        i += 2
-                        continue
-                    if bibtex[i] == "{":
-                        depth += 1
-                    elif bibtex[i] == "}" and depth > 0:
-                        depth -= 1
-                    elif bibtex[i] == '"' and depth == 0:
-                        i += 1
-                        break
-                    i += 1
-            elif ch in ",}":
-                break
-            else:
-                i += 1
-
-        while i < n and bibtex[i].isspace():
-            i += 1
-        has_trailing_comma = i < n and bibtex[i] == ","
-        if has_trailing_comma:
-            i += 1
+        i, has_trailing_comma = _field_value_end(bibtex, i + 1)
 
         if name == target:
-            remove_start = field_start
-            while remove_start > 0 and bibtex[remove_start - 1] in " \t":
-                remove_start -= 1
-            if remove_start > 0 and bibtex[remove_start - 1] == "\n":
-                remove_start -= 1
-            remove_end = i
-            if not has_trailing_comma:
-                prefix = bibtex[:remove_start].rstrip()
-                if prefix.endswith(","):
-                    remove_start = len(prefix) - 1
-            stripped = bibtex[:remove_start] + bibtex[remove_end:]
-            return _strip_bibtex_field(stripped, field_name)
-    return bibtex
+            return _removal_start(bibtex, field_start, has_trailing_comma), i
+    return None
+
+
+def _strip_bibtex_field(bibtex: str, field_name: str = "abstract") -> str:
+    """Surgically remove top-level BibTeX fields while preserving all other fields."""
+    span = _find_bibtex_field_span(bibtex, field_name)
+    if span is None:
+        return bibtex
+    start, end = span
+    return _strip_bibtex_field(bibtex[:start] + bibtex[end:], field_name)
 
 
 _EXACT_ID_ORDER: dict[str, tuple[str, ...]] = {
@@ -204,7 +237,7 @@ class BibliographyResolver:
             return False
         try:
             return bool(self.kill_switch_check())
-        except Exception:
+        except Exception:  # noqa: BLE001 - kill-switch check must fail closed on any error
             # Fail closed to local_only if kill switch check errors
             return True
 
@@ -451,7 +484,7 @@ class BibliographyResolver:
                     if res.http_status == 200 and res.citation is not None:
                         return (200, res.citation.to_dict(include_bibtex=True))
                     return (res.http_status, {"error": res.error or f"http_{res.http_status}"})
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - any provider failure maps to 503
                     return (503, {"error": str(exc)})
 
             if self.state is not None:
@@ -596,7 +629,7 @@ class BibliographyResolver:
                     if res.http_status == 200:
                         return (200, [c.to_dict(include_bibtex=True) for c in res.citations])
                     return (res.http_status, {"error": res.error or f"http_{res.http_status}"})
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - any provider failure maps to 503
                     return (503, {"error": str(exc)})
 
             if self.state is not None:
