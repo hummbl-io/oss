@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from hummbl_bib.bibtex import strip_bibtex_field
 from hummbl_bib.index import LocalBibliographyIndex
 from hummbl_bib.models import (
     MetadataLicense,
@@ -17,7 +18,7 @@ from hummbl_bib.providers import (
     ProviderFetchResult,
     ProviderSearchResult,
 )
-from hummbl_bib.resolver import BibliographyResolver, _strip_bibtex_field
+from hummbl_bib.resolver import BibliographyResolver
 from hummbl_bib.retractions import RetractionWatchStore
 from hummbl_bib.security import SafeHTTPClient, verify_metadata_match
 from hummbl_bib.state import RuntimeStateStore
@@ -126,7 +127,8 @@ def test_include_abstract_false_suppresses_abstract_in_bibtex(tmp_path: Path) ->
     bib_root = tmp_path / "bibs"
     bib_root.mkdir()
     (bib_root / "a.bib").write_text(
-        '@article{abs2025, title={Paper}, author={Alice}, year={2025}, abstract={Confidential abstract text}}\n',
+        '@article{abs2025, title={Paper}, author={Alice}, year={2025}, '
+        'url={https://example.org/p}, note={keep me}, abstract={Confidential abstract text}}\n',
         encoding="utf-8",
     )
     idx = LocalBibliographyIndex(tmp_path / "bib.sqlite")
@@ -138,6 +140,8 @@ def test_include_abstract_false_suppresses_abstract_in_bibtex(tmp_path: Path) ->
     assert cit.bibtex is not None
     assert "Confidential abstract text" not in cit.bibtex
     assert "abstract" not in cit.bibtex.lower()
+    assert "url={https://example.org/p}" in cit.bibtex
+    assert "note={keep me}" in cit.bibtex
 
 
 def test_retraction_sync_rejects_html_200_without_wiping_snapshot(tmp_path: Path) -> None:
@@ -246,7 +250,7 @@ def test_strip_bibtex_field_multi_entry() -> None:
         "  year = {2021},\n"
         "}\n"
     )
-    out = _strip_bibtex_field(bib, "abstract")
+    out = strip_bibtex_field(bib, "abstract")
     assert "abstract" not in out.lower()
     assert "first abstract" not in out
     assert "second abstract" not in out
@@ -266,7 +270,7 @@ def test_strip_bibtex_field_skips_string_preamble_comment() -> None:
         "  abstract = {the abstract},\n"
         "}\n"
     )
-    out = _strip_bibtex_field(bib, "abstract")
+    out = strip_bibtex_field(bib, "abstract")
     assert "the abstract" not in out
     assert '@string{pub = "Springer"}' in out
     assert "title = {Real}" in out
@@ -281,7 +285,64 @@ def test_strip_bibtex_field_paren_delimited() -> None:
         "  note = {value with ) paren and {nested} braces},\n"
         ")\n"
     )
-    out = _strip_bibtex_field(bib, "abstract")
+    out = strip_bibtex_field(bib, "abstract")
     assert "paren abstract" not in out
     assert "title = {Paren Entry}" in out
     assert "note = {value with ) paren and {nested} braces}" in out
+
+
+def test_strip_bibtex_field_quote_inside_braces() -> None:
+    bib = (
+        '@Comment{12" screen}\n'
+        "@article{k,\n"
+        "  title = {T},\n"
+        "  note = {also 12\" screen},\n"
+        "  abstract = {private},\n"
+        "}\n"
+        "@book{later,\n"
+        "  title = {Later},\n"
+        "  abstract = {later private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "later private" not in out
+    assert "title = {T}" in out
+    assert "title = {Later}" in out
+
+
+def test_strip_bibtex_field_underscore_hyphen_entry_type() -> None:
+    bib = (
+        "@custom_type{k,\n"
+        "  title = {T},\n"
+        "  abstract = {private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "title = {T}" in out
+
+
+def test_strip_bibtex_field_paren_inside_brace_entry_key() -> None:
+    bib = (
+        "@article{k),\n"
+        "  title = {T},\n"
+        "  abstract = {private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "title = {T}" in out
+
+
+def test_strip_bibtex_field_percent_comments() -> None:
+    bib = (
+        "@article{k,\n"
+        "  title = {T},\n"
+        "  % editorial note } with tricky chars\n"
+        "  abstract = {private},\n"
+        "}\n"
+    )
+    out = strip_bibtex_field(bib, "abstract")
+    assert "private" not in out
+    assert "title = {T}" in out
