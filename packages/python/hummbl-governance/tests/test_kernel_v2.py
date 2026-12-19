@@ -292,6 +292,7 @@ class TestFixRound2(unittest.TestCase):
             required_signers={"operator", "security_officer"},
             signer_keys={"operator": self.op_key, "security_officer": self.sec_key},
             timeout_seconds=timeout_seconds,
+            authorized_actions={"deploy"},
         )
 
     def _approve(self, barrier: QuorumBarrier) -> None:
@@ -588,6 +589,127 @@ class TestFixRound2(unittest.TestCase):
         # Predicate not supplied: behaviour unchanged (no check performed)
         self.kernel.execute_governed_action(token, "deploy", "saas:deploy", {})
         self.assertEqual(ledger.height, 2)
+
+
+class TestReviewRound3(unittest.TestCase):
+    """PR #690 review round 3: intent binding, actor reservation, instance
+    challenges, strict coordinate/severity/timeout validation."""
+
+    def setUp(self) -> None:
+        self.kernel = Base120MicroKernel(release_key=b"test-operator-secret")
+        self.op_key = b"operator-hmac-key"
+        self.sec_key = b"security-officer-hmac-key"
+
+    def _barrier(self, **kw) -> QuorumBarrier:
+        args = dict(
+            barrier_id="bar_r3",
+            action_intent="production_fleet_promotion",
+            required_signers={"operator", "security_officer"},
+            signer_keys={"operator": self.op_key, "security_officer": self.sec_key},
+        )
+        args.update(kw)
+        return self.kernel.create_barrier(**args)
+
+    def _approve(self, barrier: QuorumBarrier) -> None:
+        barrier.submit_signature("operator", barrier.sign_approval("operator", self.op_key))
+        barrier.submit_signature(
+            "security_officer", barrier.sign_approval("security_officer", self.sec_key)
+        )
+
+    def _token(self) -> CapabilityToken:
+        return self.kernel.issue_token(
+            issuer="operator",
+            subject="worker_01",
+            depth=1,
+            allowed_scopes=("saas:deploy",),
+            lifetime_seconds=300,
+        )
+
+    def test_barrier_intent_must_match_authorized_action(self) -> None:
+        token = self._token()
+        barrier = self._barrier()
+        self._approve(barrier)
+        # intent names a different operation than the requested action
+        with self.assertRaises(PermissionError):
+            self.kernel.execute_governed_action(
+                token, "delete_database", "saas:deploy", {}, barrier_id="bar_r3"
+            )
+        self.assertEqual(self.kernel.ledger.height, 1)  # only quorum_approved
+        # authorized_actions allowlist admits the declared action
+        barrier2 = self._barrier(barrier_id="bar_r3b", authorized_actions={"delete_database"})
+        self._approve(barrier2)
+        receipt = self.kernel.execute_governed_action(
+            token, "delete_database", "saas:deploy", {}, barrier_id="bar_r3b"
+        )
+        self.assertEqual(receipt.coordinate, "CO1.RE1")
+
+    def test_quorum_receipt_actor_is_reserved(self) -> None:
+        with self.assertRaises(ValueError):
+            self.kernel.issue_token(
+                issuer="operator",
+                subject="quorum_barrier",
+                depth=1,
+                allowed_scopes=("saas:deploy",),
+                lifetime_seconds=300,
+            )
+        # attenuated child tokens cannot smuggle the reserved subject either
+        parent = self._token()
+        child = self.kernel.attenuate_token(
+            parent, "quorum_barrier", {"saas:deploy"}, 60.0
+        )
+        with self.assertRaises(PermissionError):
+            self.kernel.execute_governed_action(child, "deploy", "saas:deploy", {})
+        # direct ledger appends with the reserved actor are refused
+        with self.assertRaises(ValueError):
+            self.kernel.ledger.append("quorum_barrier", "read_data", {})
+        # quorum_-prefixed actions remain the legitimate use
+        self.kernel.ledger.append("quorum_barrier", "quorum_approved", {})
+
+    def test_approval_proof_bound_to_barrier_instance(self) -> None:
+        # two standalone barriers sharing id/intent/keys must not cross-verify
+        keys = {"operator": self.op_key}
+        b1 = QuorumBarrier(
+            barrier_id="shared", action_intent="deploy",
+            required_signers={"operator"}, signer_keys=keys,
+        )
+        b2 = QuorumBarrier(
+            barrier_id="shared", action_intent="deploy",
+            required_signers={"operator"}, signer_keys=keys,
+        )
+        proof = b1.sign_approval("operator", self.op_key)
+        self.assertFalse(b2._is_valid_proof("operator", proof))
+        self.assertTrue(b1._is_valid_proof("operator", proof))
+
+    def test_coordinate_index_rejects_non_int(self) -> None:
+        for bad in (1.5, True, "3", 0, 21):
+            with self.subTest(index=bad):
+                with self.assertRaises((ValueError, TypeError)):
+                    Base120Coordinate(Base120Family.SYSTEMS, bad)
+        self.assertEqual(str(Base120Coordinate(Base120Family.SYSTEMS, 1)), "SY1")
+        self.assertEqual(str(Base120Coordinate(Base120Family.SYSTEMS, 20)), "SY20")
+
+    def test_transition_rejects_non_severity(self) -> None:
+        auto = GuardedAutomaton("ROOT_GOVERNOR", release_key=b"k" * 16)
+        for bad in (float("nan"), 5, "HALT_ALL", True, None):
+            with self.subTest(severity=bad):
+                with self.assertRaises(TypeError):
+                    auto.transition("X", bad, "reason")
+
+    def test_barrier_rejects_nonfinite_timeout(self) -> None:
+        for bad in (float("nan"), float("inf"), -1.0, "3600", True):
+            with self.subTest(timeout=bad):
+                with self.assertRaises((ValueError, TypeError)):
+                    QuorumBarrier(
+                        barrier_id="b", action_intent="i",
+                        required_signers={"s"}, signer_keys={"s": b"k"},
+                        timeout_seconds=bad,
+                    )
+        # zero timeout still constructs (immediate expiry on first submit)
+        b = QuorumBarrier(
+            barrier_id="b0", action_intent="i",
+            required_signers={"s"}, signer_keys={"s": b"k"}, timeout_seconds=0.0,
+        )
+        self.assertEqual(b.timeout_seconds, 0.0)
 
 
 if __name__ == "__main__":

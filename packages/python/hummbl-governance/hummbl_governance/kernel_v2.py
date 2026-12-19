@@ -84,8 +84,8 @@ class Base120Coordinate:
     index: int  # 1 to 20 per family
 
     def __post_init__(self) -> None:
-        if not (1 <= self.index <= 20):
-            raise ValueError(f"Base120 operator index must be 1..20, got {self.index}")
+        if type(self.index) is not int or not (1 <= self.index <= 20):
+            raise ValueError(f"Base120 operator index must be an int in 1..20, got {self.index!r}")
 
     def __str__(self) -> str:
         return f"{self.family.value}{self.index}"
@@ -147,6 +147,10 @@ class GuardedAutomaton:
         metadata: Optional[Dict[str, Any]] = None,
     ) -> AutomatonState:
         """Evaluate state transition adhering to monotonicity."""
+        if not isinstance(target_severity, SeverityLevel):
+            raise TypeError(
+                f"target_severity must be a SeverityLevel, got {target_severity!r}"
+            )
         with self._lock:
             current = self._state
 
@@ -307,6 +311,13 @@ class CausalLedger:
         coordinate: str = "RE1",
     ) -> LedgerReceipt:
         """Append receipt to chain with strictly monotonic sequence."""
+        # QUORUM_RECEIPT_ACTOR is reserved for quorum-decision receipts
+        # (action prefix "quorum_"); any other write path using that actor
+        # would be silently folded out of processing reports.
+        if actor == QUORUM_RECEIPT_ACTOR and not action.startswith("quorum_"):
+            raise ValueError(
+                f"actor '{QUORUM_RECEIPT_ACTOR}' is reserved for quorum decision receipts"
+            )
         with self._lock:
             seq = len(self._entries) + 1
             receipt = LedgerReceipt.create(
@@ -501,9 +512,32 @@ class QuorumBarrier:
     consumed_receipt: Optional[LedgerReceipt] = dataclasses.field(
         default=None, repr=False, compare=False
     )
+    kernel_id: Optional[str] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
+    instance_challenge: str = dataclasses.field(
+        default_factory=lambda: secrets.token_hex(16), repr=False, compare=False
+    )
+    authorized_actions: Optional[FrozenSet[str]] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
     _lock: threading.RLock = dataclasses.field(
         default_factory=threading.RLock, init=False, repr=False, compare=False
     )
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.timeout_seconds, (int, float))
+            or isinstance(self.timeout_seconds, bool)
+            or not math.isfinite(self.timeout_seconds)
+            or self.timeout_seconds < 0
+        ):
+            raise ValueError(
+                f"timeout_seconds must be a finite non-negative number, "
+                f"got {self.timeout_seconds!r}"
+            )
+        if not math.isfinite(self.created_at + self.timeout_seconds):
+            raise ValueError("barrier expiry deadline must be finite")
 
     def _append_terminal_receipt(self, outcome: BarrierStatus) -> Optional[LedgerReceipt]:
         """Append the single receipt for a terminal outcome (2561).
@@ -516,14 +550,19 @@ class QuorumBarrier:
         """
         if self.ledger is None:
             return None
+        verified = {
+            signer: proof
+            for signer, proof in sorted(self.collected_signatures.items())
+            if signer in self.required_signers and self._is_valid_proof(signer, proof)
+        }
         payload: Dict[str, Any] = {
             "barrier_id": self.barrier_id,
             "action_intent": self.action_intent,
             "outcome": outcome.value,
-            "signers": sorted(self.collected_signatures),
+            "signers": sorted(verified),
             "proof_hashes": {
                 signer: hashlib.sha256(proof.encode("utf-8")).hexdigest()
-                for signer, proof in sorted(self.collected_signatures.items())
+                for signer, proof in verified.items()
             },
         }
         if outcome is BarrierStatus.SUSPENDED:
@@ -549,7 +588,13 @@ class QuorumBarrier:
                 self.consumed_receipt = receipt
 
     def sign_approval(self, signer: str, signer_key: bytes) -> str:
-        """Compute HMAC-SHA256 approval proof bound to barrier_id, action_intent, and signer."""
+        """Compute HMAC-SHA256 approval proof bound to this barrier instance.
+
+        The signed payload commits to barrier_id, action_intent, signer, the
+        owning kernel_id (when kernel-created), and a per-instance challenge
+        nonce, so a proof minted for one barrier instance cannot be replayed
+        against another kernel or a recreated barrier with the same id.
+        """
         if not isinstance(signer_key, bytes) or not signer_key:
             raise ValueError("signer_key must be non-empty bytes")
         payload = json.dumps(
@@ -558,6 +603,8 @@ class QuorumBarrier:
                 "barrier_id": self.barrier_id,
                 "action_intent": self.action_intent,
                 "signer": signer,
+                "kernel_id": self.kernel_id,
+                "challenge": self.instance_challenge,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -614,6 +661,8 @@ class QuorumBarrier:
                 "barrier_id": self.barrier_id,
                 "action_intent": self.action_intent,
                 "reason": reason,
+                "kernel_id": self.kernel_id,
+                "challenge": self.instance_challenge,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -650,21 +699,38 @@ class QuorumBarrier:
             is attached, committed into the SUSPENDED receipt's payload.
         Returns True iff the barrier transitioned to SUSPENDED.
         """
-        with self._lock:
-            if self.status != BarrierStatus.PENDING:
-                return False
-            if not self._is_valid_suspend_proof(reason, suspend_proof):
-                return False
-            if (
-                self.automaton is not None
-                and self.automaton.state.severity < SeverityLevel.HALT_NONCRITICAL
-            ):
-                return False
-            self.suspension_reason = reason
-            # Terminal transition: receipt first, then flip (2561).
-            self._append_terminal_receipt(BarrierStatus.SUSPENDED)
-            self.status = BarrierStatus.SUSPENDED
-            return True
+        # Hold the automaton's lock (shared with the kernel on kernel-created
+        # barriers) across the halt check and the receipt append, so an
+        # authenticated release cannot complete between the severity read and
+        # the suspension record. Lock order is automaton -> barrier -> ledger,
+        # matching execute_governed_action; no path takes barrier -> automaton.
+        auto_lock = (
+            getattr(self.automaton, "_lock", None)
+            if self.automaton is not None
+            else None
+        )
+        if auto_lock is None:
+            with self._lock:
+                return self._suspend_locked(reason, suspend_proof)
+        with auto_lock:
+            with self._lock:
+                return self._suspend_locked(reason, suspend_proof)
+
+    def _suspend_locked(self, reason: str, suspend_proof: Optional[str]) -> bool:
+        if self.status != BarrierStatus.PENDING:
+            return False
+        if not self._is_valid_suspend_proof(reason, suspend_proof):
+            return False
+        if (
+            self.automaton is not None
+            and self.automaton.state.severity < SeverityLevel.HALT_NONCRITICAL
+        ):
+            return False
+        self.suspension_reason = reason
+        # Terminal transition: receipt first, then flip (2561).
+        self._append_terminal_receipt(BarrierStatus.SUSPENDED)
+        self.status = BarrierStatus.SUSPENDED
+        return True
 
 
 # ===========================================================================
@@ -766,13 +832,14 @@ class Base120MicroKernel:
         self.automaton = GuardedAutomaton("ROOT_GOVERNOR", release_key)
         assert isinstance(release_key, bytes)
         self.kernel_id = kernel_id if kernel_id else secrets.token_hex(16)
+        self._lock = threading.RLock()
+        self.automaton._lock = self._lock
         self._token_key = hashlib.sha256(
             b"hummbl-kernel-v2-token:" + self.kernel_id.encode("utf-8") + b":" + release_key
         ).digest()
         self._suspend_key = hashlib.sha256(
             b"hummbl-kernel-v2-suspend:" + self.kernel_id.encode("utf-8") + b":" + release_key
         ).digest()
-        self._lock = threading.RLock()
         self.ledger = CausalLedger()
         self.active_barriers: Dict[str, QuorumBarrier] = {}
         self.predicates = ConstraintPredicate()
@@ -795,6 +862,10 @@ class Base120MicroKernel:
         """
         if type(depth) is not int or depth < 1:
             raise ValueError("depth must be a positive integer")
+        if subject == QUORUM_RECEIPT_ACTOR:
+            raise ValueError(
+                f"subject '{QUORUM_RECEIPT_ACTOR}' is reserved for quorum decision receipts"
+            )
         if (
             not isinstance(lifetime_seconds, (int, float))
             or isinstance(lifetime_seconds, bool)
@@ -839,6 +910,7 @@ class Base120MicroKernel:
         required_signers: Set[str],
         signer_keys: Dict[str, bytes],
         timeout_seconds: float = 3600.0,
+        authorized_actions: Optional[Set[str]] = None,
     ) -> QuorumBarrier:
         """Create and register a quorum barrier wired to this kernel (2561).
 
@@ -860,6 +932,10 @@ class Base120MicroKernel:
                 ledger=self.ledger,
                 automaton=self.automaton,
                 suspend_key=self._suspend_key,
+                kernel_id=self.kernel_id,
+                authorized_actions=(
+                    frozenset(authorized_actions) if authorized_actions is not None else None
+                ),
             )
             self.active_barriers[barrier_id] = barrier
             return barrier
@@ -918,6 +994,11 @@ class Base120MicroKernel:
                 raise PermissionError(
                     f"Invariant P-Auth: CapabilityToken '{token.token_id}' signature invalid or missing"
                 )
+            if token.subject == QUORUM_RECEIPT_ACTOR:
+                raise PermissionError(
+                    f"Invariant P-Auth: subject '{QUORUM_RECEIPT_ACTOR}' is reserved "
+                    f"for quorum decision receipts"
+                )
             if not token.is_valid_for(scope):
                 raise PermissionError(
                     f"Invariant P-Scope: Subject '{token.subject}' unauthorized for scope '{scope}'"
@@ -943,6 +1024,23 @@ class Base120MicroKernel:
                     raise PermissionError(
                         f"Invariant CO-Consult: Barrier '{barrier_id}' was already "
                         f"consumed by receipt {barrier.consumed_receipt.receipt_hash}"
+                    )
+                # Bind the approved intent to the requested action: a barrier
+                # approved for one operation must not authorize another. When
+                # the barrier declares authorized_actions the action must be a
+                # member; otherwise it must equal the approved action_intent.
+                if barrier.authorized_actions is not None:
+                    if action not in barrier.authorized_actions:
+                        raise PermissionError(
+                            f"Invariant CO-Consult: Barrier '{barrier_id}' approved "
+                            f"actions {sorted(barrier.authorized_actions)} do not "
+                            f"include '{action}'"
+                        )
+                elif action != barrier.action_intent:
+                    raise PermissionError(
+                        f"Invariant CO-Consult: Barrier '{barrier_id}' approved "
+                        f"intent '{barrier.action_intent}' does not match action "
+                        f"'{action}'"
                     )
                 barrier_consulted = True
                 consulted_barrier = barrier
