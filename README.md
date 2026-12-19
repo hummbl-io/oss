@@ -173,6 +173,17 @@ runtime dependency set.
 Lock maintenance: `python .github/scripts/lock_build_env.py lock <package>`
 regenerates a lock after a `pyproject.toml` change; CI (`build-lock-check`)
 and the publish workflow both fail closed on a missing or stale lock.
+## Contributing -- humans welcome
+External contributions are welcome, and you do not need to understand the
+whole fleet to help. Good first contributions are documentation fixes,
+broken-link repairs, and small tests.
+- Start with a labeled issue: [good first issue](https://github.com/hummbl-io/oss/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  or [help wanted](https://github.com/hummbl-io/oss/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22). Comment to claim one before starting.
+- Questions and ideas: [GitHub Discussions](https://github.com/hummbl-io/oss/discussions) -- ask in public so everyone can follow.
+- How to submit: [CONTRIBUTING.md](CONTRIBUTING.md), section 0.
+We aim to acknowledge new issues and pull requests within 48 hours; if you
+have not heard back, ping the thread. This project uses AI agents to assist
+maintenance; every external contribution is reviewed before merge.
 ## License
 Dual-licensed at the repo level: MIT OR Apache-2.0. See [LICENSE](LICENSE),
 [LICENSE-MIT](LICENSE-MIT), and [LICENSE-APACHE](LICENSE-APACHE).
@@ -181,3 +192,4 @@ package `pyproject.toml` and `LICENSE` file.
 ## Contact
 - Web: [hummbl.io](https://hummbl.io)
 - Issues: [github.com/hummbl-io/oss/issues](https://github.com/hummbl-io/oss/issues)
+- Discussions: [github.com/hummbl-io/oss/discussions](https://github.com/hummbl-io/oss/discussions)
