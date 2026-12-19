@@ -82,7 +82,7 @@ def _scan_bibtex_value(bibtex: str, i: int) -> int:
             i = _scan_braced_value(bibtex, i)
         elif ch == '"':
             i = _scan_quoted_value(bibtex, i)
-        elif ch in ",}":
+        elif ch in ",})":
             break
         else:
             i += 1
@@ -103,6 +103,8 @@ def _removal_start(bibtex: str, field_start: int, has_trailing_comma: bool) -> i
         start -= 1
     if start > 0 and bibtex[start - 1] == "\n":
         start -= 1
+        if start > 0 and bibtex[start - 1] == "\r":
+            start -= 1
     if not has_trailing_comma:
         prefix = bibtex[:start].rstrip()
         if prefix.endswith(","):
@@ -112,19 +114,26 @@ def _removal_start(bibtex: str, field_start: int, has_trailing_comma: bool) -> i
 
 def _find_bibtex_field_span(bibtex: str, field_name: str) -> tuple[int, int] | None:
     """Locate the first top-level `field_name = value` span, or None."""
-    open_brace = bibtex.find("{")
-    if open_brace == -1:
+    n = len(bibtex)
+    at = bibtex.find("@")
+    if at == -1:
         return None
-    i = bibtex.find(",", open_brace + 1)
+    j = at + 1
+    while j < n and bibtex[j].isalnum():
+        j += 1
+    j = _skip_space(bibtex, j)
+    if j >= n or bibtex[j] not in "{(":
+        return None
+    opener = j
+    i = bibtex.find(",", opener + 1)
     if i == -1:
         return None
 
     target = field_name.lower()
-    n = len(bibtex)
     while i < n:
         while i < n and (bibtex[i].isspace() or bibtex[i] == ","):
             i += 1
-        if i >= n or bibtex[i] == "}":
+        if i >= n or bibtex[i] in "})":
             return None
 
         field_start = i
@@ -134,8 +143,8 @@ def _find_bibtex_field_span(bibtex: str, field_name: str) -> tuple[int, int] | N
 
         i = _skip_space(bibtex, i)
         if i >= n or bibtex[i] != "=":
-            while i < n and bibtex[i] not in ",}":
-                i += 1
+            nxt = _scan_bibtex_value(bibtex, i)
+            i = nxt if nxt > i else i + 1
             continue
         i, has_trailing_comma = _field_value_end(bibtex, i + 1)
 
