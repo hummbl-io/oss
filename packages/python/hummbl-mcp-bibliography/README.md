@@ -14,6 +14,10 @@ Exposes local-first bibliographic resolution (L1 WAL SQLite FTS5 + offline CC0 R
 
 All responses containing external L2 metadata are wrapped in a structural untrusted-data envelope (`untrusted_external_data: true`).
 
+## Requirements
+
+`hummbl-bib` must be importable at runtime. From a monorepo checkout the server falls back to the sibling `hummbl-bib/src` tree automatically; for installed-package use, install `hummbl-bib` into the same environment (or put its `src/` on `PYTHONPATH`) once it is published — `hummbl-bib` is currently unpublished, so `pip install hummbl-mcp-bibliography` alone is not sufficient.
+
 ## Environment Variables
 
 - `HUMMBL_BIB_INDEX_DB` (default: `dist/bibliography.sqlite`)
