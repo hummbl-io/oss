@@ -99,4 +99,4 @@ jobs:
         run: ./mcp-publisher login github-oidc
       - name: Publish server to MCP Registry
         working-directory: packages/node/mcp-server
-        run: ../../mcp-publisher publish
+        run: ../../../mcp-publisher publish
