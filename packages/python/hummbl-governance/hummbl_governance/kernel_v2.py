@@ -498,6 +498,9 @@ class QuorumBarrier:
     terminal_receipt: Optional[LedgerReceipt] = dataclasses.field(
         default=None, repr=False, compare=False
     )
+    consumed_receipt: Optional[LedgerReceipt] = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
     _lock: threading.RLock = dataclasses.field(
         default_factory=threading.RLock, init=False, repr=False, compare=False
     )
@@ -533,6 +536,17 @@ class QuorumBarrier:
         )
         self.terminal_receipt = receipt
         return receipt
+
+    def mark_consumed(self, receipt: LedgerReceipt) -> None:
+        """Record the single governed execution this APPROVED barrier authorizes.
+
+        One-shot consumption: an approved quorum authorizes exactly one
+        execute_governed_action. The consuming receipt is kept for audit;
+        later consultations are refused by the kernel.
+        """
+        with self._lock:
+            if self.status is BarrierStatus.APPROVED and self.consumed_receipt is None:
+                self.consumed_receipt = receipt
 
     def sign_approval(self, signer: str, signer_key: bytes) -> str:
         """Compute HMAC-SHA256 approval proof bound to barrier_id, action_intent, and signer."""
@@ -772,7 +786,15 @@ class Base120MicroKernel:
         depth: int = 3,
         lifetime_seconds: float = 3600.0,
     ) -> CapabilityToken:
-        """Mint an HMAC-authenticated root capability token bound to this kernel."""
+        """Mint an HMAC-authenticated root capability token bound to this kernel.
+
+        depth must be a positive int: a root token always carries delegation
+        budget. Leaf tokens (depth 0) arise only through attenuate(), which
+        decrements depth under the P-Depth invariant -- they may execute but
+        can never delegate further.
+        """
+        if type(depth) is not int or depth < 1:
+            raise ValueError("depth must be a positive integer")
         if (
             not isinstance(lifetime_seconds, (int, float))
             or isinstance(lifetime_seconds, bool)
@@ -905,6 +927,7 @@ class Base120MicroKernel:
             # An APPROVED status read here is always backed by its terminal
             # receipt, which was appended before the status flipped.
             barrier_consulted = False
+            consulted_barrier: Optional[QuorumBarrier] = None
             if barrier_id is not None:
                 barrier = self.active_barriers.get(barrier_id)
                 if barrier is None:
@@ -916,7 +939,13 @@ class Base120MicroKernel:
                         f"Invariant CO-Consult: Barrier '{barrier_id}' is "
                         f"{barrier.status.value}, not APPROVED"
                     )
+                if barrier.consumed_receipt is not None:
+                    raise PermissionError(
+                        f"Invariant CO-Consult: Barrier '{barrier_id}' was already "
+                        f"consumed by receipt {barrier.consumed_receipt.receipt_hash}"
+                    )
                 barrier_consulted = True
+                consulted_barrier = barrier
 
             # 4. IN Predicate check (B2-R77, WIRED opt-in): only when the
             # caller supplies required_payload_keys. Rejection appends nothing.
@@ -932,9 +961,12 @@ class Base120MicroKernel:
             # attests only what occurred on this path (2562): the quorum
             # coordinate iff a barrier was actually consulted above; the
             # true Filter-to-Ledger coordinate otherwise.
-            return self.ledger.append(
+            receipt = self.ledger.append(
                 actor=token.subject,
                 action=action,
                 payload=payload,
                 coordinate="CO1.RE1" if barrier_consulted else "P1.RE1",
             )
+            if consulted_barrier is not None:
+                consulted_barrier.mark_consumed(receipt)
+            return receipt

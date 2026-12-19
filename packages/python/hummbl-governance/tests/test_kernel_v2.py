@@ -481,6 +481,59 @@ class TestFixRound2(unittest.TestCase):
         self.assertEqual(r_quorum.coordinate, "CO1.RE1")
         self.assertTrue(ledger.verify_integrity())
 
+    def test_approved_barrier_is_single_use(self) -> None:
+        token = self._token()
+        barrier = self._barrier()
+        ledger = self.kernel.ledger
+        self._approve(barrier)
+
+        r1 = self.kernel.execute_governed_action(
+            token, "deploy", "saas:deploy", {"n": 1}, barrier_id="bar_fix"
+        )
+        self.assertEqual(r1.coordinate, "CO1.RE1")
+        self.assertIsNotNone(barrier.consumed_receipt)
+        self.assertEqual(barrier.consumed_receipt.receipt_hash, r1.receipt_hash)
+
+        # A second consultation of the same APPROVED barrier is refused
+        # and appends nothing.
+        with self.assertRaises(PermissionError):
+            self.kernel.execute_governed_action(
+                token, "deploy", "saas:deploy", {"n": 2}, barrier_id="bar_fix"
+            )
+        self.assertEqual(ledger.height, 2)  # quorum_approved + one governed action
+
+    def test_issue_token_rejects_nonpositive_depth(self) -> None:
+        for bad_depth in (0, -1, 1.5, "3", True):
+            with self.subTest(depth=bad_depth):
+                with self.assertRaises((ValueError, TypeError)):
+                    self.kernel.issue_token(
+                        issuer="operator",
+                        subject="worker_01",
+                        depth=bad_depth,
+                        allowed_scopes=("saas:deploy",),
+                        lifetime_seconds=300,
+                    )
+
+        # A depth-1 root delegates exactly one level; the child leaf
+        # (depth 0) executes but cannot delegate further.
+        root = self.kernel.issue_token(
+            issuer="operator",
+            subject="worker_01",
+            depth=1,
+            allowed_scopes=("saas:deploy",),
+            lifetime_seconds=300,
+        )
+        leaf = self.kernel.attenuate_token(
+            root, "leaf_agent", {"saas:deploy"}, lifetime_seconds=60
+        )
+        self.assertEqual(leaf.depth, 0)
+        receipt = self.kernel.execute_governed_action(
+            leaf, "deploy", "saas:deploy", {}
+        )
+        self.assertEqual(receipt.sequence_id, 1)
+        with self.assertRaises(PermissionError):
+            self.kernel.attenuate_token(leaf, "grandchild", {"saas:deploy"}, 30)
+
     def test_2566_release_token_binds_source_and_target(self) -> None:
         auto = self.kernel.automaton
         auto.transition("ANOMALY", SeverityLevel.HALT_ALL, "Drift detected")
