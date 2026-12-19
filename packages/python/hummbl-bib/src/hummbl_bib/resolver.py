@@ -112,44 +112,95 @@ def _removal_start(bibtex: str, field_start: int, has_trailing_comma: bool) -> i
     return start
 
 
-def _find_bibtex_field_span(bibtex: str, field_name: str) -> tuple[int, int] | None:
-    """Locate the first top-level `field_name = value` span, or None."""
+def _entry_end(bibtex: str, opener: int) -> int:
+    """Index just past the BibTeX entry opened at `opener` (`{` or `(`)."""
     n = len(bibtex)
-    at = bibtex.find("@")
-    if at == -1:
-        return None
-    j = at + 1
-    while j < n and bibtex[j].isalnum():
-        j += 1
-    j = _skip_space(bibtex, j)
-    if j >= n or bibtex[j] not in "{(":
-        return None
-    opener = j
-    i = bibtex.find(",", opener + 1)
-    if i == -1:
-        return None
-
-    target = field_name.lower()
-    while i < n:
-        while i < n and (bibtex[i].isspace() or bibtex[i] == ","):
-            i += 1
-        if i >= n or bibtex[i] in "})":
-            return None
-
-        field_start = i
-        while i < n and (bibtex[i].isalnum() or bibtex[i] in "_-"):
-            i += 1
-        name = bibtex[field_start:i].lower()
-
-        i = _skip_space(bibtex, i)
-        if i >= n or bibtex[i] != "=":
-            nxt = _scan_bibtex_value(bibtex, i)
-            i = nxt if nxt > i else i + 1
+    open_ch = bibtex[opener]
+    brace = 0
+    paren = 0
+    in_quote = False
+    k = opener
+    while k < n:
+        ch = bibtex[k]
+        if ch == "\\":
+            k += 2
             continue
-        i, has_trailing_comma = _field_value_end(bibtex, i + 1)
+        if in_quote:
+            if ch == '"':
+                in_quote = False
+        elif ch == '"':
+            in_quote = True
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            if open_ch == "{" and brace == 1:
+                return k + 1
+            if brace > 0:
+                brace -= 1
+        elif open_ch == "(" and brace == 0:
+            if ch == "(":
+                paren += 1
+            elif ch == ")":
+                paren -= 1
+                if paren == 0:
+                    return k + 1
+        k += 1
+    return n
 
-        if name == target:
-            return _removal_start(bibtex, field_start, has_trailing_comma), i
+
+def _find_bibtex_field_span(bibtex: str, field_name: str) -> tuple[int, int] | None:
+    """Locate the first top-level `field_name = value` span across all entries."""
+    n = len(bibtex)
+    target = field_name.lower()
+    pos = 0
+    while True:
+        at = bibtex.find("@", pos)
+        if at == -1:
+            return None
+        j = at + 1
+        while j < n and bibtex[j].isalnum():
+            j += 1
+        entry_type = bibtex[at + 1:j].lower()
+        j = _skip_space(bibtex, j)
+        if j >= n or bibtex[j] not in "{(":
+            pos = at + 1
+            continue
+        opener = j
+        end = _entry_end(bibtex, opener)
+        if entry_type in {"string", "preamble", "comment"}:
+            pos = end
+            continue
+
+        # Entry key is bare text up to the first comma before the closer.
+        k = opener + 1
+        while k < n and bibtex[k] not in ",})":
+            k += 1
+        if k >= n or bibtex[k] != ",":
+            pos = end
+            continue
+        i = k + 1
+
+        while i < n:
+            while i < n and (bibtex[i].isspace() or bibtex[i] == ","):
+                i += 1
+            if i >= n or bibtex[i] in "})":
+                break
+
+            field_start = i
+            while i < n and (bibtex[i].isalnum() or bibtex[i] in "_-"):
+                i += 1
+            name = bibtex[field_start:i].lower()
+
+            i = _skip_space(bibtex, i)
+            if i >= n or bibtex[i] != "=":
+                nxt = _scan_bibtex_value(bibtex, i)
+                i = nxt if nxt > i else i + 1
+                continue
+            i, has_trailing_comma = _field_value_end(bibtex, i + 1)
+
+            if name == target:
+                return _removal_start(bibtex, field_start, has_trailing_comma), i
+        pos = end
     return None
 
 

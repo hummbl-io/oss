@@ -17,7 +17,7 @@ from hummbl_bib.providers import (
     ProviderFetchResult,
     ProviderSearchResult,
 )
-from hummbl_bib.resolver import BibliographyResolver
+from hummbl_bib.resolver import BibliographyResolver, _strip_bibtex_field
 from hummbl_bib.retractions import RetractionWatchStore
 from hummbl_bib.security import SafeHTTPClient, verify_metadata_match
 from hummbl_bib.state import RuntimeStateStore
@@ -232,3 +232,56 @@ def test_commercial_safe_only_strips_abstract_while_preserving_non_canonical_bib
         "note = {Preprint notes with {nested} braces}",
     ):
         assert preserved in cit.bibtex
+
+
+def test_strip_bibtex_field_multi_entry() -> None:
+    bib = (
+        "@article{first2020,\n"
+        "  title = {First},\n"
+        "  abstract = {first abstract},\n"
+        "}\n"
+        "@book{second2021,\n"
+        "  title = {Second},\n"
+        "  abstract = {second abstract},\n"
+        "  year = {2021},\n"
+        "}\n"
+    )
+    out = _strip_bibtex_field(bib, "abstract")
+    assert "abstract" not in out.lower()
+    assert "first abstract" not in out
+    assert "second abstract" not in out
+    assert "title = {First}" in out
+    assert "title = {Second}" in out
+    assert "year = {2021}" in out
+
+
+def test_strip_bibtex_field_skips_string_preamble_comment() -> None:
+    bib = (
+        '@string{pub = "Springer"}\n'
+        '@preamble{"Header"}\n'
+        "@Comment{see https://example.org/@handle for details}\n"
+        "@article{real2022,\n"
+        "  title = {Real},\n"
+        "  journal = pub,\n"
+        "  abstract = {the abstract},\n"
+        "}\n"
+    )
+    out = _strip_bibtex_field(bib, "abstract")
+    assert "the abstract" not in out
+    assert '@string{pub = "Springer"}' in out
+    assert "title = {Real}" in out
+    assert "journal = pub" in out
+
+
+def test_strip_bibtex_field_paren_delimited() -> None:
+    bib = (
+        "@article(real2023,\n"
+        "  title = {Paren Entry},\n"
+        "  abstract = {paren abstract},\n"
+        "  note = {value with ) paren and {nested} braces},\n"
+        ")\n"
+    )
+    out = _strip_bibtex_field(bib, "abstract")
+    assert "paren abstract" not in out
+    assert "title = {Paren Entry}" in out
+    assert "note = {value with ) paren and {nested} braces}" in out
