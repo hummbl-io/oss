@@ -42,6 +42,15 @@ def stable_sha256(data: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical_json_bytes(data)).hexdigest()
 
 
+def _json_safe_mapping(mapping: Mapping[Any, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, item in mapping.items():
+        if not isinstance(key, str):
+            raise TypeError(f"Receipt preimage dict keys must be strings, got {type(key).__name__}")
+        result[key] = _json_safe(item)
+    return {k: result[k] for k in sorted(result)}
+
+
 def _json_safe(value: Any) -> Any:
     """Convert common Python objects into deterministic JSON-safe values."""
     if value is None or isinstance(value, (str, int, bool)):
@@ -53,12 +62,7 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, bytes):
         return {"__bytes_sha256__": hashlib.sha256(value).hexdigest()}
     if isinstance(value, Mapping):
-        result: dict[str, Any] = {}
-        for key, item in value.items():
-            if not isinstance(key, str):
-                raise TypeError(f"Receipt preimage dict keys must be strings, got {type(key).__name__}")
-            result[key] = _json_safe(item)
-        return {k: result[k] for k in sorted(result)}
+        return _json_safe_mapping(value)
     if isinstance(value, (set, frozenset)):
         items = [_json_safe(v) for v in value]
         return sorted(items, key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":"), allow_nan=False))
@@ -149,6 +153,8 @@ def build_tool_transition_receipt(
     policy_version: str = "hummbl-governance.transition-receipt.v1",
     reversibility: Reversibility = "boundary",
     spendability: Spendability = "single_use",
+    decision: Decision | None = None,
+    reason: str | None = None,
     kill_switch_result: dict[str, Any] | None = None,
     budget_status: Any | None = None,
     terminal_outcome: TerminalOutcome | None = None,
@@ -161,13 +167,22 @@ def build_tool_transition_receipt(
     The decision is intentionally conservative: kill-switch denials and hard
     budget denials become HARD_BLOCK. Budget WARN remains ALLOW but is recorded
     in the support basis so callers can escalate separately if desired.
+
+    A higher-level gate may supply an explicit decision and reason. It can
+    tighten an allowance, but cannot relax a hard denial or hide its reason.
     """
     budget = _budget_to_dict(budget_status)
     support_basis = {
         "kill_switch": kill_switch_result or {"allowed": True, "action": "allow"},
         "budget": budget,
     }
-    decision, reason = _decide(support_basis)
+    if decision is not None and decision not in ("ALLOW", "SOFT_BLOCK", "HARD_BLOCK"):
+        raise ValueError(f"invalid decision: {decision!r}")
+    derived, derived_reason = _decide(support_basis)
+    if decision is None or derived == "HARD_BLOCK":
+        decision, reason = derived, derived_reason
+    else:
+        reason = reason or "explicit release-control decision"
     ts = timestamp or datetime.now(timezone.utc)
 
     receipt = ToolTransitionReceipt(
@@ -205,12 +220,26 @@ def verify_tool_transition_receipt(
     Without a signing secret this only verifies deterministic public fields; it
     does not authenticate the receipt signature.
     """
-    data = receipt.to_dict() if isinstance(receipt, ToolTransitionReceipt) else dict(receipt)
+    if isinstance(receipt, ToolTransitionReceipt):
+        data = receipt.to_dict()
+    elif isinstance(receipt, Mapping):
+        data = dict(receipt)
+    else:
+        return False
+
+    decision_hash = data.get("decision_hash")
+    if not isinstance(decision_hash, str):
+        return False
+
     expected_body = dict(data)
     expected_body["decision_hash"] = ""
     expected_body["signature"] = None
-    expected_hash = stable_sha256(expected_body)
-    if not hmac.compare_digest(expected_hash, str(data.get("decision_hash", ""))):
+    try:
+        expected_hash = stable_sha256(expected_body)
+    except (TypeError, ValueError):
+        return False
+
+    if not hmac.compare_digest(expected_hash.encode("utf-8"), decision_hash.encode("utf-8")):
         return False
     if signing_secret is None:
         return True
@@ -219,8 +248,14 @@ def verify_tool_transition_receipt(
         return False
     signed_body = dict(expected_body)
     signed_body["decision_hash"] = expected_hash
-    expected_signature = _sign(signed_body, signing_secret)
-    return expected_signature is not None and hmac.compare_digest(expected_signature, signature)
+    try:
+        expected_signature = _sign(signed_body, signing_secret)
+    except (TypeError, ValueError):
+        return False
+    return expected_signature is not None and hmac.compare_digest(
+        expected_signature.encode("utf-8"),
+        signature.encode("utf-8"),
+    )
 
 
 def _budget_to_dict(budget_status: Any | None) -> dict[str, Any] | None:

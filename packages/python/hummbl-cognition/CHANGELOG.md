@@ -7,10 +7,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
+First release published through the estate's trusted-publishing workflow (OIDC, `publish-pypi.yml`), with PEP 740 attestations on wheel and sdist. Supersedes the unattested 0.1.0 batch upload of 2026-08-18.
+
 ### Fixed
 - `validate_integrity` now advances the chain predecessor on every line, so one rejected
   entry no longer reports every later `previous_hash` link as broken.
-- Open Brain briefings pool also reads `~/.agents/_state/briefings`, where briefing jobs write;
+- Open Brain briefings pool also reads the fleet briefings state directory (internal path), where briefing jobs write;
   `HUMMBL_BRIEFINGS_DIRS` overrides.
 - `memory_search` MCP tool accepts `bibliography` as a source.
 

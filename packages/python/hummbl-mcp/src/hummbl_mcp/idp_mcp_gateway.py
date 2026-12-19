@@ -572,7 +572,9 @@ def serve_stdio() -> None:
     _logging.basicConfig(level=_logging.WARNING, stream=sys.stderr)
     logger.info("Starting %s v%s", _IDP_SERVER_NAME, _IDP_SERVER_VERSION)
 
-    idp_enabled = os.environ.get("ENABLE_IDP", "").lower() in ("true", "1", "yes")
+    # Match idp-spec canonical contract: ENABLE_IDP defaults to "true" when unset;
+    # any value other than "true" (case-insensitive) disables IDP and fails closed.
+    idp_enabled = os.environ.get("ENABLE_IDP", "true").lower() == "true"
     gateway = IDPMCPGateway()
 
     for line in sys.stdin:

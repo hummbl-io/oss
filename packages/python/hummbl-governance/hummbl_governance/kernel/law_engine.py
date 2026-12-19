@@ -22,11 +22,14 @@ The Kernel loads the Scaling Law Atlas at boot.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 @dataclass
 class ScalingLaw:
@@ -59,14 +62,14 @@ class Violation:
 class LawEngine:
     """Engine for loading scaling laws and evaluating receipts against them."""
 
-    def __init__(self, atlas_dir: Path | None = None) -> None:
+    def __init__(self, atlas_dir: Path | None = None, *, strict: bool = False) -> None:
         if atlas_dir is None:
             # Resolution order:
             # 1. HUMMBL_KERNEL_ATLAS_DIR environment variable
             # 2. Package data directory (bundled with hummbl-governance)
             # 3. Relative path from repo root
             # 4. Home directory (legacy external atlas)
-            # 5. Empty (degraded mode — no laws loaded)
+            # 5. Empty (degraded mode — no laws loaded; flagged in self.degraded)
             env_dir = os.environ.get("HUMMBL_KERNEL_ATLAS_DIR")
             if env_dir:
                 atlas_dir = Path(env_dir)
@@ -86,7 +89,18 @@ class LawEngine:
                     atlas_dir = Path("/dev/null")  # nonexistent → degraded mode
         self.atlas_dir = atlas_dir
         self.laws: dict[str, ScalingLaw] = {}
+        self.degraded: bool = False
+        self.degraded_reason: str | None = None
         self._load_atlas()
+        if not self.laws:
+            self.degraded = True
+            if not self.atlas_dir.exists():
+                self.degraded_reason = f"atlas directory not found: {self.atlas_dir}"
+            else:
+                self.degraded_reason = f"no SL-*.yaml laws loaded from: {self.atlas_dir}"
+            logger.warning("LawEngine degraded (0 laws loaded): %s", self.degraded_reason)
+            if strict:
+                raise RuntimeError(f"LawEngine failed closed: {self.degraded_reason}")
 
     def _load_atlas(self) -> None:
         """Load all scaling law records from the atlas directory."""
@@ -94,12 +108,21 @@ class LawEngine:
             return
         for file in self.atlas_dir.glob("SL-*.yaml"):
             try:
+                raw_text = file.read_text(encoding="utf-8")
+            except OSError as exc:
+                logger.warning("Failed to read scaling law file %s: %s", file, exc)
+                continue
+            try:
                 import yaml
-                data = yaml.safe_load(file.read_text())
+                try:
+                    data = yaml.safe_load(raw_text)
+                except yaml.YAMLError as exc:
+                    logger.warning("Failed to parse scaling law YAML %s: %s", file, exc)
+                    continue
             except ImportError:
                 # Fallback: parse YAML-ish manually for stdlib-only operation
-                data = self._parse_yamlish(file.read_text())
-            if data:
+                data = self._parse_yamlish(raw_text)
+            if isinstance(data, dict) and data:
                 # YAML uses 'id' and 'title'; map to our schema
                 law_id = data.get("id") or data.get("record_id") or data.get("law_id", file.stem)
                 name = data.get("title") or data.get("name", "")
@@ -197,9 +220,12 @@ class LawEngine:
         Returns list of violations.
         """
         violations: list[Violation] = []
+        if not isinstance(receipt, dict):
+            return violations
         agent_id = receipt.get("agent_id", "unknown")
         timestamp = receipt.get("timestamp", "")
-        payload = receipt.get("payload", {})
+        raw_payload = receipt.get("payload", {})
+        payload = raw_payload if isinstance(raw_payload, dict) else {}
 
         for law in self.laws.values():
             v = self._check_law(law, agent_id, timestamp, payload)
@@ -316,4 +342,6 @@ class LawEngine:
 
     def get_law(self, law_id: str) -> ScalingLaw | None:
         """Get a specific scaling law by ID."""
+        if not isinstance(law_id, str):
+            return None
         return self.laws.get(law_id)

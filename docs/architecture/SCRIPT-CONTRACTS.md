@@ -107,6 +107,8 @@ until they are covered here — that is the contract enforcement.
 | `packages/python/hummbl-tuples/scripts/validate_multi_actor_events.py` | maintain | hummbl-tuples maintainers | `python packages/python/hummbl-tuples/scripts/validate_multi_actor_events.py` | hummbl-tuples package test suite | Validate multi-actor epistemic event tuples |  |
 | `packages/python/hummbl-tuples/scripts/validate_world_model_events.py` | maintain | hummbl-tuples maintainers | `python packages/python/hummbl-tuples/scripts/validate_world_model_events.py` | hummbl-tuples package test suite | Validate world-model event tuples against their schemas |  |
 | `tools/assessor-v0/verify.py` | productize | oss-maintainers | `python tools/assessor-v0/verify.py` | tools/assessor-v0/verify.py --help; pack fixtures in assessor_readme.md | Assessor Pack v0 — stdlib-only CONTRACT × DCT × EVIDENCE JSONL verifier |  |
+| `tools/check_package_mirror_drift.py` | maintain | oss-maintainers | `python tools/check_package_mirror_drift.py` | co-located test file | Verify the oss mirror of a published package matches its canonical repo |  |
+| `tools/check_release_scope.py` | maintain | oss-maintainers | `python tools/check_release_scope.py` | co-located test file | Check oss package dirs against package-release-scopes.yaml |  |
 | `tools/scripts/adoption_signals.py` | maintain | oss-maintainers | `python tools/scripts/adoption_signals.py` | co-located test_*.py where present, else --help smoke | Generate the package adoption-signals report |  |
 | `tools/scripts/check_boundary_patterns.py` | maintain | oss-maintainers | `python tools/scripts/check_boundary_patterns.py` | co-located test_*.py where present, else --help smoke | Scan tracked worktree files for public/private boundary patterns |  |
 | `tools/scripts/check_rights_distribution.py` | maintain | oss-maintainers | `python tools/scripts/check_rights_distribution.py` | co-located test_*.py where present, else --help smoke | Fail-closed rights/distribution invariant check |  |
@@ -115,7 +117,9 @@ until they are covered here — that is the contract enforcement.
 | `tools/scripts/validate_landing_comprehension_receipt.py` | maintain | oss-maintainers | `python tools/scripts/validate_landing_comprehension_receipt.py` | co-located test_*.py where present, else --help smoke | Validate a hummbl.io landing-page comprehension receipt |  |
 | `tools/scripts/validate_product_manifests.mjs` | maintain | oss-maintainers | `node tools/scripts/validate_product_manifests.mjs` | co-located test_*.py where present, else --help smoke | (no module docstring) |  |
 | `tools/scripts/validate_workflows.py` | maintain | oss-maintainers | `python tools/scripts/validate_workflows.py` | co-located test_*.py where present, else --help smoke | Validate GitHub Actions workflow files for SHA-pinning and hygiene |  |
+| `tools/sync_package.py` | maintain | oss-maintainers | `python tools/sync_package.py` | co-located test file | Mirror a canonical repo's code_paths into this repo's package dir |  |
 | `tools/validate_ai_positions.py` | maintain | oss-maintainers | `python tools/validate_ai_positions.py` | co-located test file | Validate public position-document structure, not source truth or adoption |  |
+| `tools/verify_mcp_npm_release.py` | maintain | oss-maintainers | `python tools/verify_mcp_npm_release.py` | co-located test file | Validate the public MCP release handoff without executing package contents |  |
 
 ## Package console entrypoints
 
@@ -157,13 +161,6 @@ the package version at `packages/*/pyproject.toml`.
 | hummbl-mcp-cognitive-ledger | `hummbl-mcp-cognitive-ledger` | `cognitive_ledger_mcp_server:main` |
 | hummbl-mcp-coordination-bus | `hummbl-mcp-coordination-bus` | `coordination_bus_mcp_server:main` |
 | hummbl-mcp-discord | `hummbl-mcp-discord` | `discord_mcp_server:main` |
-| hummbl-mcp-governance | `hummbl-agent-monitor-mcp` | `governance_mcp_agent_monitor:main` |
-| hummbl-mcp-governance | `hummbl-compliance-mcp` | `governance_mcp_compliance:main` |
-| hummbl-mcp-governance | `hummbl-governance-mcp` | `governance_mcp_server:main` |
-| hummbl-mcp-governance | `hummbl-identity-mcp` | `governance_mcp_identity:main` |
-| hummbl-mcp-governance | `hummbl-physical-mcp` | `governance_mcp_physical:main` |
-| hummbl-mcp-governance | `hummbl-reasoning-mcp` | `governance_mcp_reasoning:main` |
-| hummbl-mcp-governance | `hummbl-sandbox-mcp` | `governance_mcp_sandbox:main` |
 | hummbl-mcp-omnichannel | `hummbl-mcp-omnichannel` | `omnichannel_mcp_server:main` |
 | hummbl-mcp-omnichannel | `hummbl-omnichannel-http` | `omnichannel_http_server:main` |
 | hummbl-mcp-omnichannel | `hummbl-omnichannel-sync` | `omnichannel_d1_sync:main` |

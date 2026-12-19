@@ -2,7 +2,7 @@
 
 **Status: PROPOSED ORGANIZATION-WIDE STANDARD — NON-CANONICAL UNTIL REVIEW AND RATIFICATION**
 
-Issue: hummbl-io/hummbl-governance#225
+Issue: hummbl-io/hummbl-governance#225 (internal repo — fleet members only)
 
 ## Governing principle
 
@@ -211,5 +211,5 @@ No project is grandfathered into compliance without evidence.
 
 ## References
 
-- Issue: hummbl-io/hummbl-governance#225
-- Related: hummbl-io/hummbl-papers#20 (LLL Engineering), #19 (Publication Readiness Gate)
+- Issue: hummbl-io/hummbl-governance#225 (internal repo — fleet members only)
+- Related: hummbl-io/hummbl-papers#20 (internal repo — fleet members only) (LLL Engineering), #19 (Publication Readiness Gate)

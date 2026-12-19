@@ -548,6 +548,7 @@ def post_entry(
     *,
     ledger_path: str | Path | None = None,
     secret: bytes | None = None,
+    deduplicate: bool | None = None,
 ) -> LedgerEntry:
     """Append a ledger entry to the JSONL file under exclusive lock.
 
@@ -559,6 +560,15 @@ def post_entry(
         Override ledger file path. Defaults to auto-resolve.
     secret : bytes | None
         HMAC-SHA256 key for signing. Falls back to BUS_SIGNING_SECRET env.
+    deduplicate : bool | None
+        When True (or when ``CLP_DEDUPLICATE_CONTENT_HASH=1`` and ``deduplicate``
+        is None), checks existing ledger rows for a matching ``content_hash``
+        under the exclusive write lock and returns the existing entry without
+        appending a duplicate row. Corrections (``type == "correction"``),
+        superseding entries (``supersedes is not None``), and contesting entries
+        (``contests is not None``) are always appended rather than deduplicated
+        because ``supersedes`` and ``contests`` are excluded from the v1
+        ``content_hash``.
 
     Returns:
     -------
@@ -574,6 +584,12 @@ def post_entry(
     """
     path = _resolve_ledger_path(ledger_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if deduplicate is None:
+        deduplicate = os.environ.get("CLP_DEDUPLICATE_CONTENT_HASH", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
 
     # Scan content for injection, credentials, exfiltration, invisible chars.
     # This runs BEFORE hash verification to reject poisoned content early.
@@ -617,6 +633,42 @@ def post_entry(
                 f.seek(0, 2)
                 file_size = f.tell()
                 is_new_file = file_size == 0
+
+                # Corrections, superseding entries, and contesting entries are
+                # always appended rather than deduplicated by content_hash:
+                # `supersedes` and `contests` are excluded from the v1
+                # content_hash, so dropping an entry whose text matches a prior
+                # row would invert the ledger's append-only correction verb.
+                skip_dedup = (
+                    entry.supersedes is not None
+                    or entry.contests is not None
+                    or entry.type == LedgerEntryType.CORRECTION.value
+                )
+                if deduplicate and not is_new_file and not skip_dedup:
+                    f.seek(0)
+                    for raw_line in f:
+                        raw_line = raw_line.strip()
+                        if not raw_line:
+                            continue
+                        try:
+                            existing_data = json.loads(raw_line)
+                        except json.JSONDecodeError:
+                            continue
+                        if (
+                            isinstance(existing_data, dict)
+                            and existing_data.get("content_hash") == entry.content_hash
+                        ):
+                            try:
+                                existing_entry = LedgerEntry.from_dict(existing_data)
+                                logger.info(
+                                    "Skipping duplicate ledger content_hash=%s (existing id=%s)",
+                                    entry.content_hash[:12],
+                                    existing_entry.id,
+                                )
+                                return existing_entry
+                            except (KeyError, ValueError):
+                                continue
+                    f.seek(0, 2)
 
                 # CLP v1.1 hash-chaining: compute or verify previous_hash from preceding line
                 if not is_new_file:
@@ -811,10 +863,13 @@ def read_entries(
         HMAC key for signature verification. Falls back to
         ``BUS_SIGNING_SECRET`` env var when not provided.
     delegation_token : DelegationCapabilityToken | None
-        IDP delegation token. When ``ENABLE_IDP`` is true and a token is
-        supplied, the token must have ``"read:ledger"`` in ``ops_allowed``;
-        otherwise :exc:`PermissionError` is raised. When IDP is disabled,
-        this parameter is ignored (fail-open for backward compatibility).
+        IDP delegation token. ``ENABLE_IDP`` defaults to ``"true"`` when unset
+        (matching ``idp_spec``). When a token is supplied and ``ENABLE_IDP`` is
+        enabled, the token must have ``"read:ledger"`` in ``ops_allowed``;
+        otherwise :exc:`PermissionError` is raised. When a token is supplied
+        while ``ENABLE_IDP`` is disabled or unrecognized, access fails closed
+        with :exc:`PermissionError`. Callers that omit ``delegation_token``
+        (``None``) remain unaffected for backward compatibility.
 
     Returns:
     -------
@@ -824,13 +879,18 @@ def read_entries(
     Raises:
     ------
     PermissionError
-        When ``ENABLE_IDP`` is true, a ``delegation_token`` is provided, and
-        the token does not authorise ``"read:ledger"``.
+        When a ``delegation_token`` is provided and either ``ENABLE_IDP`` is
+        disabled/unrecognized (fail-closed) or the token does not authorise
+        ``"read:ledger"``.
     """
     # IDP-gated access: enforce when ENABLE_IDP is true (default) and a token is presented.
     # Default matches delegation_token.py and governance_bus.py (ASI07 fail-closed posture).
-    _idp_enabled = os.environ.get("ENABLE_IDP", "").lower() in ("true", "1", "yes")
-    if _idp_enabled and delegation_token is not None:
+    _idp_enabled = os.environ.get("ENABLE_IDP", "true").lower() == "true"
+    if delegation_token is not None:
+        if not _idp_enabled:
+            raise PermissionError(
+                "IDP is disabled via ENABLE_IDP; delegation-token-gated ledger reads fail closed."
+            )
         _required_op = "read:ledger"
         _token_ops = getattr(delegation_token, "ops_allowed", ())
         if _required_op not in _token_ops:

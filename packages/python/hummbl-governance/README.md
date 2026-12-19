@@ -21,7 +21,7 @@ Your AI agent calls an API. The API starts returning errors. Your agent retries,
 
 Teams shipping AI agents can face runaway costs, cascading failures, unauthorized actions, and incomplete audit trails. General-purpose agent frameworks emphasize orchestration; their governance coverage varies by framework, version, and deployment, so teams still need to evaluate runtime controls explicitly.
 
-**hummbl-governance** is a safety and evidence layer. It provides 51 implemented governance primitives — kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, compliance mapping, and more — as a single stdlib-only Python package. It has no third-party runtime dependencies and no required orchestration framework.
+**hummbl-governance** is a safety and evidence layer. It provides 61 implemented governance primitives — kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, compliance mapping, and more — as a single stdlib-only Python package. It has no third-party runtime dependencies and no required orchestration framework.
 
 The package is classified **Alpha** in `pyproject.toml`. Evaluate it against your own risk, security, and production-readiness requirements.
 
@@ -87,11 +87,12 @@ pip install hummbl-governance
 **Integrate with your framework** (CrewAI, LangChain, AutoGen, raw OpenAI):
 See [docs/integrations/README.md](docs/integrations/README.md) for copy-paste examples.
 
-Explore all 51 implemented primitives:
+Explore all 61 implemented primitives:
 
 ```bash
 git clone https://github.com/hummbl-io/oss.git
 cd packages/python/hummbl-governance
+python examples/enterprise_proof_pack.py
 python examples/kill_switch_modes.py
 python examples/circuit_breaker_wrap.py
 python examples/cost_governor.py
@@ -119,7 +120,7 @@ graph TD
 
 ## Features
 
-- **51 implemented governance primitives** (58 tracked total: 51 implemented, 4 proposed, 3 candidate — see [PRIMITIVES.md](PRIMITIVES.md)) covering safety, cost, identity, compliance, reasoning, coordination, physical-AI, execution assurance, and governance Kernel
+- **61 implemented governance primitives** (129 tracked total: 61 implemented, 4 proposed, 64 candidate — see [PRIMITIVES.md](PRIMITIVES.md)) covering safety, cost, identity, compliance, reasoning, coordination, physical-AI, execution assurance, and governance Kernel
 - **Dated CI receipts, not a current main count.** Run 34610754121 (11 Sep 2026) reported 3,479 passed and 16 skipped. The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job (run 36335061489, 27 Sep 2026). See [docs/public-claims.md](docs/public-claims.md).
 - **Zero third-party Core runtime dependencies** -- Python stdlib only, no pip conflicts
 - **Thread-safe** -- all modules use appropriate locking primitives
@@ -172,7 +173,7 @@ text = governance_file.read_text()
 
 Every HUMMBL PyPI package includes `governance.yml` inside its wheel, giving consumers a machine- and human-readable statement of the package's declared governance posture.
 
-## All 51 Implemented Primitives
+## All 61 Implemented Primitives
 
 ### Core Primitives (26)
 
@@ -237,6 +238,23 @@ Shipped after the original 26 (v1.3–v1.5); see [PRIMITIVES.md](PRIMITIVES.md) 
 | P57 | `records_of_processing` | — | Assembles an Article 30-formatted Record of Processing Activities |
 | P58 | `dpia_generator` | — | Assembles a GDPR Art. 35 Data Protection Impact Assessment document |
 
+### Registered Expansion Primitives (10)
+
+Existing modules registered under the P59–P129 expansion taxonomy (see [PRIMITIVES.md](PRIMITIVES.md) for full details and the 64 candidate slots):
+
+| ID | Module | Invariant | Description |
+|----|--------|-----------|-------------|
+| P82 | `kernel.agent_registry` | K3 | Append-only JSONL tracking for fleet agents |
+| P85 | `external_monitor` | — | TeSSLa-style temporal-invariant monitor for runtime verification |
+| P94 | `kernel.model_registry` | — | Registry of models, versions, and evaluation status for governed model selection |
+| P95 | `kernel.training_receipt` | — | Receipt attesting training-data provenance and process for governed models |
+| P96 | `benchmark` | — | Benchmark and statistical evaluation harness |
+| P97 | `sandbox_contracts` | K6 | Fail-closed worker sandbox contracts |
+| P121 | `operator_release` | — | Interactive operator-only kill-switch disengage gate requiring TTY confirmation and credential verification |
+| P122 | `api_server` | K6 | Governs the governance HTTP API surface: auth, scope, and request validation |
+| P123 | `tools` | — | CI enforcement linters (`adr_lint`, `fleet_verify`, `provenance_lint`, `vendor_ip_risk_lint`) |
+| P128 | `gitops_evidence` | K1 | GitOps deployment evidence and probe receipts for governed infrastructure changes |
+
 ## Runnable Examples
 
 Start with the [budget-stop demo and captioned video](examples/BUDGET_STOP_DEMO.md):
@@ -296,7 +314,7 @@ The table below maps hummbl-governance primitives to the [OWASP Top 10 for Agent
 | **ASI09** Human-Agent Trust Exploitation | [`ReasoningEngine`](hummbl_governance/reasoning.py), [`ComplianceMapper`](hummbl_governance/compliance_mapper.py) | [7](tests/test_explain.py) + [112](tests/test_compliance_mapper.py) | Structured decision traces explain *why* a governance decision was made. Compliance mapping to NIST/ISO provides external validation anchor. |
 | **ASI10** Rogue Agents | [`BehaviorMonitor`](hummbl_governance/reward_monitor.py), [`GovernanceLifecycle`](hummbl_governance/lifecycle.py) | [20](tests/test_reward_monitor.py) + [26](tests/test_lifecycle.py) | Jensen-Shannon divergence detects behavioral drift from baseline. When a registry is wired, `authorize()` fails closed for unknown agents (`agent:unknown`); suspended/retired stay denied. |
 
-**Current posture:** 51 implemented primitives, 7 MCP server entry points, and zero third-party Core runtime dependencies. Public oss CI run [34610754121](https://github.com/hummbl-io/oss/actions/runs/34610754121) (11 Sep 2026, commit 77854dd) reported 3,479 passed and 16 skipped, with coverage collected (no percentage published). The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job ([run 36335061489](https://github.com/hummbl-io/oss/actions/runs/36335061489)). Neither figure is the current main count or a production-use receipt. See [docs/public-claims.md](docs/public-claims.md).
+**Current posture:** 61 implemented primitives, 7 MCP server entry points, and zero third-party Core runtime dependencies. Public oss CI run [34610754121](https://github.com/hummbl-io/oss/actions/runs/34610754121) (11 Sep 2026, commit 77854dd) reported 3,479 passed and 16 skipped, with coverage collected (no percentage published). The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job ([run 36335061489](https://github.com/hummbl-io/oss/actions/runs/36335061489)). Neither figure is the current main count or a production-use receipt. See [docs/public-claims.md](docs/public-claims.md).
 
 For the formal governance primitive underlying all 10 mitigations, see [The Governance Tuple](https://doi.org/10.5281/zenodo.19646940) (Bowlby, 2026).
 
@@ -518,6 +536,6 @@ Apache 2.0. Copyright 2026 HUMMBL.
 **Reuben Bowlby** — Founder, [HUMMBL](https://github.com/hummbl-io)
 
 - GitHub: [@hummbl-io](https://github.com/hummbl-io)
-- X/Twitter: [@ReubenBowlby](https://x.com/ReubenBowlby)
+- X/Twitter: [@rpbx429](https://x.com/rpbx429)
 - LinkedIn: [reuben-bowlby](https://www.linkedin.com/in/reuben-bowlby/)
 - Website: [hummbl.io](https://www.hummbl.io)

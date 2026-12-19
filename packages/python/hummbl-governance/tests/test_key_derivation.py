@@ -75,3 +75,16 @@ class TestHkdf:
         msg = b"hello world"
         sig = hmac.new(key, msg, hashlib.sha256).hexdigest()
         assert len(sig) == 64  # 32 bytes hex-encoded
+
+    def test_rejects_negative_bool_length_short_prk_and_empty_ikm(self):
+        """Enforce RFC 5869 PRK length >= 32, non-negative int length, and non-empty IKM."""
+        import pytest
+
+        with pytest.raises(ValueError, match="length must be a non-negative integer"):
+            hkdf_expand(b"\x00" * 32, b"info", length=-1)
+        with pytest.raises(ValueError, match="length must be a non-negative integer"):
+            hkdf_expand(b"\x00" * 32, b"info", length=True)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="PRK length must be at least 32"):
+            hkdf_expand(b"\x00" * 16, b"info", length=32)
+        with pytest.raises(ValueError, match="ikm must be non-empty"):
+            derive_key(b"", info=b"info")

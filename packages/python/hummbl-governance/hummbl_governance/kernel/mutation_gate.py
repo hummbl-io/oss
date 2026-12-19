@@ -40,18 +40,15 @@ Enforcement:
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import auto
 from typing import Any, Callable, TypeVar
 
+from hummbl_governance.kernel.auth_provider import AuthProvider
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
 
 T = TypeVar("T")
-
-
-class MutationRisk(auto):
-    """Risk classification for mutations."""
 
 
 class MutationLevel:
@@ -136,15 +133,32 @@ class MutationGate:
         # proceed with mutation
     """
 
-    def __init__(self, kernel: Any) -> None:
+    def __init__(
+        self,
+        kernel: Any,
+        *,
+        receipt_verifier: Callable[[str], bool] | None = None,
+        distinct_approver_verifier: Callable[[str, str], bool] | None = None,
+        auth_provider: AuthProvider | None = None,
+    ) -> None:
         """Initialize the gate with a Kernel instance.
 
         Args:
             kernel: A booted Kernel instance with authority and receipt engines.
+            receipt_verifier: Optional callable(receipt_id) -> bool for external
+                receipt verification (e.g. against the receipt store or bus).
+            distinct_approver_verifier: Optional callable(first_id, second_id) -> bool
+                verifying that two CRITICAL approval receipts belong to distinct
+                approver identities (two-person rule).
+            auth_provider: Optional AuthProvider used to resolve per-agent
+                credentials before permitting MEDIUM+ mutations.
         """
         self.kernel = kernel
         self.authority = kernel.authority
         self.gate_log = kernel.state_dir / "mutation_gate.jsonl"
+        self._receipt_verifier = receipt_verifier
+        self._distinct_approver_verifier = distinct_approver_verifier
+        self._auth_provider = auth_provider
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -155,6 +169,8 @@ class MutationGate:
         Returns:
             Risk level string: LOW, MEDIUM, HIGH, or CRITICAL.
         """
+        if not isinstance(mutation_type, str):
+            return MutationLevel.HIGH
         return _MUTATION_RISK_MAP.get(mutation_type, MutationLevel.HIGH)
 
     def check(self, request: MutationRequest) -> GateResult:
@@ -180,6 +196,38 @@ class MutationGate:
             )
             self._log(request, result)
             return result
+
+        # MEDIUM+ mutations with wired AuthProvider: require resolved agent credential
+        resolved_cred = None
+        if self._auth_provider is not None:
+            try:
+                resolved_cred = self._auth_provider.resolve(request.agent_id)
+            except Exception as exc:  # noqa: BLE001 - any resolution failure must deny
+                # A provider that raises (for example, an unreadable GitHub App key
+                # file) must still produce a logged denial, not escape check()/guard().
+                # Only the exception type is recorded: its message can carry paths
+                # or other credential detail.
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason=(
+                        f"AuthProvider raised {type(exc).__name__} while resolving "
+                        f"credential for agent {request.agent_id!r}"
+                    ),
+                )
+                self._log(request, result)
+                return result
+            if resolved_cred is None:
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason=(
+                        f"AuthProvider failed to resolve credential for agent "
+                        f"{request.agent_id!r}"
+                    ),
+                )
+                self._log(request, result)
+                return result
 
         # MEDIUM+ mutations: require authority check
         authority_name = self._mutation_to_authority(request.mutation_type)
@@ -242,6 +290,15 @@ class MutationGate:
                 )
                 self._log(request, result)
                 return result
+            if request.operator_decision_receipt == request.second_approver_receipt:
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason="CRITICAL risk mutation requires two distinct approver receipts (two-person rule)",
+                    authority_check=check,
+                )
+                self._log(request, result)
+                return result
             if not self._verify_decision_receipt(request.operator_decision_receipt):
                 result = GateResult(
                     permitted=False,
@@ -256,6 +313,18 @@ class MutationGate:
                     permitted=False,
                     risk_level=risk_level,
                     reason=f"Second approver receipt not verified: {request.second_approver_receipt}",
+                    authority_check=check,
+                )
+                self._log(request, result)
+                return result
+            if self._distinct_approver_verifier is not None and not self._distinct_approver_verifier(
+                request.operator_decision_receipt,
+                request.second_approver_receipt,
+            ):
+                result = GateResult(
+                    permitted=False,
+                    risk_level=risk_level,
+                    reason="CRITICAL risk mutation requires two distinct approver identities (two-person rule)",
                     authority_check=check,
                 )
                 self._log(request, result)
@@ -307,23 +376,20 @@ class MutationGate:
         return mutation_type
 
     def _verify_decision_receipt(self, receipt_id: str) -> bool:
-        """Verify that a DECISION receipt exists.
+        """Verify that a DECISION receipt is structurally valid and verified.
 
-        In production, this checks the coordination bus for a DECISION message
-        with the given receipt ID. For now, we check that the ID is non-empty
-        and follows the expected format.
-
-        Args:
-            receipt_id: The bus receipt ID to verify.
-
-        Returns:
-            True if the receipt appears valid.
+        Fail-closed: requires a configured ``receipt_verifier`` callback.
+        Without a verifier, returns ``False`` so forged receipt strings cannot
+        bypass HIGH or CRITICAL mutation gates.
         """
-        if not receipt_id or not receipt_id.strip():
+        if not isinstance(receipt_id, str):
             return False
-        # Accept bus: prefix or any non-empty string >= 8 chars
-        # Full implementation would query the bus bridge
-        return len(receipt_id) >= 8
+        stripped = receipt_id.strip()
+        if receipt_id != stripped or len(stripped) < 8 or any(ch.isspace() for ch in stripped):
+            return False
+        if self._receipt_verifier is None:
+            return False
+        return bool(self._receipt_verifier(stripped))
 
     def _log(self, request: MutationRequest, result: GateResult) -> None:
         """Log a gate decision to the append-only log."""
@@ -342,6 +408,8 @@ class MutationGate:
         self.gate_log.parent.mkdir(parents=True, exist_ok=True)
         with open(self.gate_log, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         result.logged = True
 
     def list_decisions(
@@ -359,14 +427,21 @@ class MutationGate:
         if not self.gate_log.exists():
             return []
         decisions = []
-        for line in self.gate_log.read_text().strip().split("\n"):
-            if line:
+        for line in self.gate_log.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
                 entry = json.loads(line)
-                if agent_id is not None and entry.get("agent_id") != agent_id:
-                    continue
-                if permitted is not None and entry.get("permitted") != permitted:
-                    continue
-                decisions.append(entry)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if agent_id is not None and entry.get("agent_id") != agent_id:
+                continue
+            if permitted is not None and entry.get("permitted") != permitted:
+                continue
+            decisions.append(entry)
         return decisions
 
 

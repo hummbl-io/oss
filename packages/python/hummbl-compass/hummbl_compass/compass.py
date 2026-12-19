@@ -133,7 +133,15 @@ class RouteResult:
 def _load_topology(path: Path | None = None) -> dict[str, Any]:
     p = path or _TOPOLOGY_PATH
     with open(p, encoding="utf-8") as fh:
-        return json.load(fh)
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError(f"Topology file must contain a JSON object, got {type(data).__name__}")
+    return data
+
+
+def _domain_prefix(code: str) -> str:
+    """Extract alphabetic Base120 domain prefix (e.g. 'P16' -> 'P', 'SY20' -> 'SY')."""
+    return code.rstrip("0123456789")
 
 
 # ---------------------------------------------------------------------------
@@ -162,56 +170,61 @@ class Compass:
     # Core routing
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _keyword_hit(keywords: list[str], q: str) -> str | None:
+        for kw in keywords:
+            if kw in q:
+                return kw
+        return None
+
+    def _score_repo(self, repo: Repo, q: str, query_words: set[str]) -> tuple[float, list[str]]:
+        s = 0.0
+        rsn: list[str] = []
+
+        # Keyword match against repo name and description
+        name_words = set(repo.name.replace("hummbl-", "").split("-"))
+        desc_words = set(repo.description.lower().split())
+
+        name_overlap = len(name_words & query_words)
+        desc_overlap = len(desc_words & query_words)
+        s += name_overlap * 3.0 + desc_overlap * 1.5
+        if name_overlap:
+            rsn.append(f"name keyword match ({name_overlap})")
+        if desc_overlap:
+            rsn.append(f"description keyword match ({desc_overlap})")
+
+        # Base120 domain keyword match
+        domain = _domain_prefix(repo.primary_base120)
+        if kw := self._keyword_hit(DOMAIN_KEYWORDS.get(domain, []), q):
+            s += 2.0
+            rsn.append(f"Base120 domain keyword '{kw}'")
+
+        # Layer keyword match
+        if kw := self._keyword_hit(LAYER_KEYWORDS.get(repo.layer, []), q):
+            s += 1.5
+            rsn.append(f"layer keyword '{kw}'")
+
+        # Secondary base120 match
+        for sec in repo.secondary_base120s:
+            sec_domain = _domain_prefix(sec)
+            if kw := self._keyword_hit(DOMAIN_KEYWORDS.get(sec_domain, []), q):
+                s += 1.0
+                rsn.append(f"secondary domain keyword '{kw}'")
+                break
+
+        return s, rsn
+
     def route(self, query: str, top_k: int = 3) -> list[RouteResult]:
         """Route a natural-language task to the best repos."""
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+            raise ValueError(f"top_k must be an integer >= 1, got {top_k!r}")
         q = query.lower()
         scores: dict[str, float] = {}
         reasons: dict[str, list[str]] = {}
 
+        query_words = set(re.findall(r"[a-z]+", q))
         for repo in self.repos:
-            s = 0.0
-            rsn: list[str] = []
-
-            # Keyword match against repo name and description
-            name_words = set(repo.name.replace("hummbl-", "").split("-"))
-            desc_words = set(repo.description.lower().split())
-            query_words = set(re.findall(r"[a-z]+", q))
-
-            name_overlap = len(name_words & query_words)
-            desc_overlap = len(desc_words & query_words)
-            s += name_overlap * 3.0 + desc_overlap * 1.5
-            if name_overlap:
-                rsn.append(f"name keyword match ({name_overlap})")
-            if desc_overlap:
-                rsn.append(f"description keyword match ({desc_overlap})")
-
-            # Base120 domain keyword match
-            domain = repo.primary_base120[:2] if len(repo.primary_base120) >= 2 else repo.primary_base120
-            keywords = DOMAIN_KEYWORDS.get(domain, [])
-            for kw in keywords:
-                if kw in q:
-                    s += 2.0
-                    rsn.append(f"Base120 domain keyword '{kw}'")
-                    break
-
-            # Layer keyword match
-            layer_kws = LAYER_KEYWORDS.get(repo.layer, [])
-            for kw in layer_kws:
-                if kw in q:
-                    s += 1.5
-                    rsn.append(f"layer keyword '{kw}'")
-                    break
-
-            # Secondary base120 match
-            for sec in repo.secondary_base120s:
-                sec_domain = sec[:2] if len(sec) >= 2 else sec
-                sec_kws = DOMAIN_KEYWORDS.get(sec_domain, [])
-                for kw in sec_kws:
-                    if kw in q:
-                        s += 1.0
-                        rsn.append(f"secondary domain keyword '{kw}'")
-                        break
-
+            s, rsn = self._score_repo(repo, q, query_words)
             if s > 0:
                 scores[repo.name] = s
                 reasons[repo.name] = rsn
@@ -219,8 +232,8 @@ class Compass:
         # Normalize to confidence 0-1
         if scores:
             max_score = max(scores.values())
-            for name in scores:
-                scores[name] = scores[name] / max_score if max_score > 0 else 0.0
+            for name, value in scores.items():
+                scores[name] = value / max_score if max_score > 0 else 0.0
 
         # Sort and return top_k
         sorted_names = sorted(scores, key=scores.get, reverse=True)  # type: ignore[arg-type]
@@ -284,6 +297,38 @@ def _fmt_repo(repo: Repo) -> str:
     return f"  {repo.name:<30} [{repo.layer} {repo.layer_name:<12}] {repo.primary_base120} - {repo.description}"
 
 
+def _cmd_stats(compass: Compass) -> int:
+    stats = compass.stats()
+    print("Ecosystem Statistics")
+    print("=" * 40)
+    print(f"Total repos: {stats['total_repos']}")
+    print("\nBy layer:")
+    for layer, count in sorted(stats["by_layer"].items()):
+        print(f"  {layer}: {count}")
+    print("\nBy Base120 domain:")
+    for domain, count in sorted(stats["by_base120_domain"].items()):
+        print(f"  {domain}: {count}")
+    return 0
+
+
+def _cmd_gaps(compass: Compass) -> int:
+    gaps = compass.report_gaps()
+    if not gaps:
+        print("No gaps defined in topology.")
+        return 0
+    print("Gap Analysis -- Proposed New Repos")
+    print("=" * 50)
+    for g in sorted(gaps, key=lambda x: x.get("priority", 99)):
+        try:
+            prio = g.get("priority", "?")
+            print(f"\n  {g['repo_name']:<25} [P{prio}] {g['primary_base120']} ({g['layer']})")
+            print(f"    {g['description']}")
+            print(f"    Why: {g['justification']}")
+        except (KeyError, TypeError, ValueError) as e:
+            print(f"    ERROR printing gap: {e}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="hummbl-compass - route tasks to the right hummbl-* repo")
     parser.add_argument("query", nargs="?", help="Natural-language task to route")
@@ -299,34 +344,10 @@ def main(argv: list[str] | None = None) -> int:
     compass = Compass(topology_path=args.topology)
 
     if args.stats:
-        stats = compass.stats()
-        print("Ecosystem Statistics")
-        print("=" * 40)
-        print(f"Total repos: {stats['total_repos']}")
-        print("\nBy layer:")
-        for layer, count in sorted(stats["by_layer"].items()):
-            print(f"  {layer}: {count}")
-        print("\nBy Base120 domain:")
-        for domain, count in sorted(stats["by_base120_domain"].items()):
-            print(f"  {domain}: {count}")
-        return 0
+        return _cmd_stats(compass)
 
     if args.gaps:
-        gaps = compass.report_gaps()
-        if not gaps:
-            print("No gaps defined in topology.")
-            return 0
-        print("Gap Analysis -- Proposed New Repos")
-        print("=" * 50)
-        for g in sorted(gaps, key=lambda x: x.get("priority", 99)):
-            try:
-                prio = g.get("priority", "?")
-                print(f"\n  {g['repo_name']:<25} [P{prio}] {g['primary_base120']} ({g['layer']})")
-                print(f"    {g['description']}")
-                print(f"    Why: {g['justification']}")
-            except Exception as e:
-                print(f"    ERROR printing gap: {e}")
-        return 0
+        return _cmd_gaps(compass)
 
     if args.by_base120:
         repos = compass.by_base120(args.by_base120)

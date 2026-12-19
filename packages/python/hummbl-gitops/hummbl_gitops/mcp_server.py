@@ -146,105 +146,248 @@ TOOLS = [
 ]
 
 
+def _tool_error(message: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": message}], "isError": True}
+
+
+def _parse_int_arg(
+    value: Any,
+    *,
+    name: str,
+    minimum: int = 0,
+    maximum: int | None = None,
+) -> tuple[int | None, str | None]:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None, f"Invalid {name}: expected integer"
+    if value < minimum:
+        return None, f"Invalid {name}: must be >= {minimum}"
+    if maximum is not None and value > maximum:
+        return None, f"Invalid {name}: must be <= {maximum}"
+    return value, None
+
+
+def _parse_repo_arg(arguments: dict[str, Any]) -> tuple[str | None, str | None]:
+    repo = arguments.get("repo", ".")
+    if not isinstance(repo, str) or not repo.strip():
+        return None, "Invalid repo: expected non-empty string"
+    return repo, None
+
+
+def _tool_pre_push_check(arguments: dict[str, Any]) -> dict[str, Any]:
+    from pathlib import Path
+
+    from hummbl_gitops.forward.local_ci import run_local_ci
+
+    repo, err = _parse_repo_arg(arguments)
+    if err or repo is None:
+        return _tool_error(err or "Invalid repo")
+    full_contract = arguments.get("full_contract", False)
+    if not isinstance(full_contract, bool):
+        return _tool_error("Invalid full_contract: expected boolean")
+    result = run_local_ci(Path(repo), full_contract=full_contract)
+    return {"content": [{"type": "text", "text": result.summary()}]}
+
+
+def _tool_watch_ci(arguments: dict[str, Any]) -> dict[str, Any]:
+    from hummbl_gitops.return_.ci_watcher import get_open_pr_numbers, watch_prs
+
+    pr, err = _parse_int_arg(arguments.get("pr", 0), name="pr", minimum=0)
+    if err or pr is None:
+        return _tool_error(err or "Invalid pr")
+    interval, err = _parse_int_arg(
+        arguments.get("interval", 60), name="interval", minimum=5, maximum=3600
+    )
+    if err or interval is None:
+        return _tool_error(err or "Invalid interval")
+    max_polls, err = _parse_int_arg(
+        arguments.get("max_polls", 10), name="max_polls", minimum=1, maximum=100
+    )
+    if err or max_polls is None:
+        return _tool_error(err or "Invalid max_polls")
+
+    pr_numbers = [pr] if pr > 0 else get_open_pr_numbers()
+    if not pr_numbers:
+        return {"content": [{"type": "text", "text": "No open PRs to watch."}]}
+
+    results = watch_prs(
+        pr_numbers=pr_numbers,
+        interval_seconds=interval,
+        max_polls=max_polls,
+    )
+    if not results:
+        return {"content": [{"type": "text", "text": "No CI completions detected."}]}
+    lines = [r.completion.to_bus_message() for r in results if r.completion]
+    return {"content": [{"type": "text", "text": "\n".join(lines)}]}
+
+
+def _tool_check_main_moved(arguments: dict[str, Any]) -> dict[str, Any]:
+    from pathlib import Path
+
+    from hummbl_gitops.return_.main_moved import check_main_moved
+
+    repo, err = _parse_repo_arg(arguments)
+    if err or repo is None:
+        return _tool_error(err or "Invalid repo")
+    result = check_main_moved(Path(repo))
+    if result is None:
+        return {"content": [{"type": "text", "text": "No remote tracking branch found."}]}
+    return {"content": [{"type": "text", "text": result.to_bus_message()}]}
+
+
+def _tool_auto_rebase(arguments: dict[str, Any]) -> dict[str, Any]:
+    from pathlib import Path
+
+    from hummbl_gitops.return_.auto_rebase import check_stale_branches
+
+    repo, err = _parse_repo_arg(arguments)
+    if err or repo is None:
+        return _tool_error(err or "Invalid repo")
+    stale = check_stale_branches(Path(repo))
+    if not stale:
+        return {"content": [{"type": "text", "text": "No stale branches."}]}
+    lines = [f"{b.branch}: behind={b.behind} can_rebase={b.can_rebase}" for b in stale]
+    return {"content": [{"type": "text", "text": "\n".join(lines)}]}
+
+
+def _tool_claim_review(arguments: dict[str, Any]) -> dict[str, Any]:
+    from hummbl_gitops.protocol import REVIEW_ASPECTS, ReviewClaim, validate_aspect
+    from hummbl_gitops.remote.coverage_matrix import record_review
+
+    pr, err = _parse_int_arg(arguments.get("pr"), name="pr", minimum=1)
+    if err or pr is None:
+        return _tool_error(err or "Missing required argument: pr")
+    aspect = arguments.get("aspect", "")
+    if not isinstance(aspect, str) or not validate_aspect(aspect):
+        return _tool_error(
+            f"Invalid aspect: {aspect}. Valid: {', '.join(sorted(REVIEW_ASPECTS))}"
+        )
+    agent = arguments.get("agent", "devin")
+    if not isinstance(agent, str) or not agent.strip():
+        return _tool_error("Invalid agent: expected non-empty string")
+    claim = ReviewClaim(
+        pr_number=pr,
+        aspect=aspect,
+        agent=agent.strip(),
+        host="unknown",
+    )
+    record_review(pr, agent.strip(), aspect)
+    return {"content": [{"type": "text", "text": claim.to_bus_message()}]}
+
+
+def _tool_review_coverage(arguments: dict[str, Any]) -> dict[str, Any]:
+    from hummbl_gitops.remote.coverage_matrix import get_coverage
+
+    pr, err = _parse_int_arg(arguments.get("pr"), name="pr", minimum=1)
+    if err or pr is None:
+        return _tool_error(err or "Missing required argument: pr")
+    coverage = get_coverage(pr)
+    return {"content": [{"type": "text", "text": coverage.summary()}]}
+
+
+def _tool_sync_receipts(arguments: dict[str, Any]) -> dict[str, Any]:
+    from pathlib import Path
+
+    from hummbl_gitops.return_.receipt_sync import sync_receipts
+
+    repo, err = _parse_repo_arg(arguments)
+    if err or repo is None:
+        return _tool_error(err or "Invalid repo")
+    raw_pr = arguments.get("pr")
+    pr_number: int | None = None
+    if raw_pr is not None:
+        pr_number, err = _parse_int_arg(raw_pr, name="pr", minimum=1)
+        if err:
+            return _tool_error(err)
+    tight = arguments.get("tight", False)
+    if not isinstance(tight, bool):
+        return _tool_error("Invalid tight: expected boolean")
+    result = sync_receipts(Path(repo), pr_number=pr_number, tight=tight)
+    return {"content": [{"type": "text", "text": result.summary()}]}
+
+
+def _tool_pre_pr_gate(_arguments: dict[str, Any]) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": "pre_pr_gate: not yet implemented (Phase 2)"}]}
+
+
+_TOOL_DISPATCH = {
+    "pre_push_check": _tool_pre_push_check,
+    "watch_ci": _tool_watch_ci,
+    "check_main_moved": _tool_check_main_moved,
+    "auto_rebase": _tool_auto_rebase,
+    "claim_review": _tool_claim_review,
+    "review_coverage": _tool_review_coverage,
+    "sync_receipts": _tool_sync_receipts,
+    "pre_pr_gate": _tool_pre_pr_gate,
+}
+
+
 def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Handle a single tool call and return the result."""
-    if name == "pre_push_check":
-        from pathlib import Path
+    if not isinstance(arguments, dict):
+        return _tool_error("Invalid arguments: expected an object")
+    handler = _TOOL_DISPATCH.get(name)
+    if handler is None:
+        return _tool_error(f"Unknown tool: {name}")
+    return handler(arguments)
 
-        from hummbl_gitops.forward.local_ci import run_local_ci
 
-        result = run_local_ci(
-            Path(arguments.get("repo", ".")),
-            full_contract=arguments.get("full_contract", False),
+def _dispatch_rpc(request: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Dispatch a single validated JSON-RPC dict. Returns (response, should_stop)."""
+    method = request.get("method", "")
+    req_id = request.get("id")
+    params = request.get("params", {})
+    if not isinstance(params, dict):
+        params = {}
+
+    if method == "initialize":
+        return (
+            {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "hummbl-gitops", "version": __version__},
+                },
+            },
+            False,
         )
-        return {"content": [{"type": "text", "text": result.summary()}]}
-
-    elif name == "watch_ci":
-        from hummbl_gitops.return_.ci_watcher import get_open_pr_numbers, watch_prs
-
-        pr = arguments.get("pr", 0)
-        pr_numbers = [pr] if pr > 0 else get_open_pr_numbers()
-        if not pr_numbers:
-            return {"content": [{"type": "text", "text": "No open PRs to watch."}]}
-
-        results = watch_prs(
-            pr_numbers=pr_numbers,
-            interval_seconds=arguments.get("interval", 60),
-            max_polls=arguments.get("max_polls", 10),
-        )
-        if not results:
-            return {"content": [{"type": "text", "text": "No CI completions detected."}]}
-        lines = [r.completion.to_bus_message() for r in results if r.completion]
-        return {"content": [{"type": "text", "text": "\n".join(lines)}]}
-
-    elif name == "check_main_moved":
-        from pathlib import Path
-
-        from hummbl_gitops.return_.main_moved import check_main_moved
-
-        result = check_main_moved(Path(arguments.get("repo", ".")))
-        if result is None:
-            return {"content": [{"type": "text", "text": "No remote tracking branch found."}]}
-        return {"content": [{"type": "text", "text": result.to_bus_message()}]}
-
-    elif name == "auto_rebase":
-        from pathlib import Path
-
-        from hummbl_gitops.return_.auto_rebase import check_stale_branches
-
-        stale = check_stale_branches(Path(arguments.get("repo", ".")))
-        if not stale:
-            return {"content": [{"type": "text", "text": "No stale branches."}]}
-        lines = [f"{b.branch}: behind={b.behind} can_rebase={b.can_rebase}" for b in stale]
-        return {"content": [{"type": "text", "text": "\n".join(lines)}]}
-
-    elif name == "claim_review":
-        from hummbl_gitops.protocol import REVIEW_ASPECTS, ReviewClaim, validate_aspect
-        from hummbl_gitops.remote.coverage_matrix import record_review
-
-        aspect = arguments.get("aspect", "")
-        if not validate_aspect(aspect):
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}, False
+    if method == "shutdown":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}, True
+    if method == "tools/call":
+        tool_name = params.get("name", "")
+        tool_args = params.get("arguments", {})
+        if not isinstance(tool_args, dict):
+            return (
+                {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": -32602,
+                        "message": "Invalid params: arguments must be an object",
+                    },
+                },
+                False,
+            )
+        try:
+            result = handle_tool_call(tool_name, tool_args)
+            return {"jsonrpc": "2.0", "id": req_id, "result": result}, False
+        except Exception as e:  # noqa: BLE001 - tool-call boundary: convert to JSON-RPC error
             return {
-                "content": [{
-                    "type": "text",
-                    "text": f"Invalid aspect: {aspect}. Valid: {', '.join(sorted(REVIEW_ASPECTS))}",
-                }],
-                "isError": True,
-            }
-        agent = arguments.get("agent", "devin")
-        claim = ReviewClaim(
-            pr_number=arguments["pr"],
-            aspect=aspect,
-            agent=agent,
-            host="unknown",
-        )
-        # Persist the claim in the coverage matrix
-        record_review(arguments["pr"], agent, aspect)
-        return {"content": [{"type": "text", "text": claim.to_bus_message()}]}
-
-    elif name == "review_coverage":
-        from hummbl_gitops.remote.coverage_matrix import get_coverage
-
-        coverage = get_coverage(arguments["pr"])
-        return {"content": [{"type": "text", "text": coverage.summary()}]}
-
-    elif name == "sync_receipts":
-        from pathlib import Path
-
-        from hummbl_gitops.return_.receipt_sync import sync_receipts
-
-        result = sync_receipts(
-            Path(arguments.get("repo", ".")),
-            pr_number=arguments.get("pr"),
-            tight=arguments.get("tight", False),
-        )
-        return {"content": [{"type": "text", "text": result.summary()}]}
-
-    elif name == "pre_pr_gate":
-        return {"content": [{"type": "text", "text": "pre_pr_gate: not yet implemented (Phase 2)"}]}
-
-    else:
-        return {"content": [{"type": "text", "text": f"Unknown tool: {name}"}], "isError": True}
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32603, "message": str(e)},
+            }, False
+    return (
+        {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32601, "message": f"Method not found: {method}"},
+        },
+        False,
+    )
 
 
 def serve_stdio() -> None:
@@ -276,54 +419,11 @@ def serve_stdio() -> None:
             sys.stdout.flush()
             continue
 
-        method = request.get("method", "")
-        req_id = request.get("id")
-        params = request.get("params", {})
-        if not isinstance(params, dict):
-            params = {}
-
-        if method == "initialize":
-            response = {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "hummbl-gitops", "version": __version__},
-                },
-            }
-        elif method == "tools/list":
-            response = {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"tools": TOOLS},
-            }
-        elif method == "tools/call":
-            tool_name = params.get("name", "")
-            tool_args = params.get("arguments", {})
-            try:
-                result = handle_tool_call(tool_name, tool_args)
-                response = {"jsonrpc": "2.0", "id": req_id, "result": result}
-            except Exception as e:  # noqa: BLE001 - tool-call boundary: convert to JSON-RPC error
-                response = {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": {"code": -32603, "message": str(e)},
-                }
-        elif method == "shutdown":
-            response = {"jsonrpc": "2.0", "id": req_id, "result": {}}
-            sys.stdout.write(json.dumps(response) + "\n")
-            sys.stdout.flush()
-            break
-        else:
-            response = {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32601, "message": f"Method not found: {method}"},
-            }
-
+        response, should_stop = _dispatch_rpc(request)
         sys.stdout.write(json.dumps(response) + "\n")
         sys.stdout.flush()
+        if should_stop:
+            break
 
 
 def main() -> int:

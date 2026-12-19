@@ -35,6 +35,36 @@ from email.parser import BytesParser
 SERVER_NAME = "proton"
 SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2024-11-05"
+NETWORK_TIMEOUT_SECONDS = 15
+CLI_TIMEOUT_SECONDS = 30
+MAX_SEARCH_LIMIT = 100
+MAX_CALENDAR_DAYS = 365
+
+
+def _validate_int_range(label: str, raw: object, lo: int, hi: int) -> int:
+    """Validate a non-boolean integer within [lo, hi]."""
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise TypeError(f"{label} must be an integer between {lo} and {hi}")
+    if not (lo <= raw <= hi):
+        raise ValueError(f"{label} must be between {lo} and {hi}, got {raw}")
+    return raw
+
+
+def _validate_single_line(label: str, value: object) -> str:
+    """Validate a non-empty single-line string (blocks CRLF/NUL header or IMAP injection)."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a non-empty string")
+    if "\r" in value or "\n" in value or "\x00" in value:
+        raise ValueError(f"{label} must not contain CR, LF, or NUL characters")
+    return value.strip()
+
+
+def _validate_drive_path(path: object) -> str:
+    """Validate Proton Drive path against CLI flag and control-char injection."""
+    cleaned = _validate_single_line("path", path)
+    if cleaned.startswith("-"):
+        raise ValueError("path must not start with '-' (CLI flag injection blocked)")
+    return cleaned
 
 
 # ---------------------------------------------------------------------------
@@ -52,9 +82,9 @@ def get_imap_client():
         )
 
     if port == 993:
-        client = imaplib.IMAP4_SSL(host, port)
+        client = imaplib.IMAP4_SSL(host, port, timeout=NETWORK_TIMEOUT_SECONDS)
     else:
-        client = imaplib.IMAP4(host, port)
+        client = imaplib.IMAP4(host, port, timeout=NETWORK_TIMEOUT_SECONDS)
         client.starttls()
 
     client.login(user, pwd)
@@ -73,9 +103,9 @@ def get_smtp_client():
         )
 
     if port == 465:
-        client = smtplib.SMTP_SSL(host, port)
+        client = smtplib.SMTP_SSL(host, port, timeout=NETWORK_TIMEOUT_SECONDS)
     else:
-        client = smtplib.SMTP(host, port)
+        client = smtplib.SMTP(host, port, timeout=NETWORK_TIMEOUT_SECONDS)
         client.starttls()
 
     client.login(user, pwd)
@@ -113,9 +143,13 @@ def _parse_rfc822(num, raw) -> dict:
 
 def tool_proton_mail_search(arguments):
     """Search Proton Mail via IMAP (Proton Bridge)."""
-    query = arguments.get("query", "ALL")
-    limit = int(arguments.get("limit", 10))
+    try:
+        query = _validate_single_line("query", arguments.get("query", "ALL"))
+        limit = _validate_int_range("limit", arguments.get("limit", 10), 1, MAX_SEARCH_LIMIT)
+    except (TypeError, ValueError) as e:
+        return {"error": str(e)}
 
+    client = None
     try:
         client = get_imap_client()
         client.select("INBOX")
@@ -137,21 +171,30 @@ def tool_proton_mail_search(arguments):
                 if isinstance(response_part, tuple):
                     results.append(_parse_rfc822(num, response_part[1]))
 
-        client.logout()
         return {"messages": results, "count": len(results)}
     except Exception as e:  # noqa: BLE001 - tool boundary: surface handler failure as error result
-        return {"error": str(e), "traceback": traceback.format_exc()}
+        print(f"proton-mcp: mail_search error: {e}\n{traceback.format_exc()}", file=sys.stderr)
+        return {"error": str(e)}
+    finally:
+        if client is not None:
+            try:
+                client.logout()
+            except Exception as logout_err:  # noqa: BLE001 - best-effort logout
+                print(f"proton-mcp: imap logout error: {logout_err}", file=sys.stderr)
 
 
 def tool_proton_mail_send(arguments):
     """Send Proton Mail via SMTP (Proton Bridge)."""
-    to_addr = arguments.get("to")
-    subject = arguments.get("subject")
+    try:
+        to_addr = _validate_single_line("to", arguments.get("to"))
+        subject = _validate_single_line("subject", arguments.get("subject"))
+    except ValueError as e:
+        return {"error": str(e)}
     body = arguments.get("body")
+    if not isinstance(body, str) or not body:
+        return {"error": "Missing required field: body"}
 
-    if not all([to_addr, subject, body]):
-        return {"error": "Missing required fields: to, subject, body"}
-
+    client = None
     try:
         msg = EmailMessage()
         msg.set_content(body)
@@ -161,28 +204,42 @@ def tool_proton_mail_send(arguments):
 
         client = get_smtp_client()
         client.send_message(msg)
-        client.quit()
 
         return {"status": "success", "message": f"Email sent to {to_addr}"}
     except Exception as e:  # noqa: BLE001 - tool boundary: surface handler failure as error result
-        return {"error": str(e), "traceback": traceback.format_exc()}
+        print(f"proton-mcp: mail_send error: {e}\n{traceback.format_exc()}", file=sys.stderr)
+        return {"error": str(e)}
+    finally:
+        if client is not None:
+            try:
+                client.quit()
+            except Exception as quit_err:  # noqa: BLE001 - best-effort quit
+                print(f"proton-mcp: smtp quit error: {quit_err}", file=sys.stderr)
 
 
 def tool_proton_drive_list(arguments):
     """List files in Proton Drive via official CLI."""
-    path = arguments.get("path", "/")
+    try:
+        path = _validate_drive_path(arguments.get("path", "/"))
+    except ValueError as e:
+        return {"error": str(e)}
 
     try:
         result = subprocess.run(
             ["proton-drive", "list", path, "--json"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CLI_TIMEOUT_SECONDS,
             check=True,
         )
         data = json.loads(result.stdout)
         return {"status": "success", "files": data}
     except FileNotFoundError:
         return {"error": "proton-drive CLI not found on PATH. Install it first."}
+    except subprocess.TimeoutExpired:
+        return {"error": f"proton-drive CLI timed out after {CLI_TIMEOUT_SECONDS}s"}
     except subprocess.CalledProcessError as e:
         return {"error": "Proton Drive CLI error", "stderr": e.stderr}
     except json.JSONDecodeError:
@@ -191,24 +248,33 @@ def tool_proton_drive_list(arguments):
             "stdout": result.stdout,
         }
     except Exception as e:  # noqa: BLE001 - tool boundary: surface handler failure as error result
-        return {"error": str(e), "traceback": traceback.format_exc()}
+        print(f"proton-mcp: drive_list error: {e}\n{traceback.format_exc()}", file=sys.stderr)
+        return {"error": str(e)}
 
 
 def tool_proton_calendar_events(arguments):
     """List events in Proton Calendar via proton-calendar-cli."""
-    days = int(arguments.get("days", 7))
+    try:
+        days = _validate_int_range("days", arguments.get("days", 7), 1, MAX_CALENDAR_DAYS)
+    except (TypeError, ValueError) as e:
+        return {"error": str(e)}
 
     try:
         result = subprocess.run(
             ["proton-calendar-cli", "list", "--days", str(days), "--json"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CLI_TIMEOUT_SECONDS,
             check=True,
         )
         data = json.loads(result.stdout)
         return {"status": "success", "events": data}
     except FileNotFoundError:
         return {"error": "proton-calendar-cli not found on PATH. Install it first."}
+    except subprocess.TimeoutExpired:
+        return {"error": f"proton-calendar-cli timed out after {CLI_TIMEOUT_SECONDS}s"}
     except subprocess.CalledProcessError as e:
         return {"error": "Proton Calendar CLI error", "stderr": e.stderr}
     except json.JSONDecodeError:
@@ -217,7 +283,8 @@ def tool_proton_calendar_events(arguments):
             "stdout": result.stdout,
         }
     except Exception as e:  # noqa: BLE001 - tool boundary: surface handler failure as error result
-        return {"error": str(e), "traceback": traceback.format_exc()}
+        print(f"proton-mcp: calendar_events error: {e}\n{traceback.format_exc()}", file=sys.stderr)
+        return {"error": str(e)}
 
 
 # ---------------------------------------------------------------------------

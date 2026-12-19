@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -85,10 +86,14 @@ class ReasoningEngine:
 
     def get_model(self, code: str) -> Base120Model | None:
         """Get a model by its code."""
+        if not isinstance(code, str):
+            return None
         return self.models.get(code)
 
     def generate_system_prompt(self, code: str, depth: int = 1) -> str:
         """Generate a specialized system prompt for the given model."""
+        if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+            raise ValueError(f"depth must be an int >= 1, got {depth!r}")
         model = self.get_model(code)
         if not model:
             raise ValueError(f"Unknown model code: {code}")
@@ -142,29 +147,58 @@ class ReasoningEngine:
 
         return "\n".join(prompt)
 
+    @staticmethod
+    def _strip_fences(output: str) -> str:
+        clean = output.strip()
+        if clean.startswith("```json"):
+            clean = clean[7:]
+        elif clean.startswith("```"):
+            clean = clean[3:]
+        if clean.endswith("```"):
+            clean = clean[:-3]
+        return clean.strip()
+
+    @staticmethod
+    def _parse_confidence(raw_conf: Any) -> float:
+        if isinstance(raw_conf, bool):
+            raise ValueError("confidence must not be a bool")
+        conf = float(raw_conf)
+        if not math.isfinite(conf) or not 0.0 <= conf <= 1.0:
+            raise ValueError(f"confidence out of range [0.0, 1.0]: {conf!r}")
+        return conf
+
     def parse_llm_output(self, code: str, output: str) -> ApplyResult:
         """Parse raw LLM output into structured ApplyResult."""
         model = self.get_model(code)
         if not model:
             raise ValueError(f"Unknown model code: {code}")
 
-        try:
-            clean_output = output.strip()
-            if clean_output.startswith("```json"):
-                clean_output = clean_output[7:]
-            if clean_output.endswith("```"):
-                clean_output = clean_output[:-3]
-            clean_output = clean_output.strip()
-
-            data = json.loads(clean_output)
-
+        if not isinstance(output, str):
             return ApplyResult(
                 model=model.code,
                 name=model.name,
-                analysis=data.get("analysis", {}),
-                recommendation=data.get("recommendation", "No recommendation provided."),
-                confidence=float(data.get("confidence", 0.5)),
-                metadata={"raw_length": len(output)}
+                analysis={"error": "Failed to parse LLM output", "raw": repr(output)},
+                recommendation="Error: See analysis for details.",
+                confidence=0.0,
+            )
+
+        try:
+            data = json.loads(self._strip_fences(output))
+            if not isinstance(data, dict):
+                raise ValueError("LLM output JSON root must be an object")
+            analysis = data.get("analysis", {})
+            if not isinstance(analysis, dict):
+                raise ValueError("analysis must be a JSON object")
+            conf = self._parse_confidence(data.get("confidence", 0.5))
+            raw_rec = data.get("recommendation", "No recommendation provided.")
+            recommendation = raw_rec if isinstance(raw_rec, str) else str(raw_rec)
+            return ApplyResult(
+                model=model.code,
+                name=model.name,
+                analysis=analysis,
+                recommendation=recommendation,
+                confidence=conf,
+                metadata={"raw_length": len(output)},
             )
         except Exception:
             return ApplyResult(
@@ -172,5 +206,5 @@ class ReasoningEngine:
                 name=model.name,
                 analysis={"error": "Failed to parse LLM output", "raw": output},
                 recommendation="Error: See analysis for details.",
-                confidence=0.0
+                confidence=0.0,
             )

@@ -1922,7 +1922,7 @@ def post_message(
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status == 200:
                     logger.debug("Bus message sent to remote: %s", remote_url)
-                    return
+                    return None
         except Exception as e:
             logger.warning(
                 "Remote bus write failed (%s), falling back to local: %s",

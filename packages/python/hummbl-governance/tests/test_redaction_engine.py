@@ -16,11 +16,11 @@
 
 """Tests for hummbl_governance.redaction_engine (P56)."""
 
-import json
-from pathlib import Path
-import pytest
-import hmac
 import hashlib
+import hmac
+import json
+
+import pytest
 
 from hummbl_governance.redaction_engine import RedactionEngine, RedactionError
 
@@ -32,9 +32,27 @@ def tmp_store(tmp_path):
 def mock_audit_log(tmp_store):
     log_file = tmp_store / "audit.jsonl"
     entries = [
-        {"tuple_type": "EVIDENCE", "data_subject_id": "subj-1", "name": "Alice", "email": "alice@example.com", "tuple_data": {"score": 100, "data_subject_id": "subj-1"}},
-        {"tuple_type": "EVIDENCE", "data_subject_id": "subj-2", "name": "Bob", "email": "bob@example.com"},
-        {"tuple_type": "EVIDENCE", "tuple_data": {"data_subject_id": "subj-1", "name": "Alice", "email": "alice@example.com"}},
+        {
+            "tuple_type": "EVIDENCE",
+            "data_subject_id": "subj-1",
+            "name": "Alice",
+            "email": "alice@example.com",
+            "tuple_data": {"score": 100, "data_subject_id": "subj-1"},
+        },
+        {
+            "tuple_type": "EVIDENCE",
+            "data_subject_id": "subj-2",
+            "name": "Bob",
+            "email": "bob@example.com",
+        },
+        {
+            "tuple_type": "EVIDENCE",
+            "tuple_data": {
+                "data_subject_id": "subj-1",
+                "name": "Alice",
+                "email": "alice@example.com",
+            },
+        },
     ]
     with open(log_file, "w") as f:
         for entry in entries:
@@ -120,3 +138,91 @@ def test_preserve_for_legal_claims_keeps_metadata(engine, mock_audit_log):
 def test_unknown_data_subject_raises(engine):
     with pytest.raises(RedactionError):
         engine.redact("subj-999", ["name"], "erasure", "op-1")
+
+
+def test_directory_store_never_redacts_its_own_receipts_log(tmp_store, mock_audit_log):
+    # Directory-mode engine places redactions.jsonl inside tmp_store alongside audit.jsonl
+    dir_engine = RedactionEngine(audit_log_path=tmp_store, redaction_key=b"secret-key")
+    r1 = dir_engine.redact("subj-1", ["name"], "erasure", "op-1", preserve_for_legal_claims=False)
+
+    receipt_file = tmp_store / "redactions.jsonl"
+    first_receipt_line = receipt_file.read_text(encoding="utf-8").splitlines()[0]
+
+    # Second redaction for the same subject (additional PII field) must NOT corrupt receipt #1
+    r2 = dir_engine.redact("subj-1", ["email"], "erasure", "op-1", preserve_for_legal_claims=False)
+    assert r2.entries_affected == 1
+
+    lines = receipt_file.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert lines[0] == first_receipt_line
+    parsed_first = json.loads(lines[0])
+    assert parsed_first["tuple_type"] == "REDACTION_RECEIPT"
+    assert parsed_first["tuple_data"]["redaction_id"] == r1.redaction_id
+    assert parsed_first["tuple_data"]["operator_id"] == "op-1"
+
+
+def test_redaction_is_idempotent_and_does_not_double_hash_placeholders(engine, mock_audit_log):
+    engine.redact("subj-1", ["name", "email"], "erasure", "op-1")
+    after_first = [json.loads(line) for line in mock_audit_log.read_text(encoding="utf-8").splitlines()]
+    first_name_placeholder = after_first[0]["name"]
+
+    # Re-running redaction with already-redacted fields must not double-hash placeholders
+    r2 = engine.redact("subj-1", ["name", "email"], "erasure", "op-1", dry_run=True)
+    assert r2.entries_affected == 0
+    after_second = [json.loads(line) for line in mock_audit_log.read_text(encoding="utf-8").splitlines()]
+    assert after_second[0]["name"] == first_name_placeholder
+
+
+def test_replace_failure_propagates_and_does_not_write_success_receipt(engine, mock_audit_log, tmp_store, monkeypatch):
+    def _fail_replace(src, dst):
+        raise PermissionError("file locked by another process")
+
+    monkeypatch.setattr("hummbl_governance.redaction_engine.os.replace", _fail_replace)
+
+    with pytest.raises(RedactionError, match="Failed to persist redaction"):
+        engine.redact("subj-1", ["name"], "erasure", "op-1")
+
+    # Original file remains intact and no success receipt is written
+    assert "Alice" in mock_audit_log.read_text(encoding="utf-8")
+    assert not (tmp_store / "redactions.jsonl").exists()
+
+
+def test_partial_completion_surfaced_when_second_file_fails_persist(tmp_path, monkeypatch):
+    f1 = tmp_path / "a.jsonl"
+    f2 = tmp_path / "b.jsonl"
+    row = json.dumps({"tuple_type": "EVIDENCE", "data_subject_id": "subj-1", "name": "Alice"}) + "\n"
+    f1.write_text(row, encoding="utf-8")
+    f2.write_text(row, encoding="utf-8")
+
+    import os as _os
+    real_replace = _os.replace
+    calls = 0
+
+    def _fail_second(src, dst):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise PermissionError("locked on second file")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr("hummbl_governance.redaction_engine.os.replace", _fail_second)
+
+    dir_engine = RedactionEngine(audit_log_path=tmp_path, redaction_key=b"secret-key")
+    with pytest.raises(RedactionError, match="partial completion: 1 prior file"):
+        dir_engine.redact("subj-1", ["name"], "erasure", "op-1")
+
+    assert not (tmp_path / "redactions.jsonl").exists()
+
+
+def test_receipt_append_failure_raises_and_does_not_publish_in_memory(mock_audit_log, tmp_store):
+    # Make redactions.jsonl an existing directory so appending the receipt fails with OSError
+    blocked_receipts = tmp_store / "redactions.jsonl"
+    blocked_receipts.mkdir()
+
+    eng = RedactionEngine(audit_log_path=mock_audit_log, redaction_key=b"secret-key")
+    with pytest.raises(RedactionError, match="partial completion: 1 file\\(s\\) already committed"):
+        eng.redact("subj-1", ["name"], "erasure", "op-1")
+
+    # In-memory state must NOT claim success when durable receipt append failed
+    assert eng.list_redactions() == []
+    assert eng.verify_redaction("any-id") is False

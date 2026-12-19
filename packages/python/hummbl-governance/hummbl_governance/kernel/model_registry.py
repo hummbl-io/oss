@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import tempfile
 import time
@@ -115,6 +116,8 @@ class ModelRegistry:
         )
         with open(self.registry_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         return entry
 
     def list_models(self) -> list[ModelEntry]:
@@ -158,6 +161,8 @@ class ModelRegistry:
         framework: str | None = None,
     ) -> list[ModelEntry]:
         """Find models matching criteria."""
+        if isinstance(tags, (str, bytes)):
+            raise TypeError("tags must be a sequence of strings, not a bare string")
         results = []
         for entry in self.list_models():
             if task is not None and entry.task != task:
@@ -185,8 +190,12 @@ class ModelRegistry:
             if metrics_key not in e.metrics:
                 continue
             metric = e.metrics[metrics_key]
+            if isinstance(metric, bool):
+                continue
             if isinstance(metric, (int, float)):
-                compatible.append((e, float(metric)))
+                fval = float(metric)
+                if math.isfinite(fval):
+                    compatible.append((e, fval))
             elif isinstance(metric, str):
                 compatible.append((e, metric))
         if not compatible:
@@ -212,11 +221,13 @@ class ModelRegistry:
         return max(matches, key=lambda entry: entry.timestamp)
 
     def lineage(self, model_id: str) -> list[ModelEntry]:
-        """Trace lineage from a model back to ancestors."""
+        """Trace lineage from a model back to ancestors (cycle-safe)."""
         entries = {e.model_id: e for e in self.list_models()}
         chain: list[ModelEntry] = []
+        visited: set[str] = set()
         current = entries.get(model_id)
-        while current is not None:
+        while current is not None and current.model_id not in visited:
+            visited.add(current.model_id)
             chain.append(current)
             current = entries.get(current.parent_id) if current.parent_id else None
         return list(reversed(chain))

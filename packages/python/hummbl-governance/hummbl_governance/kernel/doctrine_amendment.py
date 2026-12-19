@@ -59,10 +59,14 @@ _VALID_TARGETS = {
 }
 
 
+# Valid review outcomes (aligned with doctrine_amendment.schema.json)
+_VALID_REVIEW_OUTCOMES = frozenset({"approved", "rejected", "escalated"})
+
+
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -95,13 +99,16 @@ def validate_operator_approval(amendment: dict[str, Any]) -> None:
         ValueError: If operator approval is not granted or approver_id
             is missing.
     """
+    if not isinstance(amendment, dict):
+        raise ValueError("Amendment rejected: amendment record must be a dict")
+
     authority = amendment.get("authority", {})
     if not isinstance(authority, dict):
         raise ValueError(
             "Amendment rejected: authority gate missing or invalid"
         )
 
-    if not authority.get("operator_approval", False):
+    if authority.get("operator_approval") is not True:
         raise ValueError(
             "Amendment rejected: D7 (DOCTRINE_AMENDMENT) violation — "
             "authority.operator_approval must be True. "
@@ -128,6 +135,9 @@ def validate_amendment_evidence(amendment: dict[str, Any]) -> None:
     Raises:
         ValueError: If evidence is missing or insufficient.
     """
+    if not isinstance(amendment, dict):
+        raise ValueError("Amendment rejected: amendment record must be a dict")
+
     evidence = amendment.get("evidence", {})
     if not isinstance(evidence, dict):
         raise ValueError(
@@ -135,10 +145,14 @@ def validate_amendment_evidence(amendment: dict[str, Any]) -> None:
         )
 
     evidence_refs = evidence.get("evidence_refs", [])
-    if not isinstance(evidence_refs, list) or len(evidence_refs) == 0:
+    if (
+        not isinstance(evidence_refs, list)
+        or len(evidence_refs) == 0
+        or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
+    ):
         raise ValueError(
             "Amendment rejected: D7 (DOCTRINE_AMENDMENT) violation — "
-            "evidence.evidence_refs must have at least one entry"
+            "evidence.evidence_refs must have at least one non-empty string entry"
         )
 
 
@@ -154,9 +168,12 @@ def validate_review_consistency(amendment: dict[str, Any]) -> None:
     Raises:
         ValueError: If review is required but missing or incomplete.
     """
+    if not isinstance(amendment, dict):
+        raise ValueError("Amendment rejected: amendment record must be a dict")
+
     status = amendment.get("amendment_status", "")
 
-    if status in _REVIEW_REQUIRED:
+    if isinstance(status, str) and status in _REVIEW_REQUIRED:
         review = amendment.get("review")
         if not isinstance(review, dict):
             raise ValueError(
@@ -165,16 +182,17 @@ def validate_review_consistency(amendment: dict[str, Any]) -> None:
             )
 
         reviewer_id = review.get("reviewer_id", "")
-        if not reviewer_id or not isinstance(reviewer_id, str):
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
             raise ValueError(
                 "Amendment rejected: review.reviewer_id must be a "
                 "non-empty string"
             )
 
         review_outcome = review.get("review_outcome", "")
-        if not review_outcome:
+        if not isinstance(review_outcome, str) or review_outcome.strip() not in _VALID_REVIEW_OUTCOMES:
             raise ValueError(
-                "Amendment rejected: review.review_outcome must be present"
+                "Amendment rejected: review.review_outcome must be one of "
+                f"{sorted(_VALID_REVIEW_OUTCOMES)}"
             )
 
 

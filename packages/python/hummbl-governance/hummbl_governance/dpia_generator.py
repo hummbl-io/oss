@@ -31,6 +31,8 @@ import hashlib
 import hmac
 import json
 import logging
+import os
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -74,6 +76,28 @@ _FRIA_RIGHTS = [
 def _compute_hmac(dpia_id: str, generated_at: str, system_name: str) -> str:
     msg = f"{dpia_id}:{generated_at}:{system_name}"
     return hmac.new(resolve_receipt_key(), msg.encode(), hashlib.sha256).hexdigest()
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    """Atomically write UTF-8 text to *path* with fsync before replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _now_iso() -> str:
@@ -193,18 +217,23 @@ class DPIAGenerator:
         Args:
             format: 'markdown' or 'json'.
         """
-        output_path = Path(output_path)
-        if format == "markdown":
-            output_path.write_text(doc.to_markdown(), encoding="utf-8")
-        elif format == "json":
-            output_path.write_text(
-                json.dumps(doc.to_dict(), indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
-        else:
-            raise ValueError(
-                f"Unknown export format {format!r}. Use 'markdown' or 'json'."
-            )
+        with self._lock:
+            output_path = Path(output_path)
+            if not isinstance(format, str):
+                raise ValueError(
+                    f"Unknown export format {format!r}. Use 'markdown' or 'json'."
+                )
+            if format == "markdown":
+                _atomic_write_text(output_path, doc.to_markdown())
+            elif format == "json":
+                _atomic_write_text(
+                    output_path,
+                    json.dumps(doc.to_dict(), indent=2, ensure_ascii=False),
+                )
+            else:
+                raise ValueError(
+                    f"Unknown export format {format!r}. Use 'markdown' or 'json'."
+                )
         logger.info("DPIA exported to %s (format=%s)", output_path, format)
 
     def _check_solely_automated(self) -> list[str]:
@@ -222,7 +251,7 @@ class DPIAGenerator:
                         entry = json.loads(line)
                     except json.JSONDecodeError:
                         continue
-                    if entry.get("solely_automated") is True:
+                    if isinstance(entry, dict) and entry.get("solely_automated") is True:
                         found = True
                         break
             if found:

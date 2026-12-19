@@ -651,6 +651,7 @@ class TestLedgerQuery:
         assert result["entries"][0]["id"] == "e1"
         mq.assert_called_once_with(
             ledger_path=str(Path("/fake/ledger.jsonl")),
+            limit=5,
             agent="claude",
             entry_type="observation",
             scope="project",
@@ -668,7 +669,7 @@ class TestLedgerQuery:
         ):
             result = mod.handle_tool("ledger_query", {})
         assert result["count"] == 0
-        mq.assert_called_once_with(ledger_path=str(Path("/fake/ledger.jsonl")))
+        mq.assert_called_once_with(ledger_path=str(Path("/fake/ledger.jsonl")), limit=20)
 
     def test_query_respects_limit(self):
         import hummbl_cognition.mcp_server as mod
@@ -1550,7 +1551,8 @@ class TestMain:
         assert len(lines) == 1
         parsed = json.loads(lines[0])
         assert parsed["error"]["code"] == -32603
-        assert "boom" in parsed["error"]["message"]
+        assert parsed["error"]["message"] == "Internal error: RuntimeError"
+        assert "Traceback" not in parsed["error"]["message"]
 
     def test_multiple_messages(self):
         responses = self._run_main(

@@ -23,15 +23,33 @@ With sequence_id: reconstructability = 100%.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import os
+import tempfile
 import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt as _msvcrt
+except ImportError:  # pragma: no cover - POSIX
+    _msvcrt = None  # type: ignore[assignment]
 
 from .invariants import KernelInvariant, KernelPanic
 
 logger = logging.getLogger(__name__)
+_MAX_ENUMERATED_GAP = 1000
+_LOCK_RETRY_SLEEP_S = 0.005
+_LOCK_TIMEOUT_S = 10.0
 
 
 class SequenceEngine:
@@ -40,9 +58,69 @@ class SequenceEngine:
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = state_dir
         self.counters_file = state_dir / "sequence_counters.json"
+        self._lock_file = state_dir / "sequence_counters.json.lock"
         self._lock = threading.Lock()
         self.counters: dict[str, int] = {}
         self._load_counters()
+
+    @contextlib.contextmanager
+    def _process_lock(self) -> Iterator[None]:
+        """Acquire a cross-process advisory file lock around counter read-modify-write."""
+        self._lock_file.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self._lock_file, "a+b")
+        try:
+            deadline = time.monotonic() + _LOCK_TIMEOUT_S
+            if _fcntl is not None:
+                while True:
+                    try:
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise KernelPanic(
+                                KernelInvariant.TEMPORAL,
+                                f"Timed out waiting for sequence counter lock: {self._lock_file}",
+                            )
+                        time.sleep(_LOCK_RETRY_SLEEP_S)
+            elif _msvcrt is not None:
+                fh.seek(0)
+                if fh.tell() == 0 and os.fstat(fh.fileno()).st_size == 0:
+                    fh.write(b"\0")
+                    fh.flush()
+                while True:
+                    try:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise KernelPanic(
+                                KernelInvariant.TEMPORAL,
+                                f"Timed out waiting for sequence counter lock: {self._lock_file}",
+                            )
+                        time.sleep(_LOCK_RETRY_SLEEP_S)
+            yield
+        finally:
+            try:
+                if _fcntl is not None:
+                    with contextlib.suppress(OSError):
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
+                elif _msvcrt is not None:
+                    with contextlib.suppress(OSError):
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
+            finally:
+                fh.close()
+
+    @staticmethod
+    def _filter_agent_receipts(
+        agent_id: str, receipts: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Keep receipts belonging to agent_id (or untagged legacy receipts)."""
+        return [
+            r for r in receipts
+            if "agent_id" not in r or r.get("agent_id") is None or r.get("agent_id") == agent_id
+        ]
 
     def _load_counters(self) -> None:
         """Load existing counters from disk.
@@ -56,8 +134,17 @@ class SequenceEngine:
         """
         if self.counters_file.exists():
             try:
-                self.counters = json.loads(self.counters_file.read_text())
-            except (json.JSONDecodeError, OSError) as exc:
+                loaded = json.loads(self.counters_file.read_text(encoding="utf-8"))
+                if not isinstance(loaded, dict) or not all(
+                    isinstance(k, str)
+                    and isinstance(v, int)
+                    and not isinstance(v, bool)
+                    and v >= 0
+                    for k, v in loaded.items()
+                ):
+                    raise ValueError("counters must be a dict of str -> non-negative int")
+                self.counters = loaded
+            except (json.JSONDecodeError, OSError, ValueError) as exc:
                 logger.error(
                     "Sequence counters file corrupt (%s): %s",
                     self.counters_file, exc,
@@ -65,21 +152,37 @@ class SequenceEngine:
                 raise KernelPanic(
                     KernelInvariant.TEMPORAL,
                     f"Sequence counters file corrupt: {self.counters_file} — "
-                    f"refusing to reset Lamport counters",
+                    "refusing to reset Lamport counters",
                 ) from exc
 
     def _save_counters(self) -> None:
-        """Save counters to disk."""
-        self.counters_file.write_text(
-            json.dumps(self.counters, sort_keys=True, indent=2)
+        """Atomically save counters to disk with fsync."""
+        self.counters_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(self.counters, sort_keys=True, indent=2, allow_nan=False) + "\n"
+        fd, tmp_name = tempfile.mkstemp(
+            dir=self.counters_file.parent,
+            prefix=f".{self.counters_file.name}.",
+            suffix=".tmp",
         )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, self.counters_file)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 
     def next(self, agent_id: str) -> int:
         """Get the next sequence_id for an agent.
 
-        Monotonic increment per agent. Persists across restarts.
+        Monotonic increment per agent. Safe across both threads and processes
+        via a cross-process file lock + reload + atomic fsync/replace.
         """
-        with self._lock:
+        with self._lock, self._process_lock():
+            self._load_counters()
             current = self.counters.get(agent_id, 0)
             next_id = current + 1
             self.counters[agent_id] = next_id
@@ -98,11 +201,14 @@ class SequenceEngine:
         """Validate that a sequence_id is acceptable for an agent.
 
         Checks:
+        - sequence_id is an exact non-bool int
         - sequence_id > current (no duplicates)
         - sequence_id == current + 1 (no gaps, strict mode)
 
         In non-strict mode, gaps are warned but accepted.
         """
+        if isinstance(sequence_id, bool) or not isinstance(sequence_id, int):
+            return False
         current = self.current(agent_id)
         if sequence_id <= current:
             # Duplicate or rewind
@@ -116,7 +222,8 @@ class SequenceEngine:
         Sorts by sequence_id ascending. Validates continuity.
         Returns sorted receipts with gap annotations.
         """
-        sorted_receipts = sorted(receipts, key=lambda r: r.get("sequence_id", 0))
+        filtered = self._filter_agent_receipts(agent_id, receipts)
+        sorted_receipts = sorted(filtered, key=lambda r: r.get("sequence_id", 0))
 
         # Annotate gaps
         annotated: list[dict[str, Any]] = []
@@ -141,20 +248,30 @@ class SequenceEngine:
         Returns:
             {"continuous": bool, "gaps": [(expected, actual), ...], "total": int}
         """
-        sorted_receipts = sorted(receipts, key=lambda r: r.get("sequence_id", 0))
+        filtered = self._filter_agent_receipts(agent_id, receipts)
+        sorted_receipts = sorted(filtered, key=lambda r: r.get("sequence_id", 0))
         gaps: list[tuple[int, int]] = []
+        duplicates: list[int] = []
         prev_seq = 0
 
         for receipt in sorted_receipts:
             seq = receipt.get("sequence_id", 0)
-            if prev_seq > 0 and seq != prev_seq + 1:
-                for missing in range(prev_seq + 1, seq):
-                    gaps.append((missing, seq))
+            if prev_seq > 0:
+                if seq == prev_seq:
+                    duplicates.append(seq)
+                elif seq > prev_seq + 1:
+                    span = seq - prev_seq - 1
+                    if span <= _MAX_ENUMERATED_GAP:
+                        for missing in range(prev_seq + 1, seq):
+                            gaps.append((missing, seq))
+                    else:
+                        gaps.append((prev_seq + 1, seq))
             prev_seq = seq
 
         return {
-            "continuous": len(gaps) == 0,
+            "continuous": len(gaps) == 0 and len(duplicates) == 0,
             "gaps": gaps,
+            "duplicates": duplicates,
             "total": len(sorted_receipts),
             "max_sequence": prev_seq,
         }

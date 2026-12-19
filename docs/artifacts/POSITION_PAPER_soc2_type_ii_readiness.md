@@ -222,7 +222,7 @@ The following are historical checks of selected supporting artifacts, not proof 
 9. **The agent identity registry exists:** `ls hummbl_governance/services/agent_identity.py` (in hummbl-governance repo)
 10. **The model tier policy exists:** `ls .agents/rules/model-tier-policy.md`
 
-If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`.
+If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`. (internal repo — fleet members only)
 
 ---
 
@@ -240,7 +240,7 @@ If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`
 - ADR-004: `docs/adr/ADR-004-single-branch-workflow.md` (item 22)
 - Claims manifest: `web/manifest/claims-provenance.json`
 - KRINEIA receipt chain: `_receipts/krineia/primary.jsonl`
-- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (Apache 2.0)
+- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) (Apache 2.0)
 - AICPA SOC 2 framework: https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2
 
 ---

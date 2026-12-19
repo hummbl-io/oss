@@ -1078,3 +1078,85 @@ class TestWebhookGetAndParams:
             assert body["status"] == "ignored"
         finally:
             srv.shutdown()
+
+    def test_negative_and_oversized_content_length_rejected(self, monkeypatch):
+        import http.client
+
+        from hummbl_bus.ingress.webhook import MAX_REQUEST_BODY
+
+        monkeypatch.setenv("AND_TOKEN", "andtok")
+        srv = self._serve()
+        try:
+            for cl_val, expected_status in (
+                ("-1", 400),
+                ("not-a-number", 400),
+                (str(MAX_REQUEST_BODY + 1), 413),
+            ):
+                conn = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+                conn.putrequest("POST", "/i/android")
+                conn.putheader("Authorization", "Bearer andtok")
+                conn.putheader("Content-Length", cl_val)
+                conn.endheaders()
+                resp = conn.getresponse()
+                resp.read()
+                conn.close()
+                assert resp.status == expected_status
+        finally:
+            srv.shutdown()
+
+    def test_query_secret_redacted_in_access_logs(self, monkeypatch, caplog):
+        import logging
+
+        monkeypatch.setenv("AND_TOKEN", "supersecret-tok-99")
+        srv = self._serve()
+        try:
+            with caplog.at_level(logging.INFO, logger="bus-ingress-webhook"):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{srv.server_port}/i/android"
+                    "?secret=supersecret-tok-99&id=log1&from=%2B15551112222&type=SMS&message=hi"
+                )
+                with urllib.request.urlopen(req) as r:
+                    assert r.status == 200
+            joined = "\n".join(rec.getMessage() for rec in caplog.records)
+            assert "supersecret-tok-99" not in joined
+            assert "secret=REDACTED" in joined
+        finally:
+            srv.shutdown()
+
+    def test_non_ascii_signatures_fail_closed_and_libresms_attachment_count_bounded(
+        self, monkeypatch
+    ):
+        import time
+
+        from hummbl_bus.ingress.providers import (
+            params_to_envelope,
+            verify_slack_signature,
+            verify_twilio_signature,
+        )
+
+        monkeypatch.setenv("BUS_INGRESS_TWILIO_TOKEN", "tw-secret")
+        monkeypatch.setenv("BUS_INGRESS_SLACK_SECRET", "sl-secret")
+        assert verify_twilio_signature("https://x/i/sms", b"Body=hi", "sig-\u2603") is False
+        assert (
+            verify_slack_signature(b"{}", str(int(time.time())), "v0=bad-\u2603")
+            is False
+        )
+
+        # Malformed and huge attachment_count must not crash or OOM
+        env_bad = params_to_envelope(
+            "android",
+            "libresms",
+            {"from": "+1", "type": "MMS", "message": "hi", "attachment_count": "abc"},
+        )
+        assert env_bad is not None and env_bad.meta["attachments"] == []
+        env_huge = params_to_envelope(
+            "android",
+            "libresms",
+            {
+                "from": "+1",
+                "type": "MMS",
+                "message": "hi",
+                "attachment_count": "999999999",
+            },
+        )
+        assert env_huge is not None and len(env_huge.meta["attachments"]) == 50

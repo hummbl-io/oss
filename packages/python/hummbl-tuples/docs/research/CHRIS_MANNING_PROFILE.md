@@ -24,23 +24,23 @@ For HUMMBL, he is the best anchor for making language an operational interface t
 
 ## Primary Sources
 
-- `Chris Manning`  
+- `Chris Manning`\
   https://profiles.stanford.edu/chris-manning
-- `Christopher Manning`  
+- `Christopher Manning`\
   https://nlp.stanford.edu/~manning/
-- `How do we get computers to understand human language?`  
+- `How do we get computers to understand human language?`\
   https://engineering.stanford.edu/news/how-do-we-get-computers-understand-human-language
-- `Language understanding could lighten information overload`  
+- `Language understanding could lighten information overload`\
   https://engineering.stanford.edu/news/language-understanding-computers-could-lighten-information-overload
-- `Laying the foundation for today's generative AI`  
+- `Laying the foundation for today's generative AI`\
   https://news.stanford.edu/stories/2024/04/laying-foundation-todays-generative-ai
-- `The Stanford typed dependencies representation`  
+- `The Stanford typed dependencies representation`\
   https://nlp.stanford.edu/pubs/dependencies-coling08.pdf
-- `GloVe: Global Vectors for Word Representation`  
+- `GloVe: Global Vectors for Word Representation`\
   https://aclanthology.org/D14-1162.pdf
-- `A large annotated corpus for learning natural language inference`  
+- `A large annotated corpus for learning natural language inference`\
   https://arxiv.org/abs/1508.05326
-- `Human Language`  
+- `Human Language`\
   https://nlp.stanford.edu/pubs/manning2022daedalus.pdf
 
 ## What HUMMBL Should Borrow
@@ -61,13 +61,13 @@ For HUMMBL, he is the best anchor for making language an operational interface t
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN\
   Strong fit as an operator vocabulary over language and reasoning, especially for decomposition, extraction, and context handling.
-- tuples / governance  
+- tuples / governance\
   Very strong fit. Typed tuples can capture parse structures, entity and relation extraction, grounded claims, and provenance.
-- world models / reasoning traces  
+- world models / reasoning traces\
   Manning is more about linguistic representation and grounded interpretation than predictive world models, but he is highly relevant to reasoning traces expressed over language.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation\
   Strong fit on interface and information access. BKI becomes more useful if the system can translate messy language into inspectable structure.
 
 ## Ranking Snapshot

@@ -258,7 +258,7 @@ def load_templates():
     for f in sorted(TEMPLATES_DIR.iterdir()):
         if f.suffix != ".md":
             continue
-        content = f.read_text()
+        content = f.read_text(encoding="utf-8")
         templates[f.stem] = {
             "name": f.stem,
             "description": _parse_template_description(content),
@@ -293,13 +293,34 @@ def _load_session(session_id):
     path = _session_path(session_id)
     if not path.exists():
         return None
-    return json.loads(path.read_text())
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _save_session(session):
     _ensure_sessions_dir()
     path = _session_path(session["session_id"])
-    path.write_text(json.dumps(session, indent=2))
+    content = json.dumps(session, indent=2)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    try:
+        with _os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(content)
+            fh.flush()
+            _os.fsync(fh.fileno())
+        _os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            _os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _get_phase_for_batch(batch_num):
@@ -858,6 +879,9 @@ def _handle_tools_call(msg_id, params):
     """Handle MCP tools/call request."""
     tool_name = params.get("name", "")
     arguments = params.get("arguments", {})
+    if not isinstance(tool_name, str) or not isinstance(arguments, dict):
+        send_error(msg_id, -32602, "Invalid params")
+        return
     handler = TOOL_HANDLERS.get(tool_name)
     result = handler(arguments) if handler else {"error": f"Unknown tool: {tool_name}"}
     send_response(
@@ -898,6 +922,9 @@ def main():
 
         msg_id = msg.get("id")
         method = msg.get("method", "")
+        if not isinstance(method, str):
+            send_error(msg_id, -32600, "Invalid Request")
+            continue
         params = msg.get("params", {})
         if not isinstance(params, dict):
             params = {}
@@ -909,10 +936,11 @@ def main():
             else:
                 send_error(msg_id, -32601, f"Method not found: {method}")
         except Exception as e:  # noqa: BLE001 - protocol loop boundary: report and continue
+            sys.stderr.write(traceback.format_exc())
             send_error(
                 msg_id,
                 -32603,
-                f"Internal error: {e}\n{traceback.format_exc()}",
+                f"Internal error: {e}",
             )
 
 

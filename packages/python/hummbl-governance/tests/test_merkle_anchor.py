@@ -15,12 +15,21 @@ import json
 
 import pytest
 from hummbl_governance.primitives.merkle_anchor import (
+    DEFAULT_SIGNATURE_ALGORITHM,
+    ED25519_V2_SIGNATURE_ALGORITHM,
+    RESERVED_PQC_ALGORITHMS,
     MerkleTree,
     SignedTreeHead,
+    WitnessCosignature,
+    _sth_signed_content,
     anchor_tuple_log,
     consistency_proof,
     cosign_tree_head,
+    register_builtin_pqc_algorithms,
+    register_signature_algorithm,
     sign_tree_head,
+    supported_signature_algorithms,
+    unregister_signature_algorithm,
     verify_consistency_proof,
     verify_inclusion_proof,
     verify_tree_head,
@@ -368,6 +377,43 @@ class TestConsistencyProof:
         wrong_old_root = f"{777:064x}"
         assert verify_consistency_proof(wrong_old_root, old.size(), new.root_hash(), new.size(), proof) is False
 
+    def test_consistency_popcount_ge_3_and_exhaustive_0_to_32(self):
+        """Regression for RFC 6962 Phase 1 right-associative fold (popcount >= 3, e.g. 7->8, 11->16, 15->16)."""
+        entries = _make_entry_hashes(33)
+        trees = [MerkleTree.from_entries(entries[:n]) for n in range(33)]
+        # Explicit popcount >= 3 regression cases + full 0..32 matrix (561 pairs)
+        for old_n in range(33):
+            for new_n in range(old_n, 33):
+                proof = consistency_proof(trees[old_n], trees[new_n])
+                assert (
+                    verify_consistency_proof(
+                        trees[old_n].root_hash(),
+                        old_n,
+                        trees[new_n].root_hash(),
+                        new_n,
+                        proof,
+                    )
+                    is True
+                ), f"Consistency failed for {old_n}->{new_n}"
+
+        # Also verify larger popcount >= 3 extensions up to 64
+        t64 = MerkleTree.from_entries(_make_entry_hashes(64))
+        for old_n in (7, 11, 13, 14, 15, 23, 29, 31, 47, 63):
+            t_old = MerkleTree.from_entries(_make_entry_hashes(old_n))
+            proof = consistency_proof(t_old, t64)
+            assert verify_consistency_proof(t_old.root_hash(), old_n, t64.root_hash(), 64, proof) is True
+
+    def test_consistency_old_size_zero_validates_empty_root_and_rejects_negatives(self):
+        """old_size=0 must verify old_root == empty root; negative sizes & malformed hex fail closed."""
+        new = MerkleTree.from_entries(_make_entry_hashes(4))
+        assert verify_consistency_proof("deadbeef" * 8, 0, new.root_hash(), 4, []) is False
+        assert verify_consistency_proof(MerkleTree().root_hash(), -1, new.root_hash(), 4, []) is False
+        assert verify_consistency_proof(MerkleTree().root_hash(), 0, new.root_hash(), -1, []) is False
+        # Malformed non-hex hash in proof fails closed cleanly
+        old = MerkleTree.from_entries(_make_entry_hashes(3))
+        proof = consistency_proof(old, new)
+        assert verify_consistency_proof(old.root_hash(), 3, new.root_hash(), 4, ["not-hex"] * len(proof)) is False
+
 
 # ---------------------------------------------------------------------------
 # Witness cosigning
@@ -515,3 +561,204 @@ class TestAnchorTupleLog:
 
         sth_tampered = anchor_tuple_log(str(log), priv, "anchor-1")
         assert sth_tampered.root_hash != original_root
+
+
+# ---------------------------------------------------------------------------
+# Crypto-agility & algorithm dispatch (ADR-031 PQC prep)
+# ---------------------------------------------------------------------------
+
+
+class TestMerkleCryptoAgility:
+    """Tests for signature_algorithm tagging, dispatch, and fail-closed checks."""
+
+    def test_defaults_preserve_ed25519_backwards_compatibility(self):
+        """Legacy positional constructors default signature_algorithm to ed25519."""
+        sth = SignedTreeHead(1, 1700000000, "a" * 64, "c2ln", "k1")
+        assert sth.signature_algorithm == DEFAULT_SIGNATURE_ALGORITHM == "ed25519"
+
+        cosig = WitnessCosignature("w1", "c2ln")
+        assert cosig.signature_algorithm == "ed25519"
+        assert "ed25519" in supported_signature_algorithms()
+
+    @pytest.mark.parametrize("alg", sorted(RESERVED_PQC_ALGORITHMS) + ["unknown-alg"])
+    def test_unregistered_algorithms_fail_closed(self, alg):
+        """Reserved/unknown algorithms raise ValueError on sign and return False on verify."""
+        tree = MerkleTree.from_entries(_make_entry_hashes(2))
+        with pytest.raises(ValueError):
+            sign_tree_head(tree, b"k" * 32, "k1", signature_algorithm=alg)
+
+        fake_sth = SignedTreeHead(
+            tree_size=2,
+            timestamp=1700000000,
+            root_hash=tree.root_hash(),
+            signature="c2ln",
+            key_id="k1",
+            signature_algorithm=alg,
+        )
+        assert verify_tree_head(fake_sth, b"k" * 32) is False
+
+        with pytest.raises(ValueError):
+            cosign_tree_head(fake_sth, b"w" * 32, "w1", signature_algorithm=alg)
+
+        fake_cosig = WitnessCosignature("w1", "c2ln", signature_algorithm=alg)
+        assert verify_witness_cosignature(fake_sth, fake_cosig, b"w" * 32) is False
+
+    def test_register_signature_algorithm_rejects_invalid_or_builtin(self):
+        """Blank/whitespace names and overriding built-in ed25519 are rejected."""
+        noop_s = lambda k, c: b"sig"  # noqa: E731
+        noop_v = lambda k, s, c: True  # noqa: E731
+
+        for bad in ("", "   ", "ml dsa", "ed25519"):
+            with pytest.raises(ValueError):
+                register_signature_algorithm(bad, noop_s, noop_v)
+
+        with pytest.raises(ValueError):
+            unregister_signature_algorithm("ed25519")
+
+        register_signature_algorithm("test-dup-guard", noop_s, noop_v)
+        try:
+            with pytest.raises(ValueError, match="already registered"):
+                register_signature_algorithm("test-dup-guard", noop_s, noop_v)
+            register_signature_algorithm("test-dup-guard", noop_s, noop_v, overwrite=True)
+        finally:
+            assert unregister_signature_algorithm("test-dup-guard") is True
+            assert unregister_signature_algorithm("test-dup-guard") is False
+
+    def test_custom_registered_algorithm_roundtrip_and_downgrade_rejection(self, tmp_path):
+        """Pluggable PQC-style provider signs/verifies STH, witness, and tuple log."""
+        import hashlib
+        import hmac
+
+        alg = "test-hmac-pqc-mock"
+
+        def mock_sign(key: bytes, content: bytes) -> bytes:
+            return hmac.new(key, content, hashlib.sha256).digest()
+
+        def mock_verify(key: bytes, sig: bytes, content: bytes) -> bool:
+            expected = hmac.new(key, content, hashlib.sha256).digest()
+            return hmac.compare_digest(sig, expected)
+
+        register_signature_algorithm(alg, mock_sign, mock_verify)
+        try:
+            assert alg in supported_signature_algorithms()
+            tree = MerkleTree.from_entries(_make_entry_hashes(3))
+            key = b"test-secret-key-32-bytes-long!!!"
+
+            sth = sign_tree_head(tree, key, "pqc-key-1", signature_algorithm=alg)
+            assert sth.signature_algorithm == alg
+            # Default expected_algorithm="ed25519" fails closed against downgrade
+            assert verify_tree_head(sth, key) is False
+            assert verify_tree_head(sth, key, expected_algorithm=alg) is True
+            assert verify_tree_head(sth, key, expected_algorithm="ed25519") is False
+            assert verify_tree_head(sth, b"wrong-key", expected_algorithm=alg) is False
+
+            # Algorithm-substitution tamper check
+            swapped = SignedTreeHead(
+                tree_size=sth.tree_size,
+                timestamp=sth.timestamp,
+                root_hash=sth.root_hash,
+                signature=sth.signature,
+                key_id=sth.key_id,
+                signature_algorithm="other-unregistered-alg",
+            )
+            assert verify_tree_head(swapped, key, expected_algorithm=alg) is False
+            assert verify_tree_head(swapped, key, expected_algorithm="other-unregistered-alg") is False
+
+            # Witness cosignature roundtrip + default-pinned expected_algorithm gate
+            wkey = b"witness-secret-key-32-bytes!!!!!"
+            cosig = cosign_tree_head(sth, wkey, "witness-pqc", signature_algorithm=alg)
+            assert cosig.signature_algorithm == alg
+            assert verify_witness_cosignature(sth, cosig, wkey) is False
+            assert verify_witness_cosignature(sth, cosig, wkey, expected_algorithm=alg) is True
+            assert verify_witness_cosignature(sth, cosig, wkey, expected_algorithm="ed25519") is False
+
+            # anchor_tuple_log threads signature_algorithm cleanly
+            log = tmp_path / "tuples.jsonl"
+            tuples = [create_evidence_tuple(agent="a", tool="t", args={"i": i}) for i in range(2)]
+            log.write_text("\n".join(t.to_json() for t in tuples) + "\n")
+            anchored = anchor_tuple_log(str(log), key, "anchor-pqc", signature_algorithm=alg)
+            assert anchored.signature_algorithm == alg
+            assert verify_tree_head(anchored, key) is False
+            assert verify_tree_head(anchored, key, expected_algorithm=alg) is True
+        finally:
+            unregister_signature_algorithm(alg)
+
+    def test_default_expected_algorithm_blocks_weak_provider_downgrade(self):
+        """A permissive secondary registered provider cannot bypass default ed25519 pinning."""
+        weak_alg = "test-weak-accept-all"
+        register_signature_algorithm(
+            weak_alg,
+            lambda _k, _c: b"forged",
+            lambda _k, _s, _c: True,
+        )
+        try:
+            tree = MerkleTree.from_entries(_make_entry_hashes(2))
+            forged_sth = sign_tree_head(tree, b"any", "k1", signature_algorithm=weak_alg)
+            forged_cosig = cosign_tree_head(forged_sth, b"any", "w1", signature_algorithm=weak_alg)
+            # Callers omitting expected_algorithm stay pinned to ed25519 and reject the downgrade
+            assert verify_tree_head(forged_sth, b"any") is False
+            assert verify_witness_cosignature(forged_sth, forged_cosig, b"any") is False
+            # Explicit pinning to the weak algorithm is required to select it
+            assert verify_tree_head(forged_sth, b"any", expected_algorithm=weak_alg) is True
+            assert verify_witness_cosignature(
+                forged_sth, forged_cosig, b"any", expected_algorithm=weak_alg
+            ) is True
+        finally:
+            unregister_signature_algorithm(weak_alg)
+
+    @_skip_no_crypto
+    def test_ed25519_v2_prevents_sth_concatenation_collision(self):
+        """ed25519-v2 uses canonical JSON framing so (1, 2345) != (12, 345) while v1 stays backward-compatible."""
+        # Legacy v1 has concatenation ambiguity; v2 canonical JSON does not
+        assert _sth_signed_content(1, 2345, "ab", ED25519_V2_SIGNATURE_ALGORITHM) != _sth_signed_content(
+            12, 345, "ab", ED25519_V2_SIGNATURE_ALGORITHM
+        )
+        tree = MerkleTree.from_entries(_make_entry_hashes(7))
+        priv, pub = generate_ed25519_keypair()
+        sth_v2 = sign_tree_head(tree, priv, "k-v2", signature_algorithm=ED25519_V2_SIGNATURE_ALGORITHM)
+        assert sth_v2.signature_algorithm == ED25519_V2_SIGNATURE_ALGORITHM
+        assert verify_tree_head(sth_v2, pub, expected_algorithm=ED25519_V2_SIGNATURE_ALGORITHM) is True
+        # Pinning to legacy v1 rejects v2 STH (no cross-version confusion)
+        assert verify_tree_head(sth_v2, pub, expected_algorithm=DEFAULT_SIGNATURE_ALGORITHM) is False
+
+    def test_builtin_pqc_mldsa65_and_hybrid_registration_roundtrip(self):
+        """Opt-in register_builtin_pqc_algorithms() signs/verifies ML-DSA-65 & hybrid when cryptography>=50."""
+        try:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import mldsa
+        except ImportError:
+            pytest.skip("cryptography.hazmat.primitives.asymmetric.mldsa not available")
+
+        if not hasattr(mldsa, "MLDSA65PrivateKey"):
+            pytest.skip("MLDSA65PrivateKey not exposed in installed cryptography")
+
+        registered = register_builtin_pqc_algorithms()
+        try:
+            assert set(registered) == {"ml-dsa-65", "ed25519+ml-dsa-65"}
+            tree = MerkleTree.from_entries(_make_entry_hashes(7))
+
+            pq_priv_obj = mldsa.MLDSA65PrivateKey.generate()
+            pq_priv = pq_priv_obj.private_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PrivateFormat.Raw,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+            pq_pub = pq_priv_obj.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            sth_pq = sign_tree_head(tree, pq_priv, "pq-1", signature_algorithm="ml-dsa-65")
+            assert verify_tree_head(sth_pq, pq_pub, expected_algorithm="ml-dsa-65") is True
+            assert verify_tree_head(sth_pq, pq_pub) is False
+
+            ed_priv, ed_pub = generate_ed25519_keypair()
+            sth_hyb = sign_tree_head(
+                tree, ed_priv + pq_priv, "hyb-1", signature_algorithm="ed25519+ml-dsa-65"
+            )
+            assert verify_tree_head(sth_hyb, ed_pub + pq_pub, expected_algorithm="ed25519+ml-dsa-65") is True
+            # Corrupting either half fails hybrid verification
+            _, wrong_ed_pub = generate_ed25519_keypair()
+            assert verify_tree_head(sth_hyb, wrong_ed_pub + pq_pub, expected_algorithm="ed25519+ml-dsa-65") is False
+        finally:
+            unregister_signature_algorithm("ml-dsa-65")
+            unregister_signature_algorithm("ed25519+ml-dsa-65")

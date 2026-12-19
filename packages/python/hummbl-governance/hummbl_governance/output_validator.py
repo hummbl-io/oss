@@ -181,10 +181,14 @@ class LengthBounds:
     """
 
     def __init__(self, min_chars: int = 0, max_chars: int = 10000) -> None:
-        if min_chars < 0:
-            raise ValueError("min_chars must be >= 0")
-        if max_chars < min_chars:
-            raise ValueError("max_chars must be >= min_chars")
+        if isinstance(min_chars, bool) or not isinstance(min_chars, int) or min_chars < 0:
+            raise ValueError("min_chars must be an int >= 0")
+        if (
+            isinstance(max_chars, bool)
+            or not isinstance(max_chars, int)
+            or max_chars < min_chars
+        ):
+            raise ValueError("max_chars must be an int >= min_chars")
         self._min_chars = min_chars
         self._max_chars = max_chars
 
@@ -228,9 +232,13 @@ class BlocklistFilter:
     """
 
     def __init__(self, terms: list[str], case_sensitive: bool = False) -> None:
+        if isinstance(terms, (str, bytes)):
+            raise TypeError("terms must be a sequence of strings, not a bare string")
         self._case_sensitive = case_sensitive
         self._patterns: list[tuple[str, re.Pattern[str]]] = []
         for term in terms:
+            if not isinstance(term, str) or not term:
+                raise ValueError("blocked terms must be non-empty strings")
             flags = 0 if case_sensitive else re.IGNORECASE
             self._patterns.append(
                 (term, re.compile(re.escape(term), flags))

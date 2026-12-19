@@ -43,7 +43,7 @@ from enum import Enum, auto
 from typing import Any, Dict, List, Optional
 
 from hummbl_governance.statistical_framework import (
-    bootstrap_confidence_interval,
+    bootstrap_ci,
     calculate_effect_size,
     ks_test,
     population_stability_index,
@@ -120,6 +120,7 @@ class _BenchmarkMetrics:
     errors: int = 0
     start_time: float = 0.0
     setup_start: float = 0.0
+    setup_end: float = 0.0
     teardown_start: float = 0.0
 
 
@@ -144,7 +145,7 @@ class BaseBenchmark(ABC):
         self._config = config or BenchmarkConfig()
         self._state = BenchmarkState.INIT
         self._metrics = _BenchmarkMetrics()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     # -- Properties ----------------------------------------------------------
 
@@ -171,6 +172,7 @@ class BaseBenchmark(ABC):
             try:
                 self.validate_config()
                 self.on_setup()
+                self._metrics.setup_end = time.monotonic()
                 self._state = BenchmarkState.SETUP
                 logger.info("Benchmark %s setup complete", self.name)
             except Exception as exc:
@@ -221,11 +223,27 @@ class BaseBenchmark(ABC):
                         # Track execution time
                         self._metrics.execution_times.append(iteration_duration)
 
-                        # Track custom metrics
+                        # Track custom metrics (reject bool / non-finite / overflow values)
                         for metric_name, metric_value in metrics.items():
+                            if isinstance(metric_value, bool) or not isinstance(
+                                metric_value, (int, float)
+                            ):
+                                raise ValueError(
+                                    f"Metric {metric_name!r} must be a finite number, got {metric_value!r}"
+                                )
+                            try:
+                                val = float(metric_value)
+                            except OverflowError as exc:
+                                raise ValueError(
+                                    f"Metric {metric_name!r} overflows float range"
+                                ) from exc
+                            if not math.isfinite(val):
+                                raise ValueError(
+                                    f"Metric {metric_name!r} must be finite, got {metric_value!r}"
+                                )
                             if metric_name not in self._metrics.custom_metrics:
                                 self._metrics.custom_metrics[metric_name] = []
-                            self._metrics.custom_metrics[metric_name].append(float(metric_value))
+                            self._metrics.custom_metrics[metric_name].append(val)
 
                     except Exception as exc:
                         self._metrics.errors += 1
@@ -238,7 +256,7 @@ class BaseBenchmark(ABC):
 
                 # Calculate total duration
                 total_duration = time.monotonic() - self._metrics.start_time
-                setup_duration = self._metrics.setup_start - self._metrics.setup_start
+                setup_duration = max(0.0, self._metrics.setup_end - self._metrics.setup_start)
                 teardown_duration = time.monotonic() - self._metrics.teardown_start
 
                 # Build result with statistical analysis
@@ -273,14 +291,33 @@ class BaseBenchmark(ABC):
 
     def validate_config(self) -> None:
         """Validate configuration before setup. Override for custom validation."""
-        if self._config.iterations <= 0:
-            raise ValueError("iterations must be positive")
-        if self._config.warmup_iterations < 0:
-            raise ValueError("warmup_iterations must be non-negative")
-        if not 0 < self._config.confidence_level < 1:
+        if (
+            isinstance(self._config.iterations, bool)
+            or not isinstance(self._config.iterations, int)
+            or self._config.iterations <= 0
+        ):
+            raise ValueError("iterations must be a positive integer")
+        if (
+            isinstance(self._config.warmup_iterations, bool)
+            or not isinstance(self._config.warmup_iterations, int)
+            or self._config.warmup_iterations < 0
+        ):
+            raise ValueError("warmup_iterations must be a non-negative integer")
+        cl = self._config.confidence_level
+        if isinstance(cl, bool) or not isinstance(cl, (int, float)):
             raise ValueError("confidence_level must be between 0 and 1")
-        if self._config.bootstrap_samples <= 0:
-            raise ValueError("bootstrap_samples must be positive")
+        try:
+            cl_val = float(cl)
+        except OverflowError as exc:
+            raise ValueError("confidence_level must be between 0 and 1") from exc
+        if not math.isfinite(cl_val) or not 0 < cl_val < 1:
+            raise ValueError("confidence_level must be between 0 and 1")
+        if (
+            isinstance(self._config.bootstrap_samples, bool)
+            or not isinstance(self._config.bootstrap_samples, int)
+            or self._config.bootstrap_samples <= 0
+        ):
+            raise ValueError("bootstrap_samples must be a positive integer")
 
     def on_setup(self) -> None:
         """Setup hook called before benchmark loop. Override for custom setup."""
@@ -334,7 +371,11 @@ class BaseBenchmark(ABC):
         # Basic statistics
         mean_val = sum(values) / len(values)
         sorted_values = sorted(values)
-        median_val = sorted_values[len(sorted_values) // 2]
+        mid = len(sorted_values) // 2
+        if len(sorted_values) % 2 == 1:
+            median_val = sorted_values[mid]
+        else:
+            median_val = (sorted_values[mid - 1] + sorted_values[mid]) / 2.0
         std_val = math.sqrt(sum((x - mean_val) ** 2 for x in values) / len(values))
         min_val = min(values)
         max_val = max(values)
@@ -343,12 +384,12 @@ class BaseBenchmark(ABC):
         ci = None
         if len(values) >= 2:
             try:
-                ci = bootstrap_confidence_interval(
+                uq = bootstrap_ci(
                     values=values,
                     confidence_level=self._config.confidence_level,
                     n_bootstrap=self._config.bootstrap_samples,
-                    random_seed=self._config.random_seed,
                 )
+                ci = uq.to_dict()
             except Exception as exc:
                 logger.warning("Bootstrap CI failed for %s: %s", name, exc)
 

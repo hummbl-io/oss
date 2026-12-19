@@ -363,6 +363,15 @@ class OpenBrainState:
             lock_fd.close()
 
 
+class _RequestBodyError(Exception):
+    """Structured HTTP error for invalid or oversized request bodies."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
 def _make_handler(state: OpenBrainState, *, auth_token: str | None = None) -> type:
     """Create a request handler class with access to shared state.
 
@@ -380,6 +389,8 @@ def _make_handler(state: OpenBrainState, *, auth_token: str | None = None) -> ty
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
@@ -390,18 +401,47 @@ def _make_handler(state: OpenBrainState, *, auth_token: str | None = None) -> ty
                 return False
             header = self.headers.get("Authorization", "")
             expected = f"Bearer {auth_token}"
-            if hmac.compare_digest(header, expected):
+            if hmac.compare_digest(
+                header.encode("utf-8", errors="surrogateescape"),
+                expected.encode("utf-8", errors="surrogateescape"),
+            ):
                 return True
             self._send_json({"error": "unauthorized"}, 401)
             return False
 
         def _read_body(self) -> bytes:
-            length = int(self.headers.get("Content-Length", 0))
+            raw_length = self.headers.get("Content-Length")
+            if raw_length is None:
+                return b""
+            try:
+                length = int(raw_length)
+            except (TypeError, ValueError) as exc:
+                raise _RequestBodyError(400, "invalid Content-Length") from exc
+            if length < 0:
+                raise _RequestBodyError(400, "invalid Content-Length")
             if length > MAX_REQUEST_BODY:
-                return b""  # Reject oversized bodies
+                raise _RequestBodyError(413, "request body too large")
             if length > 0:
                 return self.rfile.read(length)
             return b""
+
+        def _parse_json_object(self) -> dict[str, Any] | None:
+            try:
+                body = self._read_body()
+            except _RequestBodyError as exc:
+                self._send_json({"error": exc.message}, exc.status)
+                return None
+
+            try:
+                params = json.loads(body) if body else {}
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send_json({"error": "invalid JSON"}, 400)
+                return None
+
+            if not isinstance(params, dict):
+                self._send_json({"error": "JSON body must be an object"}, 400)
+                return None
+            return params
 
         def do_GET(self) -> None:
             if self.path == "/health":
@@ -426,11 +466,8 @@ def _make_handler(state: OpenBrainState, *, auth_token: str | None = None) -> ty
             if not self._check_auth():
                 return
 
-            try:
-                body = self._read_body()
-                params = json.loads(body) if body else {}
-            except json.JSONDecodeError:
-                self._send_json({"error": "invalid JSON"}, 400)
+            params = self._parse_json_object()
+            if params is None:
                 return
 
             if self.path == "/search":
@@ -446,7 +483,7 @@ def _make_handler(state: OpenBrainState, *, auth_token: str | None = None) -> ty
 
             elif self.path == "/ingest":
                 entries = params.get("entries", [])
-                if not entries:
+                if not isinstance(entries, list) or not entries:
                     self._send_json({"error": "missing 'entries' field"}, 400)
                     return
                 result = state.ingest(entries)
@@ -454,6 +491,9 @@ def _make_handler(state: OpenBrainState, *, auth_token: str | None = None) -> ty
 
             elif self.path == "/consolidate":
                 dry_run = params.get("dry_run", False)
+                if not isinstance(dry_run, bool):
+                    self._send_json({"error": "'dry_run' must be a boolean"}, 400)
+                    return
                 result = state.consolidate(dry_run=dry_run)
                 self._send_json(result)
 

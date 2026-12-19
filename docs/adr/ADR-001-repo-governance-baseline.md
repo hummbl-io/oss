@@ -9,7 +9,7 @@
 
 ## Context
 
-`hummbl-io/hummbl-production` is the production surface for HUMMBL's public web presence, API, dashboard, and public claim data. It serves `hummbl.io` via Cloudflare Pages, Cloudflare Workers API, and hosts the canonical claims provenance manifest at `web/manifest/claims-provenance.json`.
+`hummbl-io/hummbl-production` (internal repo — fleet members only) is the production surface for HUMMBL's public web presence, API, dashboard, and public claim data. It serves `hummbl.io` via Cloudflare Pages, Cloudflare Workers API, and hosts the canonical claims provenance manifest at `web/manifest/claims-provenance.json`.
 
 A live audit of all 91 `hummbl-io` repos (hummbl-governance#72) found 0% `KRINEIA.md`, 0% `hummbl.repo.yaml`, and 1% `CONSTITUTION.md` coverage fleet-wide. This repo had a strong `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, and `LICENSE` but was missing its governance artifact stack: `CONSTITUTION.md`, `KRINEIA.md`, `hummbl.repo.yaml`, `CODEOWNERS`, `_receipts/`, and `docs/adr/`.
 
@@ -17,7 +17,7 @@ This issue was tracked as hummbl-production#407 and prioritized because hummbl-p
 
 ## Decision
 
-Adopt the HUMMBL Repo Standard v0.1 artifact stack for `hummbl-io/hummbl-production`.
+Adopt the HUMMBL Repo Standard v0.1 artifact stack for `hummbl-io/hummbl-production` (internal repo — fleet members only).
 
 ### Files added
 
@@ -51,8 +51,8 @@ Adopt the HUMMBL Repo Standard v0.1 artifact stack for `hummbl-io/hummbl-product
 
 ## References
 
-- HUMMBL Repo Standard: `hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md`
-- Standard adoption ADR: `hummbl-io/hummbl-governance/docs/adr/ADR-003-hummbl-repo-standard.md`
-- Self-compliance reference: `hummbl-io/hummbl-governance/docs/adr/ADR-004-repo-governance-baseline.md`
-- Fleet audit: `hummbl-io/hummbl-governance#72`
-- Issue: `hummbl-io/hummbl-production#407`
+- HUMMBL Repo Standard: `hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md` (internal repo — fleet members only)
+- Standard adoption ADR: `hummbl-io/hummbl-governance/docs/adr/ADR-003-hummbl-repo-standard.md` (internal repo — fleet members only)
+- Self-compliance reference: `hummbl-io/hummbl-governance/docs/adr/ADR-004-repo-governance-baseline.md` (internal repo — fleet members only)
+- Fleet audit: `hummbl-io/hummbl-governance#72` (internal repo — fleet members only)
+- Issue: `hummbl-io/hummbl-production#407` (internal repo — fleet members only)

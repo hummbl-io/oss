@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import sys
 import traceback
 import urllib.error
@@ -9,6 +10,24 @@ import urllib.request
 SERVER_NAME = "discord"
 SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2024-11-05"
+REQUEST_TIMEOUT_SECONDS = 15
+_SNOWFLAKE_RE = re.compile(r"^[0-9]{15,22}$")
+
+
+def _validate_channel_id(channel_id: object) -> str:
+    """Validate Discord channel_id as a numeric snowflake to prevent API path traversal."""
+    if not isinstance(channel_id, str) or not _SNOWFLAKE_RE.match(channel_id):
+        raise ValueError(
+            "channel_id must be a numeric Discord snowflake (15-22 digits)"
+        )
+    return channel_id
+
+
+def _validate_limit(limit: object) -> int:
+    """Validate Discord message fetch limit (1..100, non-boolean int)."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not (1 <= limit <= 100):
+        raise ValueError("limit must be an integer between 1 and 100")
+    return limit
 
 
 def discord_api_request(endpoint: str, method: str = "GET", data: dict | None = None) -> dict:
@@ -26,21 +45,18 @@ def discord_api_request(endpoint: str, method: str = "GET", data: dict | None = 
         req.data = json.dumps(data).encode("utf-8")
 
     try:
-        with urllib.request.urlopen(req) as response:  # nosec B310 - URL is hardcoded to https://discord.com/api/v10
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # nosec B310 - URL is hardcoded to https://discord.com/api/v10
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        error_body = e.read().decode("utf-8")
-        raise RuntimeError(f"Discord API Error {e.code}: {error_body}")
-    except Exception as e:  # noqa: BLE001 - tool boundary: re-raised as RuntimeError
-        raise RuntimeError(f"Request failed: {e}")
+        error_body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Discord API Error {e.code}: {error_body}") from e
+    except Exception as e:
+        raise RuntimeError(f"Request failed: {e}") from e
 
 
 def tool_discord_channel_summarize(args: dict) -> dict:
-    channel_id = args.get("channel_id")
-    limit = args.get("limit", 50)
-
-    if not channel_id:
-        raise ValueError("channel_id is required")
+    channel_id = _validate_channel_id(args.get("channel_id"))
+    limit = _validate_limit(args.get("limit", 50))
 
     messages = discord_api_request(f"/channels/{channel_id}/messages?limit={limit}")
 
@@ -61,11 +77,13 @@ def tool_discord_channel_summarize(args: dict) -> dict:
 
 
 def tool_discord_draft_reply(args: dict) -> dict:
-    channel_id = args.get("channel_id")
+    channel_id = _validate_channel_id(args.get("channel_id"))
     message = args.get("message")
 
-    if not channel_id or not message:
-        raise ValueError("channel_id and message are required")
+    if not isinstance(message, str) or not message.strip():
+        raise ValueError("message must be a non-empty string")
+    if len(message) > 2000:
+        raise ValueError("message exceeds Discord 2000-character limit")
 
     # In a true RSI loop, this might post to a dedicated #drafts channel,
     # or just post directly if authorized. For now, we post directly as the bot.
@@ -180,18 +198,18 @@ def handle_request(request: dict) -> dict:
                     },
                 }
         except Exception as e:  # noqa: BLE001 - tool boundary: serialize error into MCP error content
+            print(f"discord-mcp: tool error: {e}\n{traceback.format_exc()}", file=sys.stderr)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
+                    "isError": True,
                     "content": [
                         {
                             "type": "text",
-                            "text": json.dumps(
-                                {"error": str(e), "traceback": traceback.format_exc()}
-                            ),
+                            "text": json.dumps({"error": str(e)}),
                         }
-                    ]
+                    ],
                 },
             }
 

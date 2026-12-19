@@ -4,7 +4,7 @@
 **Author:** gemini (agent) / HUMMBL Governance Team  
 **Evaluation Scope:** Global AI Governance Bodies & International Regulatory Institutions  
 **Schema Conformance:** `schema/hummbl-rubric-master.yaml` / `templates/global-org-ranking.yaml`  
-**Receipt Path:** `rubric_v2_calibrated.md`  
+**Receipt Path:** `rubric_v2_calibrated.md`
 
 ---
 

@@ -9,8 +9,8 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Callable, Iterable
 
 from hummbl_bib.models import MetadataMatch
 
@@ -22,15 +22,29 @@ ARXIV_OLD_RE = re.compile(r"^[a-z-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?$")
 PMID_RE = re.compile(r"^\d{1,10}$")
 
 DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)\s*", re.IGNORECASE)
+_DOI_WEB_SUFFIX_RE = re.compile(r"/full/?$", re.IGNORECASE)
 ARXIV_PREFIX_RE = re.compile(
     r"^(?:https?://arxiv\.org/(?:abs|pdf)/|arxiv:)\s*", re.IGNORECASE
 )
 PMID_PREFIX_RE = re.compile(r"^(?:pmid:|pubmed:)\s*", re.IGNORECASE)
 
-# Unicode bidi overrides, directional isolates, zero-width chars, BOM
-_BIDI_AND_INVISIBLE_RE = re.compile(
-    "[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"
-)
+def _is_bidi_or_invisible(ch: str) -> bool:
+    """Return True for bidi overrides, directional isolates, zero-width chars, BOM, tags, or variation selectors."""
+    cp = ord(ch)
+    return (
+        0x200B <= cp <= 0x200F
+        or 0x202A <= cp <= 0x202E
+        or 0x2060 <= cp <= 0x2069
+        or cp == 0xFEFF
+        or 0xFE00 <= cp <= 0xFE0F
+        or 0xE0000 <= cp <= 0xE007F
+        or 0xE0100 <= cp <= 0xE01EF
+    )
+
+
+def _strip_bidi_and_invisible(text: str) -> str:
+    """Strip bidi, zero-width, tag, and variation-selector codepoints without regex astral ranges."""
+    return "".join(ch for ch in text if not _is_bidi_or_invisible(ch))
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _WHITESPACE_RE = re.compile(r"\s+")
 
@@ -104,6 +118,8 @@ def normalize_doi(raw: str | None) -> str | None:
         return None
     if any(seg == ".." for seg in text.split("/")):
         return None
+    while text.count("/") >= 2 and _DOI_WEB_SUFFIX_RE.search(text):
+        text = _DOI_WEB_SUFFIX_RE.sub("", text)
     if not DOI_RE.match(text):
         return None
     return text.lower()
@@ -176,7 +192,7 @@ def sanitize_external_text(text: str | None, field_kind: str = "title") -> str |
         return None
     max_len = FIELD_MAX_LENGTHS.get(field_kind, 500)
     cleaned = unicodedata.normalize("NFKC", str(text))
-    cleaned = _BIDI_AND_INVISIBLE_RE.sub("", cleaned)
+    cleaned = _strip_bidi_and_invisible(cleaned)
     cleaned = _CONTROL_RE.sub(" ", cleaned)
     cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
     if len(cleaned) > max_len:
@@ -205,7 +221,7 @@ def sanitize_fts5_query(raw_query: str, max_tokens: int = 24, max_chars: int = 5
     if not raw_query or not raw_query.strip():
         return ""
     text = unicodedata.normalize("NFKC", raw_query)
-    text = _BIDI_AND_INVISIBLE_RE.sub("", text)
+    text = _strip_bidi_and_invisible(text)
     text = _CONTROL_RE.sub(" ", text).strip()
     if len(text) > max_chars:
         text = text[:max_chars]
@@ -234,8 +250,8 @@ def sanitize_fts5_query(raw_query: str, max_tokens: int = 24, max_chars: int = 5
 
 def _content_tokens(text: str) -> set[str]:
     norm = unicodedata.normalize("NFKC", text).lower()
-    words = re.findall(r"[a-z0-9]+", norm)
-    return {w for w in words if len(w) > 1 and w not in _STOP_WORDS}
+    words = re.findall(r"[^\W_]+", norm, flags=re.UNICODE)
+    return {w for w in words if (len(w) > 1 or ord(w[0]) > 127) and w not in _STOP_WORDS}
 
 
 def _extract_surname(author: str) -> str:
@@ -247,7 +263,7 @@ def _extract_surname(author: str) -> str:
     else:
         tokens = [t for t in re.split(r"\s+", cleaned) if t]
         surname = tokens[-1] if tokens else ""
-    return re.sub(r"[^a-z0-9]", "", surname)
+    return re.sub(r"[\W_]+", "", surname, flags=re.UNICODE)
 
 
 def verify_metadata_match(

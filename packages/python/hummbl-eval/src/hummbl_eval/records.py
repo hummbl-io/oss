@@ -27,7 +27,12 @@ CONFIDENTIALITIES = {"public", "internal", "confidential", "restricted", "partic
 def new_urn_uuid7(*, timestamp_ms: int | None = None) -> str:
     """Generate an RFC 9562 UUIDv7 URN without a third-party dependency."""
 
-    milliseconds = int(time.time() * 1000) if timestamp_ms is None else timestamp_ms
+    if timestamp_ms is None:
+        milliseconds = int(time.time() * 1000)
+    else:
+        if isinstance(timestamp_ms, bool) or not isinstance(timestamp_ms, int):
+            raise RecordError("UUIDv7 timestamp must be an integer")
+        milliseconds = timestamp_ms
     if not 0 <= milliseconds < 2**48:
         raise RecordError("UUIDv7 timestamp is outside the 48-bit range")
     random_a = secrets.randbits(12)
@@ -38,7 +43,7 @@ def new_urn_uuid7(*, timestamp_ms: int | None = None) -> str:
 
 def _validate_urn(value: str, field: str) -> None:
     prefix = "urn:uuid:"
-    if not value.startswith(prefix):
+    if not isinstance(value, str) or not value.startswith(prefix):
         raise RecordError(f"{field} must be a UUID URN")
     try:
         uuid.UUID(value[len(prefix) :])
@@ -130,10 +135,10 @@ class Record:
             raise RecordError(
                 f"confidentiality must be one of: {', '.join(sorted(CONFIDENTIALITIES))}"
             )
-        resolved_id = record_id or new_urn_uuid7()
+        resolved_id = new_urn_uuid7() if record_id is None else record_id
         _validate_urn(resolved_id, "record_id")
         payload_bytes = canonicalize_json(payload)
-        resolved_created_at = created_at or _utc_now()
+        resolved_created_at = _utc_now() if created_at is None else created_at
         _validate_datetime(resolved_created_at, "created_at")
         return cls(
             record_id=resolved_id,
@@ -181,9 +186,9 @@ class Relation:
         _validate_nonempty_string(actor_id, "actor_id")
         _validate_nonempty_string(source_id, "source_id")
         _validate_nonnegative_integer(source_sequence, "source_sequence")
-        resolved_id = relation_id or new_urn_uuid7()
+        resolved_id = new_urn_uuid7() if relation_id is None else relation_id
         _validate_urn(resolved_id, "relation_id")
-        resolved_asserted_at = asserted_at or _utc_now()
+        resolved_asserted_at = _utc_now() if asserted_at is None else asserted_at
         _validate_datetime(resolved_asserted_at, "asserted_at")
         return cls(
             relation_id=resolved_id,

@@ -4,7 +4,7 @@
 **Status:** PLANNING — No execution has occurred. This document is for agent coordination.  
 **Owner:** Operator  
 **Created:** 2026-08-23  
-**Canonical path:** `<repo-root>/.gemini\antigravity-cli\brain\1372b0f4-d179-44ef-8671-99fc161fca6d\PUBLIC_SITES_PLAN.md`  
+**Canonical path:** `<repo-root>/.gemini\antigravity-cli\brain\1372b0f4-d179-44ef-8671-99fc161fca6d\PUBLIC_SITES_PLAN.md`
 
 > **For incoming agents:** Read this entire document before taking any action. Do not deploy, commit, or modify production infrastructure without explicit human approval. This is a planning document only.
 
@@ -190,7 +190,7 @@ Proposed structure (to be built in `hummbl-dev/docs` repo via Mintlify):
 | LinkedIn | Post embeds | Manual |
 | YouTube | Video embeds | YouTube channel |
 | Substack | Newsletter archive | Substack (not yet created) |
-| Podcast | Episode feed | TBD |
+| Podcast | Episode feed | Planned |
 | GitHub | OSS activity | GitHub API |
 
 ---

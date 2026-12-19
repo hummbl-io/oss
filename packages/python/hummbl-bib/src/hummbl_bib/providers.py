@@ -159,11 +159,11 @@ def _parse_crossref_item(item: dict[str, Any]) -> ResolvedCitation:
     )
     abstract = sanitize_external_text(_strip_xml_tags(item.get("abstract")), "abstract")
 
-    # Strict retraction check: only update-to entries with type == "retraction"
+    # Strict retraction check: Crossref places updated-by (type == "retraction") on the retracted work
     retraction_status = RetractionStatus.NONE
     retracted = False
     retraction_reason: str | None = None
-    for upd in item.get("update-to") or []:
+    for upd in item.get("updated-by") or []:
         if isinstance(upd, dict) and str(upd.get("type", "")).lower() == "retraction":
             retraction_status = RetractionStatus.RETRACTED
             retracted = True
@@ -314,7 +314,9 @@ def _parse_openalex_work(work: dict[str, Any]) -> ResolvedCitation:
         retracted=is_retracted,
         retraction_reason=retraction_reason,
         metadata_license=MetadataLicense.CC0,
-        abstract_redistributable=True,
+        # OpenAlex omits plaintext abstracts for legal constraints; the
+        # inverted-index reconstruction must not be treated as redistributable.
+        abstract_redistributable=False,
         reliability_grade="ungraded",
         l0_available=False,
         l0_notes=[],
@@ -567,7 +569,7 @@ def _parse_arxiv_atom(xml_bytes: bytes) -> list[ResolvedCitation]:
                 retracted=None,
                 retraction_reason=None,
                 metadata_license=MetadataLicense.CC0,
-                abstract_redistributable=True,
+                abstract_redistributable=False,
                 reliability_grade="ungraded",
                 l0_available=False,
                 l0_notes=[],

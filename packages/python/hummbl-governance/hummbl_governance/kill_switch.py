@@ -240,7 +240,14 @@ class KillSwitch:
         self._require_hmac = require_hmac
         self._signing_secret = signing_secret
         self._release_authority = release_authority
-        self._critical_tasks = critical_tasks or self.DEFAULT_CRITICAL_TASKS
+        if critical_tasks is None:
+            self._critical_tasks = self.DEFAULT_CRITICAL_TASKS
+        else:
+            if isinstance(critical_tasks, (str, bytes)):
+                raise TypeError(
+                    "critical_tasks must be a collection of task names, not a bare string"
+                )
+            self._critical_tasks = frozenset(critical_tasks)
         self._lock = threading.RLock()
         self._authoritative_reads = False
         self._persistence_failed = False

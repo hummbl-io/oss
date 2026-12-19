@@ -116,7 +116,7 @@ def _sha256_file(path: Path) -> str:
 
 def _connect_wal(db_path: Path, readonly: bool = False) -> sqlite3.Connection:
     if readonly:
-        uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
+        uri = db_path.resolve().as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=5.0)
         conn.execute("PRAGMA busy_timeout=5000;")
     else:
@@ -193,6 +193,25 @@ class LocalBibliographyIndex:
                 conn.execute("BEGIN IMMEDIATE;")
                 try:
                     conn.execute("DELETE FROM entries WHERE shard_path = ?;", (rel,))
+                    seen_in_shard: set[str] = set()
+                    for e in entries:
+                        if e.bibkey in seen_in_shard:
+                            raise ValueError(f"Duplicate bibkey {e.bibkey!r} within shard {rel!r}")
+                        seen_in_shard.add(e.bibkey)
+                    if entries:
+                        bibkeys = [e.bibkey for e in entries]
+                        for start in range(0, len(bibkeys), 500):
+                            batch = bibkeys[start : start + 500]
+                            placeholders = ",".join("?" for _ in batch)
+                            conflict = conn.execute(
+                                f"SELECT bibkey, shard_path FROM entries WHERE bibkey IN ({placeholders}) LIMIT 1;",
+                                batch,
+                            ).fetchone()
+                            if conflict is not None:
+                                raise ValueError(
+                                    f"Duplicate bibkey {conflict['bibkey']!r} in shard {rel!r} "
+                                    f"(already indexed in {conflict['shard_path']!r})"
+                                )
                     conn.executemany(
                         """
                         INSERT OR REPLACE INTO entries(
@@ -332,12 +351,13 @@ class LocalBibliographyIndex:
         authors = split_bib_authors(row["authors"])
         bibtex: str | None = None
         if include_bibtex:
-            bibtex = recover_raw_bibtex(
-                row["shard_path"],
-                row["byte_offset"],
-                row["byte_len"],
-                root_dir=root_dir,
-            )
+            if include_abstract:
+                bibtex = recover_raw_bibtex(
+                    row["shard_path"],
+                    row["byte_offset"],
+                    row["byte_len"],
+                    root_dir=root_dir,
+                )
             if bibtex is None:
                 bibtex = synthesize_bibtex(
                     bibkey=row["bibkey"],

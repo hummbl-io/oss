@@ -1,0 +1,226 @@
+# Package release scopes — the public-edition contract for hummbl-io/oss.
+#
+# POLICY (owner decision SF-033, 2026-12-15):
+#   Canonical dev repos declare PROPRIETARY licenses. Packages published
+#   from oss/packages/** carry Apache-2.0 or MIT. The divergence between
+#   a canonical repo and its oss package is therefore EXPECTED — oss is
+#   a curated public edition, not a mirror.
+#
+#   Verbatim sync of proprietary code is suspended. A split-license repo
+#   may sync reviewed open-scope content under package-mirrors.yaml; the
+#   sync tool pins the reviewed source revision. This file governs editions.
+#
+# CHECKER SEMANTICS (tools/check_release_scope.py):
+#   - FAIL if a file appears under an oss package dir that is not covered
+#     by `surface` globs or `native` files. (Someone copied repo internals
+#     into the public tree.)
+#   - WARN if a `repo_internal_candidate` appears in the oss tree.
+#   - WARN on `hygiene` entries found committed in the oss tree.
+#   - Content equality is NEVER required for edition: sanitized.
+#
+# STATUS VALUES:
+#   scoped      — surface enumerated, checker enforced
+#   blocked     — awaiting owner ruling (license split, pipeline decision)
+#   oss-canonical — no live canonical repo; oss tree IS the source
+
+version: 1
+generated: "2026-12-15"
+
+scopes:
+  - dist_name: hummbl-bif
+    ecosystem: pypi
+    canonical_repo: hummbl-io/bif  # internal repo — fleet members only
+    canonical_ref: main
+    edition: sanitized
+    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0"
+    status: scoped
+    surface: [bif_cli.py, mcp_server.py, governance.yml, tests/, examples/,
+              templates/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md, README.md,
+             CHANGELOG.md, LICENSE, .gitignore, MANIFEST.in,
+             requirements-build.lock, FRAMEWORK.md, USE_CASES.md,
+             MOBILE_USE_CASES.md]
+    repo_internal_candidates: []
+    hygiene: []
+    notes: >-
+      Post-bif#93 the repo code_paths equal the public surface. Repo
+      docs/ and repo-meta files stay internal by exclusion.
+
+  - dist_name: base120
+    ecosystem: pypi
+    canonical_repo: hummbl-io/base120  # internal repo — fleet members only
+    canonical_ref: main
+    edition: sanitized
+    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0"
+    status: scoped
+    surface: [base120/, artifacts/, docs/, examples/, registries/,
+              schemas/, scripts/, tests/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md, README.md,
+             CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             .pre-commit-config.yaml, Makefile, DOCTRINE.md,
+             CODE_OF_CONDUCT.md, CONTRIBUTING.md, llms.txt,
+             Base120_Canonical_Model_Registry.yaml,
+             base120_productization_matrix_v0.2.csv,
+             base120_productization_summary_v0.2.md,
+             requirements-build.lock]
+    never_publish:
+      - base120/radix.py
+      - base120/lesson.py
+      - base120/operators/
+      - base120/data/radix_vectors.v1.json
+    hygiene: []
+    notes: >-
+      Bidirectional divergence confirmed 2026-12-15: oss has glyph.py +
+      glyph CLI; repo has radix/lesson/apply + operators/ + validation.
+      Under sanitized-edition policy both may be intentional. Owner must
+      rule whether radix/lesson are public-roadmap or internal.
+
+  - dist_name: hummbl-bus
+    ecosystem: pypi
+    canonical_repo: hummbl-io/hummbl-bus  # internal repo — fleet members only
+    canonical_ref: main
+    edition: sanitized
+    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0"
+    status: scoped
+    surface: [src/, tests/, docs/, examples/, scripts/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+             README.md, CHANGELOG.md, LICENSE, .gitignore, .gitattributes,
+             requirements-build.lock, requirements.lock]
+    never_publish:
+      - src/hummbl_bus/operator_console.py
+      - src/hummbl_bus/operator_static/
+      - src/hummbl_bus/operator_webauthn.py
+      - src/hummbl_bus/capabilities.py
+      - src/hummbl_bus/consensus.py
+      - src/hummbl_bus/runtime_identity.py
+      - src/hummbl_bus/sender_profiles.py
+    hygiene: [.coverage, .pytest_cache/, .ruff_cache/]
+    notes: >-
+      Repo is AHEAD (0.3.0rc2) and proprietary-internal modules are
+      repo-only by design. oss 0.2.1 is the public edition. PR
+      hummbl-bus#159 ported public-edition modules (ingress/,
+      bridge_tcp_client) back into the repo — repo now contains the
+      union; oss remains the public subset. Shared-file content drift
+      is expected under sanitized edition.
+
+  - dist_name: hummbl-cognition
+    ecosystem: pypi
+    canonical_repo: hummbl-io/hummbl-cognition  # internal repo — fleet members only
+    canonical_ref: main
+    edition: sanitized
+    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0; PyPI archives carry MIT (see repo docs/release-scope-0.1.0.md)"
+    status: scoped
+    surface: [src/, tests/, docs/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+             README.md, CHANGELOG.md, LICENSE, .gitignore,
+             .pre-commit-config.yaml, requirements-build.lock,
+             requirements.lock]
+    never_publish:
+      - src/hummbl_cognition/base120_loop.py
+    hygiene: [.coverage, _state/, build/, .pytest_cache/, .ruff_cache/]
+    notes: >-
+      OWNER RULING 2026-12-15: boundary confirmed — repo source
+      proprietary, public editions Apache-2.0. PyPI 0.0.1/0.1.0 MIT
+      archives are historical artifacts, not the current license.
+      arsi_checkin.py exists only in the public edition (already
+      published — grandfathered). _state//build/ are untracked local
+      residue, not committed.
+
+  - dist_name: governed-compression
+    ecosystem: pypi
+    canonical_repo: hummbl-io/governed-compression  # internal repo — fleet members only
+    canonical_ref: main
+    edition: verbatim
+    license_boundary: none
+    status: scoped
+    surface: [governed_compression/, tests/, docs/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+             POINTER-CANONICAL-HOME.md, README.md, LICENSE,
+             LICENSE-APACHE, LICENSE-MIT, .gitignore, llms.txt,
+             PROPRIETARY-METHODS.md, requirements-build.lock,
+             requirements.lock]
+    repo_internal_candidates: []
+    hygiene: []
+    notes: >-
+      License-compatible (repo MIT OR Apache-2.0). Already mirrored via
+      package-mirrors.yaml — verbatim sync remains valid here.
+
+  - dist_name: "@hummbl/mcp-server"
+    ecosystem: npm
+    canonical_repo: hummbl-io/mcp-server  # internal repo — fleet members only
+    canonical_ref: main
+    oss_path: packages/node/mcp-server
+    edition: sanitized
+    license_boundary: "repo proprietary -> public npm (verify license field)"
+    status: scoped
+    surface: [src/, scripts/]
+    native: [package.json, package-lock.json, CHANGELOG.md, README.md,
+             product.json, server.json, tsconfig.json, vitest.config.ts]
+    repo_internal_candidates: []
+    hygiene: []
+    notes: >-
+      PIPELINE VERIFIED 2026-12-15 — no decision needed, architecture
+      already correct: repo v* tag -> release.yml builds + packs
+      (isPublicFile allowlist: LICENSE/README/package.json + dist/*.js
+      only) -> GitHub App hands npm.tgz to oss draft release
+      mcp-server/v<ver> -> relay publishes -> mcp-server-npm.yml
+      verifies sha256 + npm trusted publishing. The three versions are
+      coherent: npm 1.2.1 live, repo 1.2.3 next RC, oss tree 1.3.0 is
+      the scrubbed public edition staged for MCP Registry (oss#506),
+      NOT the npm source. ACTION: oss tree is stale vs repo main —
+      re-scrub before its planned manual publish; npm publish itself
+      remains a manual owner step.
+
+  # --- oss-canonical: no live proprietary repo; oss tree IS the source ---
+  - dist_name: hummbl-tuples
+    ecosystem: pypi
+    canonical_repo: null
+    canonical_ref: oss-main
+    edition: oss-canonical
+    license_boundary: "repo (archived-candidate) LicenseRef-Proprietary; public tree Apache-2.0"
+    status: oss-canonical
+    surface: [hummbl_tuples/, tests/, docs/, examples/, schemas/,
+              conformance/, reference_impl/, registry/, adrs/,
+              governance/, research_notes/, scripts/, tools/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+             README.md, CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             .coveragerc, Makefile, SCIENTIFIC_GROUNDING.md,
+             requirements-build.lock]
+    repo_internal_candidates: []
+    hygiene: []
+    notes: >-
+      hummbl-io/hummbl-tuples last pushed 2026-12-08 (publisher  # internal repo — fleet members only
+      retirement); oss received feature work after (oss#691). Treat
+      oss as source; repo ARCHIVED 2026-12-15 with SUPERSEDED pointer.
+
+  - dist_name: hummbl-kernel
+    ecosystem: pypi
+    canonical_repo: null
+    canonical_ref: oss-main
+    edition: oss-canonical
+    license_boundary: "repo (archived-candidate) Proprietary; public tree Apache-2.0"
+    status: oss-canonical
+    surface: [hummbl_kernel/, tests/]
+    native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
+             README.md, CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             CONTRIBUTING.md, requirements-build.lock]
+    repo_internal_candidates: []
+    hygiene: []
+    notes: >-
+      hummbl-io/kernel last pushed 2026-11-02; lacks oss#686 security  # internal repo — fleet members only
+      fixes. Treat oss as source; repo archive decision pending.
+
+  # --- exempt: not published from this tree ---
+  - dist_name: arcana
+    ecosystem: pypi
+    status: exempt
+    reason: >-
+      PyPI 'arcana' is a third-party project; hummbl arcana never
+      published. In-tree only pending distinct dist name.
+
+  - dist_name: hummbl
+    ecosystem: pypi
+    status: exempt
+    reason: >-
+      Repo declares dist hummbl-core, not hummbl. Naming decision
+      pending.

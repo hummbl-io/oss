@@ -35,12 +35,37 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from hummbl_governance._types import BudgetStatus, UsageRecord
+
+
+def _validate_nonneg_finite(name: str, value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+    if value < 0:
+        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(
+            f"{name} must be a finite non-negative number, got {value!r}"
+        ) from exc
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+    return result
+
+
+def _validate_nonneg_int(name: str, value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a finite non-negative integer, got {value!r}")
+    return value
 
 
 class CostGovernor:
@@ -72,13 +97,26 @@ class CostGovernor:
         if ".." in raw and raw != ":memory:":
             raise ValueError(f"Unsafe database path rejected: {raw!r}")
         self.db_path = Path(db_path) if raw != ":memory:" else raw
-        self.soft_cap = soft_cap
-        self.hard_cap = hard_cap
+        self.soft_cap = _validate_nonneg_finite("soft_cap", soft_cap)
+        self.hard_cap = (
+            _validate_nonneg_finite("hard_cap", hard_cap)
+            if hard_cap is not None
+            else None
+        )
+        if (
+            isinstance(retention_days, bool)
+            or not isinstance(retention_days, int)
+            or retention_days < 0
+        ):
+            raise ValueError(
+                f"retention_days must be a non-negative integer, got {retention_days!r}"
+            )
         self.currency = currency
         self.retention_days = retention_days
         self._on_budget_alert = on_budget_alert
         self._is_memory = (raw == ":memory:")
         self._shared_conn: sqlite3.Connection | None = None
+        self._lock = threading.RLock()
         self._init_db()
 
     def _init_db(self) -> None:
@@ -113,21 +151,25 @@ class CostGovernor:
 
         For :memory: databases, reuses a single persistent connection
         since each new connection gets a fresh empty database.
+        Serialized via RLock for multi-thread safety.
         """
-        if self._is_memory:
-            if self._shared_conn is None:
-                self._shared_conn = sqlite3.connect(":memory:")
-                self._shared_conn.row_factory = sqlite3.Row
-            yield self._shared_conn
-            return
+        with self._lock:
+            if self._is_memory:
+                if self._shared_conn is None:
+                    self._shared_conn = sqlite3.connect(
+                        ":memory:", check_same_thread=False
+                    )
+                    self._shared_conn.row_factory = sqlite3.Row
+                yield self._shared_conn
+                return
 
-        db_str = str(self.db_path) if isinstance(self.db_path, Path) else self.db_path
-        conn = sqlite3.connect(db_str)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-        finally:
-            conn.close()
+            db_str = str(self.db_path) if isinstance(self.db_path, Path) else self.db_path
+            conn = sqlite3.connect(db_str, timeout=30.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                yield conn
+            finally:
+                conn.close()
 
     def record_usage(
         self,
@@ -145,16 +187,9 @@ class CostGovernor:
             ValueError: If cost is negative, NaN, or infinite, or if tokens
                 are negative, NaN, or infinite.
         """
-        if cost < 0 or math.isnan(cost) or math.isinf(cost):
-            raise ValueError(f"cost must be a finite non-negative number, got {cost}")
-        if tokens_in < 0 or math.isnan(tokens_in) or math.isinf(tokens_in):
-            raise ValueError(
-                f"tokens_in must be a finite non-negative number, got {tokens_in}"
-            )
-        if tokens_out < 0 or math.isnan(tokens_out) or math.isinf(tokens_out):
-            raise ValueError(
-                f"tokens_out must be a finite non-negative number, got {tokens_out}"
-            )
+        cost = _validate_nonneg_finite("cost", cost)
+        tokens_in = _validate_nonneg_int("tokens_in", tokens_in)
+        tokens_out = _validate_nonneg_int("tokens_out", tokens_out)
         record = UsageRecord.create(
             provider=provider,
             model=model,

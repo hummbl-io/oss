@@ -127,12 +127,16 @@ class ExternalMonitor:
         for event in self._trace:
             if event.event_type != "RECEIPT_CREATED":
                 continue
+            if not isinstance(event.payload, dict):
+                return Verdict.VIOLATED
             seq = event.payload.get("sequence_id")
             if seq is None:
                 continue
+            if isinstance(seq, bool) or not isinstance(seq, int):
+                return Verdict.VIOLATED
             agent_sequences.setdefault(event.agent_id, []).append(seq)
 
-        for agent_id, sequences in agent_sequences.items():
+        for sequences in agent_sequences.values():
             for i in range(1, len(sequences)):
                 if sequences[i] <= sequences[i - 1]:
                     return Verdict.VIOLATED
@@ -145,12 +149,16 @@ class ExternalMonitor:
         for event in self._trace:
             if event.event_type != "RECEIPT_CREATED":
                 continue
+            if not isinstance(event.payload, dict):
+                return Verdict.VIOLATED
             seq = event.payload.get("sequence_id")
             if seq is None:
                 continue
+            if isinstance(seq, bool) or not isinstance(seq, int):
+                return Verdict.VIOLATED
             agent_sequences.setdefault(event.agent_id, []).append(seq)
 
-        for agent_id, sequences in agent_sequences.items():
+        for sequences in agent_sequences.values():
             sequences.sort()
             for i in range(1, len(sequences)):
                 if sequences[i] != sequences[i - 1] + 1:
@@ -168,7 +176,11 @@ class ExternalMonitor:
             return Verdict.INCONCLUSIVE
 
         for event in authority_events:
-            if "scope" not in event.payload or "expiry" not in event.payload:
+            if not isinstance(event.payload, dict):
+                return Verdict.VIOLATED
+            scope = event.payload.get("scope")
+            expiry = event.payload.get("expiry")
+            if not scope or not expiry:
                 return Verdict.VIOLATED
 
         return Verdict.SATISFIED

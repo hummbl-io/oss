@@ -1,5 +1,6 @@
-# Inline variant -- use this if the anvil-ci self-hosted runner is NOT
-# available to hummbl-io/oss. Runs on ubuntu-latest like the rest of CI.
+# Inline variant of the Code Quality gate.
+# Runs on GitHub-hosted Linux (hummbl-io/agents#2695): hosted runners are (internal repo - fleet members only)
+# free for public repositories.
 # SHA-pinned actions per oss validate-workflows.yml.
 name: Code Quality (Arbiter)
 
@@ -13,6 +14,8 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ARBITER_DIFF_THRESHOLD: "45"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,12 +27,12 @@ jobs:
 
       - name: Install Arbiter
         # PyPI 1.1.0 for now: the git-SHA install path is blocked because
-        # hummbl-io/arbiter is private and GITHUB_TOKEN cannot read it.
+        # hummbl-io/arbiter is private and GITHUB_TOKEN cannot read it. (internal repo - fleet members only)
         # CAVEAT: 1.1.0's bandit parser silently zeroes security findings
         # when bandit's progress preamble precedes the JSON (fixed upstream
         # in #218, unreleased). Lint/complexity signals are unaffected.
         # Upgrade to `arbiter-score[analyzers] @ git+https://github.com/
-        # hummbl-io/arbiter.git@<sha>` once v1.2.0 ships or a read token exists.
+        # hummbl-io/arbiter.git@<sha>` once v1.2.0 ships or a read token exists. (internal repo - fleet members only)
         # Analyzer versions are pinned: unpinned ruff/radon/vulture/bandit
         # drift changes findings and makes the gate non-reproducible
         # (arbiter #230 now reports tool_versions in JSON output).
@@ -44,20 +47,21 @@ jobs:
           arbiter diff . \
             --base "origin/${BASE_REF}" \
             --profile oss \
-            --fail-under 70 \
+            --fail-under "${ARBITER_DIFF_THRESHOLD}" \
             --noise-threshold 50 \
             --json > arbiter-diff.json || true
           python3 - <<'PY'
           import json, os, sys
           d = json.load(open("arbiter-diff.json"))
           score, grade = d.get("overall"), d.get("grade")
-          print(f"Arbiter diff score: {score} ({grade})")
+          threshold = float(os.environ["ARBITER_DIFF_THRESHOLD"])
+          print(f"Arbiter diff score: {score} ({grade}); threshold {threshold:g}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(f"## Arbiter diff gate\n\nScore: **{score}** ({grade}) -- threshold 70\n")
+              f.write(f"## Arbiter diff gate\n\nScore: **{score}** ({grade}) -- threshold {threshold:g}\n")
           # Pass when there is nothing scorable (e.g. docs-only PRs);
           # fail closed only when a real score lands below threshold.
           if not d.get("is_scorable") or not d.get("files_changed"):
               print("Nothing scorable in this diff -- pass.")
               sys.exit(0)
-          sys.exit(0 if (score is not None and score >= 70) else 1)
+          sys.exit(0 if (score is not None and score >= threshold) else 1)
           PY

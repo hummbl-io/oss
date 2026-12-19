@@ -24,23 +24,23 @@ For HUMMBL, he is useful less as a theory-of-intelligence figure and more as a m
 
 ## Primary Sources
 
-- `Machines of Loving Grace`  
+- `Machines of Loving Grace`\
   https://darioamodei.com/essay/machines-of-loving-grace
-- `Anthropic Raises Series B to build steerable, interpretable, robust AI systems`  
+- `Anthropic Raises Series B to build steerable, interpretable, robust AI systems`\
   https://www.anthropic.com/news/anthropic-raises-series-b-to-build-safe-reliable-ai
-- `Anthropic's Responsible Scaling Policy`  
+- `Anthropic's Responsible Scaling Policy`\
   https://www.anthropic.com/news/anthropics-responsible-scaling-policy
-- `Announcing our updated Responsible Scaling Policy`  
+- `Announcing our updated Responsible Scaling Policy`\
   https://www.anthropic.com/news/announcing-our-updated-responsible-scaling-policy
-- `Anthropic's Frontier Safety Roadmap`  
+- `Anthropic's Frontier Safety Roadmap`\
   https://www.anthropic.com/responsible-scaling-policy/roadmap
-- `Interpretability Research`  
+- `Interpretability Research`\
   https://www.anthropic.com/research/team/interpretability/
-- `Claude's Constitution`  
+- `Claude's Constitution`\
   https://www.anthropic.com/constitution
-- `Statement from Dario Amodei on our discussions with the Department of War`  
+- `Statement from Dario Amodei on our discussions with the Department of War`\
   https://www.anthropic.com/dow
-- `Statement from Dario Amodei on the Paris AI Action Summit`  
+- `Statement from Dario Amodei on the Paris AI Action Summit`\
   https://www.anthropic.com/news/paris-ai-summit
 
 ## What HUMMBL Should Borrow
@@ -61,13 +61,13 @@ For HUMMBL, he is useful less as a theory-of-intelligence figure and more as a m
 
 ## Relation To HUMMBL
 
-- Base120 / BaseN  
+- Base120 / BaseN\
   Best framed as a reasoning-control layer over learned systems, not as a substitute for scaling or safety work.
-- tuples / governance  
+- tuples / governance\
   Strong fit. Dario's RSP-style framing maps naturally to typed tuples for capability thresholds, safety cases, deployment gates, and evidence.
-- world models / reasoning traces  
+- world models / reasoning traces\
   Less directly about world models, more about how to govern increasingly capable reasoning systems once they exist.
-- readiness / BKI / mission-governed operation  
+- readiness / BKI / mission-governed operation\
   Strong fit on readiness and governance. His work suggests HUMMBL should connect mission intent to explicit deployment classes and safeguards.
 
 ## Ranking Snapshot

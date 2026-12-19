@@ -78,7 +78,15 @@ def governance_transition(env, mode):
     """Engage over MCP; release in a separate authenticated operator interpreter."""
     code = """
 import sys
-import mcp_server
+import importlib.util
+from pathlib import Path
+import hummbl_governance
+_spec = importlib.util.spec_from_file_location(
+    "hummbl_governance_mcp_server",
+    Path(hummbl_governance.__file__).resolve().parent.parent / "mcp_server.py",
+)
+mcp_server = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mcp_server)
 if sys.argv[1] == "DISENGAGED":
     import os
     from pathlib import Path
@@ -95,8 +103,12 @@ else:
         "reason": "external emergency", "triggered_by": "test-operator"})
 assert "error" not in result, result
 """
-    subprocess.run([sys.executable, "-c", code, mode], env=env,
-                   check=True, capture_output=True, text=True, timeout=10)
+    run = subprocess.run([sys.executable, "-c", code, mode], env=env,
+                         capture_output=True, text=True, timeout=10)
+    assert run.returncode == 0, (
+        f"governance transition {mode!r} exited {run.returncode}\n"
+        f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
+    )
 
 
 def test_existing_server_observes_governance_emergency_and_release(reader, state_env):
@@ -158,7 +170,11 @@ def test_fresh_mcp_process_fails_closed(state_env, fault):
     run = subprocess.run(
         [sys.executable, "-m", "hummbl_mcp.mcp_kill_switch"], env=env,
         input="".join(json.dumps(r) + "\n" for r in requests),
-        capture_output=True, text=True, check=True, timeout=10,
+        capture_output=True, text=True, timeout=10,
+    )
+    assert run.returncode == 0, (
+        f"fresh MCP process exited {run.returncode}\n"
+        f"stdout:\n{run.stdout}\nstderr:\n{run.stderr}"
     )
     responses = [json.loads(line) for line in run.stdout.splitlines()]
     assert len(responses) == 3

@@ -2,13 +2,13 @@
 
 **Target:** Extreme Low-Bandwidth / Air-Gapped Transfer Constraints  
 **Date:** August 2026  
-**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`base120`](https://github.com/hummbl-io/base120), [`kernel`](https://github.com/hummbl-io/kernel)  
+**Canonical Surface:** [`hummbl-governance`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governance), [`base120`](https://github.com/hummbl-io/base120) (internal repo — fleet members only), [`kernel`](https://github.com/hummbl-io/kernel) (internal repo — fleet members only)  
 
 ---
 
 ## 1. Where Does the 5.1 MB Come From?
 
-In the 5.1 MB package, **88% of the weight is a single file: `tla2tools.jar` (4.5 MB)**, which is the pre-compiled Java model checker toolchain. 
+In the 5.1 MB package, **88% of the weight is a single file: `tla2tools.jar` (4.5 MB)**, which is the pre-compiled Java model checker toolchain.
 
 If we remove the Java toolchain and evaluate the **actual HUMMBL software code**, the payload drops drastically:
 

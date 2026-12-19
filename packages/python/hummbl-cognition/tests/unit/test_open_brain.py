@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
 from hummbl_cognition.models import LedgerEntry
 
 # ---------------------------------------------------------------------------
@@ -322,6 +323,26 @@ class TestBM25Index:
 
 
 class TestOpenBrainRetriever:
+    @pytest.mark.parametrize("direct_cognition_dir", [False, True])
+    def test_index_resolution_prefers_the_cognition_directory(self, tmp_path, direct_cognition_dir):
+        from hummbl_cognition.indexer import BM25Index
+        from hummbl_cognition.retriever import OpenBrainRetriever
+
+        cognition = tmp_path / "cognition"
+        current = _make_entry("Current projection marker")
+        stale = _make_entry("Stale projection marker")
+        for directory, entry in ((cognition, current), (cognition / "cognition", stale)):
+            ledger = _write_ledger(directory, [entry])
+            index = BM25Index()
+            index.build(ledger_path=ledger)
+            index.save(directory / "index.json")
+
+        state_root = cognition if direct_cognition_dir else tmp_path
+        retriever = OpenBrainRetriever(state_dir=state_root)
+        retriever.ensure_index()
+
+        assert set(retriever.index.doc_meta) == {current.id}
+
     def test_search_ledger_only(self, tmp_path):
         from hummbl_cognition.indexer import BM25Index
         from hummbl_cognition.retriever import OpenBrainRetriever

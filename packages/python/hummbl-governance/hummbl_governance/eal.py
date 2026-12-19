@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -131,7 +132,13 @@ class NormalizedCompatContract:
 
 
 def canonical_json_bytes(obj: dict[str, Any]) -> bytes:
-    payload = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload = json.dumps(
+        obj,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
     return payload.encode("utf-8")
 
 
@@ -167,7 +174,13 @@ def _read_optional_score(value: Any, key: str) -> float | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValueError(f"invalid {key}")
-    return float(value)
+    try:
+        numeric = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"invalid {key}") from exc
+    if not math.isfinite(numeric):
+        raise ValueError(f"invalid {key}")
+    return numeric
 
 
 def _sha_prefixed(value: str) -> str:
@@ -195,7 +208,9 @@ def normalize_validation_contract(contract: dict[str, Any]) -> NormalizedValidat
     epoch_raw = contract.get("epoch")
     if epoch_raw is None:
         epoch_raw = contract.get("epoch_number")
-    if epoch_raw is not None and (not isinstance(epoch_raw, int) or epoch_raw < 0):
+    if epoch_raw is not None and (
+        isinstance(epoch_raw, bool) or not isinstance(epoch_raw, int) or epoch_raw < 0
+    ):
         raise ValueError("invalid epoch")
 
     action_space = contract.get("action_space", [])

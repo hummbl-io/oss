@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum
+import math
 
 from hummbl_intel.taxonomy import CANONICAL_SURFACES, IntelligenceDiscipline
 
@@ -52,6 +53,30 @@ class SurfaceStatus:
     stale_threshold_hours: float = 24.0
     """Hours after which this surface is considered stale."""
 
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.event_count, bool)
+            or not isinstance(self.event_count, int)
+            or self.event_count < 0
+        ):
+            raise ValueError(
+                f"event_count must be a non-negative int, got {self.event_count!r}"
+            )
+        if (
+            isinstance(self.stale_threshold_hours, bool)
+            or not isinstance(self.stale_threshold_hours, (int, float))
+            or not math.isfinite(self.stale_threshold_hours)
+            or self.stale_threshold_hours <= 0
+        ):
+            raise ValueError(
+                "stale_threshold_hours must be a positive finite number, "
+                f"got {self.stale_threshold_hours!r}"
+            )
+
+    @staticmethod
+    def _as_utc(dt: datetime) -> datetime:
+        return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
     def is_stale(self, now: datetime | None = None) -> bool:
         """Check if this surface has exceeded its stale threshold.
 
@@ -62,8 +87,9 @@ class SurfaceStatus:
         """
         if self.last_collection is None:
             return False
-        now = now or datetime.now(UTC)
-        age = now - self.last_collection
+        now_utc = self._as_utc(now) if now is not None else datetime.now(UTC)
+        last_utc = self._as_utc(self.last_collection)
+        age = now_utc - last_utc
         return age > timedelta(hours=self.stale_threshold_hours)
 
 
@@ -133,7 +159,7 @@ class CollectionPostureReport:
         If any YELLOW, overall YELLOW. Otherwise GREEN.
         """
         statuses = [d.status for d in self.disciplines.values()]
-        if not statuses:
+        if not statuses or all(s == PostureStatus.BLACK for s in statuses):
             self.overall_status = PostureStatus.BLACK
         elif any(s == PostureStatus.RED for s in statuses):
             self.overall_status = PostureStatus.RED
@@ -165,7 +191,9 @@ class CollectionPostureReport:
 
             last_str = "never"
             if posture.last_full_collection:
-                age = datetime.now(UTC) - posture.last_full_collection
+                age = datetime.now(UTC) - SurfaceStatus._as_utc(
+                    posture.last_full_collection
+                )
                 mins = int(age.total_seconds() / 60)
                 if mins < 60:
                     last_str = f"{mins}m ago"

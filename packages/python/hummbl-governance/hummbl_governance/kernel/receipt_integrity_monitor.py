@@ -13,6 +13,7 @@ Schema: hummbl_governance/data/receipt_integrity_monitor.schema.json
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +29,22 @@ _SCHEMA_CACHE: dict[str, Any] | None = None
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
+
+
+def _parse_iso_utc(raw: Any) -> datetime | None:
+    """Parse an ISO-8601 timestamp into a timezone-aware UTC datetime."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def check_sequence(
@@ -53,10 +67,26 @@ def check_sequence(
     prev_seq = -1
 
     for receipt in receipts:
-        seq = receipt.get("sequence_id", 0)
-        if not isinstance(seq, int):
-            continue
         expected = prev_seq + 1
+        if not isinstance(receipt, dict):
+            gaps.append(
+                {
+                    "expected_sequence": expected,
+                    "found_sequence": None,
+                    "missing_count": 1,
+                }
+            )
+            continue
+        seq = receipt.get("sequence_id")
+        if isinstance(seq, bool) or not isinstance(seq, int):
+            gaps.append(
+                {
+                    "expected_sequence": expected,
+                    "found_sequence": seq,
+                    "missing_count": 1,
+                }
+            )
+            continue
         if seq != expected:
             gaps.append(
                 {
@@ -92,14 +122,46 @@ def check_hash_chain(
     broken_links: list[dict[str, Any]] = []
     prev_hash = ""
 
-    for receipt in receipts:
+    for idx, receipt in enumerate(receipts):
+        if not isinstance(receipt, dict):
+            broken_links.append(
+                {
+                    "receipt_id": "",
+                    "expected_prev_hash": prev_hash,
+                    "actual_prev_hash": None,
+                    "receipt_sequence": idx,
+                }
+            )
+            continue
+
         actual_prev = receipt.get("prev_receipt_hash", "")
         if actual_prev is None:
             actual_prev = ""
         current_hash = receipt.get("receipt_hash", "")
 
-        # First receipt: prev should be empty
-        if prev_hash == "" and actual_prev == "":
+        if not isinstance(current_hash, str) or not current_hash.strip():
+            broken_links.append(
+                {
+                    "receipt_id": receipt.get("receipt_id", ""),
+                    "expected_prev_hash": prev_hash,
+                    "actual_prev_hash": actual_prev,
+                    "receipt_sequence": receipt.get("sequence_id", idx),
+                }
+            )
+            prev_hash = ""
+            continue
+
+        # First receipt: prev_receipt_hash must be empty
+        if idx == 0:
+            if actual_prev != "":
+                broken_links.append(
+                    {
+                        "receipt_id": receipt.get("receipt_id", ""),
+                        "expected_prev_hash": "",
+                        "actual_prev_hash": actual_prev,
+                        "receipt_sequence": receipt.get("sequence_id", 0),
+                    }
+                )
             prev_hash = current_hash
             continue
 
@@ -109,7 +171,7 @@ def check_hash_chain(
                     "receipt_id": receipt.get("receipt_id", ""),
                     "expected_prev_hash": prev_hash,
                     "actual_prev_hash": actual_prev,
-                    "receipt_sequence": receipt.get("sequence_id", 0),
+                    "receipt_sequence": receipt.get("sequence_id", idx),
                 }
             )
 
@@ -140,16 +202,20 @@ def check_timestamps(
         return True, []
 
     anomalies: list[dict[str, Any]] = []
-    prev_ts: str | None = None
+    prev_ts_raw: str | None = None
+    prev_dt: datetime | None = None
 
     for receipt in receipts:
+        if not isinstance(receipt, dict):
+            continue
         ts = receipt.get("timestamp", "")
         seq = receipt.get("sequence_id", 0)
 
-        if not ts:
+        dt = _parse_iso_utc(ts)
+        if dt is None:
             continue
 
-        if prev_ts is not None and ts < prev_ts:
+        if prev_dt is not None and dt < prev_dt:
             anomalies.append(
                 {
                     "receipt_id": receipt.get("receipt_id", ""),
@@ -157,12 +223,13 @@ def check_timestamps(
                     "receipt_sequence": seq,
                     "receipt_timestamp": ts,
                     "expected_timestamp_range": {
-                        "earliest": prev_ts,
+                        "earliest": prev_ts_raw,
                     },
                 }
             )
 
-        prev_ts = ts
+        prev_ts_raw = ts
+        prev_dt = dt
 
     return len(anomalies) == 0, anomalies
 

@@ -49,7 +49,7 @@ def classify(observed: ClassificationInput) -> ClassificationResult:
 
     can_act = tier in {"ANI", "ASPI", "AGI", "ASI"}
     may_act = governance_status == "governed"
-    missing_stop = not observed.stop_or_rollback
+    missing_stop = observed.stop_or_rollback is not True
     must_stop = governance_status == "ungoverned" or missing_stop
     should_continue = can_act and may_act and not must_stop
 
@@ -99,7 +99,7 @@ def _classify_governance(
         "stop_or_rollback": observed.stop_or_rollback,
     }
 
-    missing = [name for name, present in controls.items() if not present]
+    missing = [name for name, present in controls.items() if present is not True]
     if not missing:
         return "governed", ["all_governance_gates_present"]
 

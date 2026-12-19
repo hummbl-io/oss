@@ -2,7 +2,7 @@
 
 **Research Focus:** Divergent frontier at the intersection of Synthetic Biology, Organoid Computing (OI), Brain-Computer Interfaces (BCI), and Runtime Neurorights Governance.  
 **Date:** August 2026  
-**Canonical Surfaces:** [`hummbl-medical`](https://github.com/hummbl-io/hummbl-medical), [`peptide-check`](https://github.com/hummbl-io/peptide-check), [`hummbl-cognition`](https://github.com/hummbl-io/hummbl-cognition)  
+**Canonical Surfaces:** [`hummbl-medical`](https://github.com/hummbl-io/hummbl-medical) (internal repo — fleet members only), [`peptide-check`](https://github.com/hummbl-io/peptide-check) (internal repo — fleet members only), [`hummbl-cognition`](https://github.com/hummbl-io/hummbl-cognition) (internal repo — fleet members only)  
 
 ---
 
@@ -37,7 +37,7 @@ While these technologies unlock revolutionary medical therapeutics, they create 
 - **The 2026 State-of-the-Art:**
   - Mandatory **Compute-Layer DNA Screening**: Synthesis providers require non-interactive cryptographic receipts (Proofs of Verification) demonstrating that the sequence passed a validated screening filter before DNA printers accept the job.
 - **Direct HUMMBL Mapping:**
-  - [`peptide-check`](https://github.com/hummbl-io/peptide-check) and `hummbl-medical` reflect this exact model: deterministic rule-based filters that validate peptide/protein claims and assert invariant safety before downstream synthesis execution.
+  - [`peptide-check`](https://github.com/hummbl-io/peptide-check) (internal repo — fleet members only) and `hummbl-medical` reflect this exact model: deterministic rule-based filters that validate peptide/protein claims and assert invariant safety before downstream synthesis execution.
 
 ---
 

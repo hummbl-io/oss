@@ -10,10 +10,13 @@ It never publishes or mutates the source artifact.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
+import os
 import re
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -50,7 +53,7 @@ def lingua_receipt(text: str) -> dict[str, object]:
         warnings.append("editorial-placeholder")
     if re.search(r"\bcitation needed\b|\[citation needed\]", text, re.IGNORECASE):
         warnings.append("citation-needed-marker")
-    if "http://" in text:
+    if re.search(r"http://", text, re.IGNORECASE):
         warnings.append("insecure-link")
     markdown_links = len(re.findall(r"\[[^\]]+\]\([^)]+\)", text))
     return {
@@ -194,13 +197,45 @@ def render_summary(bundle: dict[str, object]) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=str(path.parent),
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+
+def _parse_bool_flag(raw: str) -> bool:
+    val = raw.strip().lower()
+    if val in {"true", "1", "yes"}:
+        return True
+    if val in {"false", "0", "no"}:
+        return False
+    raise argparse.ArgumentTypeError(
+        f"invalid boolean value: {raw!r} (expected true/false)"
+    )
+
+
 def write_outputs(bundle: dict[str, object], output_dir: Path) -> tuple[Path, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / "release_gate_receipt.json"
     md_path = output_dir / "release_gate_summary.md"
-    json_path.write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n",
-                         encoding="utf-8")
-    md_path.write_text(render_summary(bundle), encoding="utf-8")
+    _atomic_write_text(
+        json_path,
+        json.dumps(bundle, indent=2, sort_keys=True, allow_nan=False) + "\n",
+    )
+    _atomic_write_text(md_path, render_summary(bundle))
     return json_path, md_path
 
 
@@ -212,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="write JSON and Markdown receipts to this directory")
     parser.add_argument("--external-target", action="store_true",
                         help="treat the artifact as intended for external publication")
-    parser.add_argument("--instructional-intent", type=lambda s: s.lower() != "false",
+    parser.add_argument("--instructional-intent", type=_parse_bool_flag,
                         default=True)
     args = parser.parse_args(argv)
 

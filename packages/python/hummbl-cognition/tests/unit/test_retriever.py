@@ -552,6 +552,184 @@ class TestSearchMemoryMd:
         assert len(results) == 1
         assert results[0].score == pytest.approx(0.6, abs=0.1)
 
+    def test_other_runtime_stores_are_searched(self, tmp_path):
+        """devin and grok notes are found and tagged; claude ids keep their form."""
+        claude = tmp_path / ".claude" / "projects" / "proj" / "memory"
+        claude.mkdir(parents=True)
+        (claude / "c.md").write_text("archived surface scavenge")
+        devin = tmp_path / ".devin" / "memories"
+        devin.mkdir(parents=True)
+        (devin / "d.md").write_text("archived surface scavenge only")
+        grok = tmp_path / ".grok" / "memory-v2" / "workspaces" / "w"
+        grok.mkdir(parents=True)
+        (grok / "g.md").write_text("archived surface noted")
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            results = r._search_memory_md("archived surface", limit=10)
+        by_runtime = {res.metadata["runtime"]: res.entry_id for res in results}
+        assert by_runtime == {
+            "claude-code": "memory:c.md",
+            "devin": "memory:devin:d.md",
+            "grok": "memory:grok:g.md",
+        }
+
+    def test_grok_raw_observations_and_archive_are_not_indexed(self, tmp_path):
+        ws = tmp_path / ".grok" / "memory-v2" / "workspaces" / "w"
+        for sub in ("observations/_inbox", "archive/batch_dream_1", "topics"):
+            (ws / sub).mkdir(parents=True)
+            (ws / sub / "n.md").write_text("archived surface")
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            files = {res.metadata["file"] for res in r._search_memory_md("archived surface", limit=10)}
+        assert files == {str(ws / "topics" / "n.md")}
+
+    def test_pi_memories_and_codex_memory_md_are_searched(self, tmp_path):
+        pi = tmp_path / ".pi" / "agent" / "memories"
+        pi.mkdir(parents=True)
+        (pi / "p.md").write_text("archived surface lesson")
+        codex = tmp_path / ".codex"
+        codex.mkdir()
+        (codex / "MEMORY.md").write_text("archived surface note")
+        (codex / "other.md").write_text("archived surface ignored")
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            ids = {res.entry_id for res in r._search_memory_md("archived surface", limit=10)}
+        assert ids == {"memory:pi:p.md", "memory:codex:MEMORY.md"}
+
+    def test_unreadable_store_does_not_fail_search(self, tmp_path):
+        """A store whose root probe raises is skipped; other stores still match."""
+        claude = tmp_path / ".claude" / "projects" / "proj" / "memory"
+        claude.mkdir(parents=True)
+        (claude / "c.md").write_text("archived surface scavenge")
+        grok_root = tmp_path / ".grok" / "memory-v2" / "workspaces"
+        grok_root.mkdir(parents=True)
+
+        real_is_dir = Path.is_dir
+
+        def is_dir(self):
+            if self == grok_root:
+                raise PermissionError("no traverse")
+            return real_is_dir(self)
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path), \
+                patch.object(Path, "is_dir", is_dir):
+            ids = {res.entry_id for res in r._search_memory_md("archived surface", limit=10)}
+        assert ids == {"memory:c.md"}
+
+    def test_unreadable_file_probe_is_skipped(self, tmp_path):
+        """A per-file is_file() error skips that file only."""
+        claude = tmp_path / ".claude" / "projects" / "proj" / "memory"
+        claude.mkdir(parents=True)
+        (claude / "bad.md").write_text("archived surface")
+        (claude / "good.md").write_text("archived surface")
+
+        real_is_file = Path.is_file
+
+        def is_file(self):
+            if self.name == "bad.md":
+                raise PermissionError("denied")
+            return real_is_file(self)
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path), \
+                patch.object(Path, "is_file", is_file):
+            ids = {res.entry_id for res in r._search_memory_md("archived surface", limit=10)}
+        assert ids == {"memory:good.md"}
+
+    def test_pi_package_docs_are_not_indexed(self, tmp_path):
+        docs = tmp_path / ".pi" / "agent" / "install" / "docs"
+        docs.mkdir(parents=True)
+        (docs / "readme.md").write_text("archived surface")
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            assert r._search_memory_md("archived surface", limit=10) == []
+
+    def test_agy_curated_knowledge_store_is_searched(self, tmp_path):
+        curated = tmp_path / ".gemini" / "antigravity" / "knowledge"
+        curated.mkdir(parents=True)
+        (curated / "MEMORY.md").write_text("archived surface agy decision")
+        brain = tmp_path / ".gemini" / "antigravity" / "brain" / "sess"
+        brain.mkdir(parents=True)
+        (brain / "chunk.md").write_text("archived surface raw chunk")
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            results = r._search_memory_md("archived surface", limit=10)
+        assert {res.entry_id: res.metadata["runtime"] for res in results} == {
+            "memory:agy:MEMORY.md": "agy",
+        }
+
+    def test_grok_nested_curated_scopes_are_indexed(self, tmp_path):
+        """Nested grok workspace scopes and their topics are indexed while raw dirs stay excluded."""
+        nested = tmp_path / ".grok" / "memory-v2" / "workspaces" / "org" / "repo"
+        (nested / "topics").mkdir(parents=True)
+        (nested / "MEMORY.md").write_text("nested scope curated decision")
+        (nested / "topics" / "design.md").write_text("nested scope curated topic")
+
+        deep = tmp_path / ".grok" / "memory-v2" / "workspaces" / "org" / "team" / "repo" / "topics" / "sub"
+        deep.mkdir(parents=True)
+        (deep / "note.md").write_text("nested scope deep curated note")
+
+        for raw_sub in ("observations/_inbox", "archive/batch_dream_7", "batch_dream_9"):
+            (nested / raw_sub).mkdir(parents=True)
+            (nested / raw_sub / "raw.md").write_text("nested scope raw intermediate")
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            results = r._search_memory_md("nested scope", limit=10)
+        files = {res.metadata["file"] for res in results}
+        assert files == {
+            str(nested / "MEMORY.md"),
+            str(nested / "topics" / "design.md"),
+            str(deep / "note.md"),
+        }
+        assert all(res.metadata["runtime"] == "grok" for res in results)
+
+    def test_memory_md_symlink_escape_is_blocked(self, tmp_path):
+        """Symlinks pointing outside a memory store root must not be read or indexed."""
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        secret = outside / "secret.md"
+        secret.write_text("symlink boundary secret token")
+
+        ws = tmp_path / ".grok" / "memory-v2" / "workspaces" / "w"
+        ws.mkdir(parents=True)
+        (ws / "legit.md").write_text("symlink boundary legit token")
+
+        file_link = ws / "escape.md"
+        dir_link = ws / "outside_dir"
+        try:
+            file_link.symlink_to(secret)
+            dir_link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("Symlink creation requires elevated privileges on this host")
+
+        r = OpenBrainRetriever(state_dir=tmp_path, index=MagicMock())
+        with patch.object(Path, "home", return_value=tmp_path):
+            results = r._search_memory_md("symlink boundary", limit=10)
+        files = {res.metadata["file"] for res in results}
+        assert files == {str(ws / "legit.md")}
+
+    def test_memory_md_symlinked_store_root_outside_home_is_blocked(self, tmp_path):
+        """A store root symlink pointing outside home must not be traversed."""
+        fake_home = tmp_path / "home"
+        fake_home.mkdir()
+        outside = tmp_path / "outside_store"
+        outside.mkdir()
+        (outside / "secret.md").write_text("root escape boundary token")
+
+        grok_v2 = fake_home / ".grok" / "memory-v2"
+        grok_v2.mkdir(parents=True)
+        try:
+            (grok_v2 / "workspaces").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("Symlink creation requires elevated privileges on this host")
+
+        r = OpenBrainRetriever(state_dir=fake_home, index=MagicMock())
+        with patch.object(Path, "home", return_value=fake_home):
+            assert r._search_memory_md("root escape boundary", limit=10) == []
+
 
 # ---------------------------------------------------------------------------
 # OpenBrainRetriever._search_bibliography

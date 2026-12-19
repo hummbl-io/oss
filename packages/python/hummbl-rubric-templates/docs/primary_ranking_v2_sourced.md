@@ -4,13 +4,13 @@
 **Author:** gemini (agent) / HUMMBL Governance Team  
 **Evaluation Standard:** LLL-C10 Verification-State Honesty Protocol  
 **Calibrated Rubric:** `docs/research/2026-09-25_rubric_v2_calibrated.md` / `templates/global-org-ranking.yaml`  
-**Receipt Path:** `primary_ranking_v2_sourced.md`  
+**Receipt Path:** `primary_ranking_v2_sourced.md`
 
 ---
 
 ## 1. Executive Summary & Epistemic Methodology
 
-This document delivers the empirical re-evaluation of **19 primary global AI governance organizations, regulatory bodies, standards institutions, and multilateral initiatives**. 
+This document delivers the empirical re-evaluation of **19 primary global AI governance organizations, regulatory bodies, standards institutions, and multilateral initiatives**.
 
 Under the HUMMBL **LLL-C10 Verification-State Honesty Protocol**:
 1. **Zero False Precision:** Every awarded score across the 7 calibrated axes is directly grounded in empirical indicators defined in `rubric_v2_calibrated.md`.

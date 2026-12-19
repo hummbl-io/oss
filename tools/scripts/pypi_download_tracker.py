@@ -29,7 +29,6 @@ import argparse
 import csv
 import datetime
 import json
-import os
 import statistics
 import sys
 import time
@@ -58,7 +57,7 @@ PYPISTATS_RECENT = "https://pypistats.org/api/packages/{pkg}/recent"
 PYPISTATS_OVERALL = "https://pypistats.org/api/packages/{pkg}/overall?mirrors=false"
 
 REQUEST_TIMEOUT = 15
-RATE_LIMIT_SLEEP = 2.5  # seconds between API calls (pypistats rate limits)
+RATE_LIMIT_SLEEP = 4.0  # seconds between API calls (pypistats rate limits)
 MAX_RETRIES = 3
 RETRY_BACKOFF_BASE = 5.0  # seconds; doubled each retry (5, 10, 20)
 
@@ -80,6 +79,8 @@ def _fetch_json(url: str) -> dict:
     (5s, 10s, 20s) on HTTP 429 (rate limited) or 5xx errors.
     Other errors raise immediately.
     """
+    if not url.startswith("https://"):
+        raise ValueError(f"Only https:// URLs are permitted, got {url!r}")
     last_exc: Exception | None = None
     for attempt in range(MAX_RETRIES + 1):
         req = urllib.request.Request(
@@ -87,7 +88,7 @@ def _fetch_json(url: str) -> dict:
             headers={"User-Agent": "hummbl-oss-pypi-tracker/1.0"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:  # nosec B310
                 return json.loads(resp.read())
         except urllib.error.HTTPError as e:
             if e.code == 429 or 500 <= e.code < 600:
@@ -135,7 +136,7 @@ def fetch_total(pkg: str) -> int:
         elif isinstance(entries, int):
             return entries
         return 0
-    except Exception:
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError):
         return -1  # unknown
 
 
@@ -175,7 +176,7 @@ def read_all_rows() -> list[dict]:
 
 
 def today_str() -> str:
-    return datetime.date.today().isoformat()
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
 def has_today_entry(rows: list[dict], package: str) -> bool:
@@ -200,7 +201,7 @@ def collect_today() -> None:
         try:
             d7, d30 = fetch_recent(pkg)
             print(f"  {pkg}: 7d={d7}, 30d={d30}", end="")
-        except Exception as e:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError) as e:
             print(f"  {pkg}: ERROR fetching recent stats: {e}")
             d7, d30 = -1, -1
 
@@ -210,7 +211,7 @@ def collect_today() -> None:
         try:
             total = fetch_total(pkg)
             print(f", window_sum={total}")
-        except Exception as e:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError) as e:
             print(f", window_sum=ERROR: {e}")
             total = -1
 

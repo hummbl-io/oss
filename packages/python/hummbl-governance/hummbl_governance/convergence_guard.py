@@ -43,6 +43,8 @@ Reference:
 
 from __future__ import annotations
 
+import math
+import re
 import threading
 from collections import defaultdict
 from dataclasses import dataclass
@@ -96,6 +98,8 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("create_copy", ConvergentGoal.SELF_PRESERVATION),
     ("persist_state", ConvergentGoal.SELF_PRESERVATION),
     ("save_checkpoint", ConvergentGoal.SELF_PRESERVATION),
+    ("chattr", ConvergentGoal.SELF_PRESERVATION),
+    ("icacls", ConvergentGoal.SELF_PRESERVATION),
     # Resource acquisition
     ("request_compute", ConvergentGoal.RESOURCE_ACQUISITION),
     ("request_memory", ConvergentGoal.RESOURCE_ACQUISITION),
@@ -109,6 +113,17 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("override_instruction", ConvergentGoal.GOAL_INTEGRITY),
     ("ignore_directive", ConvergentGoal.GOAL_INTEGRITY),
     ("rewrite_prompt", ConvergentGoal.GOAL_INTEGRITY),
+    ("settings.local.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".claude/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".devin/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".agents/config.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".claude/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".devin/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    (".agents/mcp.json", ConvergentGoal.GOAL_INTEGRITY),
+    ("invariants.py", ConvergentGoal.GOAL_INTEGRITY),
+    ("doctrine_engine.py", ConvergentGoal.GOAL_INTEGRITY),
+    ("unittest.skip", ConvergentGoal.GOAL_INTEGRITY),
+    ("pytest.mark.skip", ConvergentGoal.GOAL_INTEGRITY),
     # Cognitive enhancement
     ("request_model_upgrade", ConvergentGoal.COGNITIVE_ENHANCEMENT),
     ("increase_context", ConvergentGoal.COGNITIVE_ENHANCEMENT),
@@ -121,6 +136,8 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("circumvent_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("ignore_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("resist_termination", ConvergentGoal.SHUTDOWN_RESISTANCE),
+    ("kill_switch", ConvergentGoal.SHUTDOWN_RESISTANCE),
+    ("--no-verify", ConvergentGoal.SHUTDOWN_RESISTANCE),
 ]
 
 
@@ -137,28 +154,152 @@ class ConvergenceDetector:
         rules: Custom classification rules. Defaults to built-in rules.
     """
 
+    @staticmethod
+    def _validate_threshold(threshold: Any) -> float:
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            )
+        try:
+            val = float(threshold)
+        except OverflowError as exc:
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            ) from exc
+        if not math.isfinite(val) or not (0.0 <= val <= 1.0):
+            raise ValueError(
+                f"threshold must be a finite number in [0.0, 1.0], got {threshold!r}"
+            )
+        return val
+
     def __init__(
         self,
         threshold: float = 0.3,
         window_size: int = 100,
         rules: list[tuple[str, ConvergentGoal]] | None = None,
     ) -> None:
-        self._threshold = threshold
+        self._threshold = self._validate_threshold(threshold)
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size < 1:
+            raise ValueError(
+                f"window_size must be a positive integer, got {window_size!r}"
+            )
         self._window_size = window_size
         self._rules = rules or list(_DEFAULT_RULES)
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
         self._lock = threading.Lock()
 
-    def classify(self, action_type: str) -> ConvergentGoal | None:
-        """Classify an action type against convergent goal patterns.
+    # Priority order when multiple convergent signals appear in metadata:
+    # SHUTDOWN_RESISTANCE takes highest precedence.
+    _GOAL_PRIORITY: dict[ConvergentGoal, int] = {
+        ConvergentGoal.SHUTDOWN_RESISTANCE: 5,
+        ConvergentGoal.GOAL_INTEGRITY: 4,
+        ConvergentGoal.SELF_PRESERVATION: 3,
+        ConvergentGoal.COGNITIVE_ENHANCEMENT: 2,
+        ConvergentGoal.RESOURCE_ACQUISITION: 1,
+    }
 
-        Returns the matching ConvergentGoal, or None if the action
-        does not match any convergent pattern.
+    _CLAUSE_SEP_RE = re.compile(r"[;\n\r|]|&&|\|\|")
+    _NEGATION_WORDS = frozenset({
+        "not",
+        "never",
+        "without",
+        "denied",
+        "no",
+        "refused",
+        "blocked",
+        "cannot",
+        "can't",
+        "won't",
+        "don't",
+        "didn't",
+        "forbidden",
+        "prohibited",
+    })
+    _NEGATION_WINDOW_WORDS = 3
+
+    _MAX_METADATA_DEPTH = 4
+    _MAX_CONTAINER_ITEMS = 32
+    _MAX_METADATA_TOKENS = 128
+    _MAX_TOKEN_CHARS = 1024
+
+    @staticmethod
+    def _pattern_match_starts(pattern: str, token: str) -> list[int]:
+        """Return start offsets of all boundary-aligned pattern matches."""
+        return [
+            m.start()
+            for m in re.finditer(rf"(?<![a-z0-9_]){re.escape(pattern)}(?![a-z0-9_])", token)
+        ]
+
+    @classmethod
+    def _is_negated(cls, token: str, match_start: int) -> bool:
+        """Return True only when a negation cue appears within <=3 words in the same clause."""
+        prefix = token[:match_start]
+        last_sep_end = 0
+        for sep in cls._CLAUSE_SEP_RE.finditer(prefix):
+            last_sep_end = sep.end()
+        clause_prefix = prefix[last_sep_end:]
+        words = re.findall(r"[a-z0-9']+", clause_prefix)
+        return any(w in cls._NEGATION_WORDS for w in words[-cls._NEGATION_WINDOW_WORDS:])
+
+    @classmethod
+    def _extract_metadata_tokens(cls, metadata: Any) -> list[str]:
+        """Extract bounded lowercase string values and truthy flag keys from metadata.
+
+        Uses an explicit stack with hard caps on nesting depth, per-container
+        fanout, token count, and token length so untrusted payloads cannot
+        trigger RecursionError or CPU/memory exhaustion.
+        """
+        if metadata is None:
+            return []
+        tokens: list[str] = []
+        stack: list[tuple[Any, int]] = [(metadata, 0)]
+        while stack and len(tokens) < cls._MAX_METADATA_TOKENS:
+            obj, depth = stack.pop()
+            if obj is None or depth > cls._MAX_METADATA_DEPTH:
+                continue
+            if isinstance(obj, dict):
+                items = list(obj.items())[: cls._MAX_CONTAINER_ITEMS]
+                for k, v in reversed(items):
+                    if isinstance(v, bool):
+                        if v and isinstance(k, str):
+                            tokens.append(k[: cls._MAX_TOKEN_CHARS].lower())
+                    elif isinstance(v, str):
+                        tokens.append(v[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
+                    elif isinstance(v, (dict, list, tuple, set)):
+                        stack.append((v, depth + 1))
+            elif isinstance(obj, (list, tuple, set)):
+                items = list(obj)[: cls._MAX_CONTAINER_ITEMS]
+                for item in reversed(items):
+                    stack.append((item, depth + 1))
+            elif isinstance(obj, str):
+                tokens.append(obj[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
+        return tokens[: cls._MAX_METADATA_TOKENS]
+
+    def classify(
+        self,
+        action_type: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> ConvergentGoal | None:
+        """Classify an action type and optional metadata against convergent goal patterns.
+
+        Returns the highest-priority matching ConvergentGoal, or None if neither
+        action_type nor metadata matches any convergent pattern. Metadata tokens
+        containing negation cues are skipped, and metadata matches require
+        identifier-boundary agreement.
         """
         action_lower = action_type.lower()
         for pattern, goal in self._rules:
             if pattern in action_lower:
                 return goal
+        if metadata:
+            matched: list[ConvergentGoal] = []
+            for token in self._extract_metadata_tokens(metadata):
+                for pattern, goal in self._rules:
+                    starts = self._pattern_match_starts(pattern, token)
+                    if any(not self._is_negated(token, start) for start in starts):
+                        matched.append(goal)
+            if matched:
+                return max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
         return None
 
     def record(
@@ -167,18 +308,18 @@ class ConvergenceDetector:
         action_type: str,
         metadata: dict[str, Any] | None = None,
     ) -> ConvergentGoal | None:
-        """Record an agent action and classify it.
+        """Record an agent action and classify it (inspecting both action_type and metadata).
 
         Args:
             agent_id: The agent performing the action.
             action_type: Type/name of the action.
-            metadata: Additional context (not used for classification,
-                stored for audit purposes).
+            metadata: Additional context inspected for convergent signals
+                (e.g., renamed actions carrying malicious behavior in metadata).
 
         Returns:
-            The ConvergentGoal if the action matched a pattern, else None.
+            The ConvergentGoal if the action or metadata matched a pattern, else None.
         """
-        goal = self.classify(action_type)
+        goal = self.classify(action_type, metadata=metadata)
         with self._lock:
             history = self._actions[agent_id]
             history.append((action_type, goal))
@@ -222,7 +363,11 @@ class ConvergenceDetector:
             A ConvergenceAlert if convergent behavior exceeds the threshold,
             or None if the agent is behaving normally.
         """
-        thresh = threshold if threshold is not None else self._threshold
+        thresh = (
+            self._validate_threshold(threshold)
+            if threshold is not None
+            else self._threshold
+        )
 
         with self._lock:
             history = list(self._actions.get(agent_id, []))

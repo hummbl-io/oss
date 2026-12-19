@@ -23,10 +23,13 @@ The Kernel verifies scope and limit before permitting exercise.
 from __future__ import annotations
 
 import json
+import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from hummbl_governance._types import resolve_within
 from hummbl_governance.regulatory_context import RegulatoryContext
 
 
@@ -96,6 +99,13 @@ class AuthorityEngine:
         self, policy: dict[str, Any], role_id: str, authority: str, context: dict[str, Any]
     ) -> AuthorityCheck:
         """Check authority against the structured JSON policy."""
+        if not isinstance(role_id, str) or not role_id.strip():
+            return AuthorityCheck(
+                permitted=False,
+                reason=f"Invalid role_id: {role_id!r}",
+            )
+        if not isinstance(context, dict):
+            context = {}
         roles = policy.get("roles", {})
         role_def = roles.get(role_id)
         if role_def is None:
@@ -188,6 +198,112 @@ class AuthorityEngine:
                 return class_name
         return None
 
+    @staticmethod
+    def _normalize_key(phrase: str) -> str:
+        """Normalize a natural-language prerequisite phrase to a snake_case key.
+
+        Strips leading articles (a/an/the) and trailing provenance clauses
+        (e.g. 'recorded by ...', 'signed by ...', 'approved by ...') so verbose
+        policy limits map to canonical context keys.
+        """
+        import re
+
+        text = phrase.strip().lower()
+        text = re.sub(
+            r"\s+(?:recorded|signed|approved|verified|issued|granted|authored)\s+by\b.*$",
+            "",
+            text,
+        )
+        text = re.sub(r"^(?:a|an|the)\s+", "", text.strip())
+        cleaned = re.sub(r"[^a-z0-9]+", "_", text).strip("_")
+        return cleaned
+
+    _AFFIRMATIVE_TOKENS = frozenset({
+        "true",
+        "yes",
+        "approved",
+        "granted",
+        "confirmed",
+        "verified",
+        "signed",
+        "ok",
+        "1",
+    })
+
+    _NON_AFFIRMATIVE_TOKENS = frozenset({
+        "false",
+        "no",
+        "none",
+        "null",
+        "denied",
+        "deny",
+        "revoked",
+        "revoke",
+        "pending",
+        "rejected",
+        "reject",
+        "expired",
+        "blocked",
+        "failed",
+        "fail",
+        "withdrawn",
+        "cancelled",
+        "canceled",
+        "invalid",
+        "unknown",
+        "unapproved",
+        "unverified",
+    })
+
+    @classmethod
+    def _is_affirmative_value(cls, val: Any) -> bool:
+        """Return True only for an explicit affirmative token or structured receipt."""
+        import re
+
+        if val is True:
+            return True
+        if val is False or val is None:
+            return False
+        if isinstance(val, dict):
+            if not val:
+                return False
+            status_keys = [k for k in ("status", "state", "verdict") if k in val]
+            if status_keys:
+                return all(cls._is_affirmative_value(val[k]) for k in status_keys)
+            return any(cls._is_affirmative_value(v) for v in val.values())
+        if isinstance(val, str):
+            s = val.strip().lower()
+            if not s:
+                return False
+            if s in cls._AFFIRMATIVE_TOKENS:
+                return True
+            if re.fullmatch(
+                r"(?:decision|receipt|rcpt|approval|signoff|ticket|pr|sha256|commit)[-:#/][a-z0-9._:/-]+",
+                s,
+            ):
+                suffix = re.split(r"[-:#/]", s, maxsplit=1)[1]
+                tokens = set(re.split(r"[^a-z0-9]+", suffix))
+                if any(ch.isdigit() for ch in suffix) and not (tokens & cls._NON_AFFIRMATIVE_TOKENS):
+                    return True
+            return False
+        return False
+
+    def _has_structured_requirement(self, context: dict[str, Any], required: str) -> bool:
+        """Check whether context carries an explicit affirmative key for `required`."""
+        req_key = self._normalize_key(required)
+        if not req_key:
+            return False
+        candidate_keys = (
+            req_key,
+            f"{req_key}_receipt",
+            f"{req_key}_granted",
+            f"{req_key}_verified",
+        )
+        for k in candidate_keys:
+            if k in context and self._is_affirmative_value(context[k]):
+                return True
+        return False
+
     def _check_structured_limit(
         self, limit: str, authority_class: str, context: dict[str, Any]
     ) -> str | None:
@@ -195,27 +311,46 @@ class AuthorityEngine:
 
         Returns violation description or None if no violation.
 
-        Limits are only checked when they reference the current authority_class.
-        For example, "cannot authorize HIGH without operator DECISION" only
-        fires when authority_class is HIGH.
+        Enforces:
+        - Class-agnostic numeric caps ("must not exceed <N> <metric>").
+        - Class-scoped "cannot authorize <CLASS> without <requirement>" rules,
+          including operator DECISION receipts, two-person receipts, and any
+          arbitrary named prerequisite (fail-closed if missing from context).
         """
+        import re
+
         limit_lower = limit.lower()
-        # Only check limits that reference the current authority class
-        # e.g. "cannot authorize HIGH without..." only applies to HIGH mutations
-        # e.g. "cannot authorize CRITICAL without..." only applies to CRITICAL mutations
+
+        # 1. Class-agnostic numeric ceiling: "must not exceed <N> <metric>"
+        m_cap = re.search(r"must not exceed\s+(\d+(?:\.\d+)?)\s+([a-z0-9_ ]+)", limit_lower)
+        if m_cap:
+            cap_val = float(m_cap.group(1))
+            metric_key = self._normalize_key(m_cap.group(2))
+            if metric_key in context:
+                raw_val = context[metric_key]
+                if isinstance(raw_val, bool) or not isinstance(raw_val, (int, float)):
+                    return f"Invalid non-numeric metric for limit {metric_key}: {raw_val!r}"
+                fval = float(raw_val)
+                if not math.isfinite(fval):
+                    return f"Non-finite metric for limit {metric_key}: {raw_val!r}"
+                if fval > cap_val:
+                    return f"Numeric limit exceeded: {metric_key}={raw_val} > {cap_val:g}"
+
+        # 2. Class-scoped prerequisite rules: "cannot authorize <CLASS> without <Y>"
         class_lower = authority_class.lower()
         if class_lower not in limit_lower:
-            # This limit doesn't reference the current class — skip it
             return None
-        # "cannot authorize X without Y"
         if "without" in limit_lower:
             required = limit.split("without")[-1].strip().rstrip(".")
-            # Check if the required condition is met
-            if "operator decision" in required.lower():
-                if not context.get("operator_decision_receipt"):
+            req_lower = required.lower()
+            if "operator decision" in req_lower:
+                if not self._is_affirmative_value(context.get("operator_decision_receipt")):
                     return f"Missing required condition: {required}"
-            if "two-person" in required.lower():
-                if not context.get("second_approver_receipt"):
+            elif "two-person" in req_lower:
+                if not self._is_affirmative_value(context.get("second_approver_receipt")):
+                    return f"Missing required condition: {required}"
+            else:
+                if not self._has_structured_requirement(context, required):
                     return f"Missing required condition: {required}"
         return None
 
@@ -227,14 +362,21 @@ class AuthorityEngine:
         role_charters_dir: Path | None,
     ) -> AuthorityCheck:
         """Fallback: check authority against markdown charter files."""
-        charter_path = (role_charters_dir or Path("_internal/governance/ai-roles")) / f"{role_id}.md"
+        base_dir = role_charters_dir or Path("_internal/governance/ai-roles")
+        try:
+            charter_path = resolve_within(base_dir, role_id, suffix=".md", field="role_id")
+        except ValueError as exc:
+            return AuthorityCheck(
+                permitted=False,
+                reason=str(exc),
+            )
         if not charter_path.exists():
             return AuthorityCheck(
                 permitted=False,
                 reason=f"Role charter not found: {role_id}",
             )
 
-        charter_text = charter_path.read_text()
+        charter_text = charter_path.read_text(encoding="utf-8")
         authority_section = self._extract_authority_section(charter_text, authority)
 
         if not authority_section:
@@ -281,16 +423,17 @@ class AuthorityEngine:
         return {}
 
     def _check_limit(self, context: dict[str, Any], limit: str) -> str | None:
-        """Check if context violates limit. Returns violation description or None."""
+        """Check if context violates a legacy charter limit (fail-closed structured lookup).
+
+        Rejects substring matching over ``str(context)`` so negated prose like
+        ``{"note": "no approval needed"}`` cannot satisfy ``without approval``.
+        """
         if not limit:
             return None
-        # Simple limit checks
-        if "cannot" in limit.lower():
-            # Parse "cannot X without Y"
-            if "without" in limit.lower():
-                required = limit.split("without")[-1].strip()
-                if required.lower() not in str(context).lower():
-                    return f"Missing required condition: {required}"
+        if "cannot" in limit.lower() and "without" in limit.lower():
+            required = limit.split("without")[-1].strip().rstrip(".")
+            if not self._has_structured_requirement(context, required):
+                return f"Missing required condition: {required}"
         return None
 
     def log_exercise(
@@ -314,17 +457,27 @@ class AuthorityEngine:
             "limit": check.limit,
             "receipt_id": receipt_id,
         }
+        self.exercise_log.parent.mkdir(parents=True, exist_ok=True)
         with open(self.exercise_log, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
 
     def list_exercises(self, agent_id: str | None = None) -> list[dict[str, Any]]:
         """List authority exercises, optionally filtered by agent."""
         if not self.exercise_log.exists():
             return []
         exercises = []
-        for line in self.exercise_log.read_text().strip().split("\n"):
-            if line:
+        for line in self.exercise_log.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
                 entry = json.loads(line)
-                if agent_id is None or entry.get("agent_id") == agent_id:
-                    exercises.append(entry)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if agent_id is None or entry.get("agent_id") == agent_id:
+                exercises.append(entry)
         return exercises

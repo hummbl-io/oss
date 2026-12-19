@@ -27,10 +27,204 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+
+
+# ---------------------------------------------------------------------------
+# Signature algorithm dispatch (crypto-agility for ADR-031 / PQC migration)
+# ---------------------------------------------------------------------------
+
+DEFAULT_SIGNATURE_ALGORITHM = "ed25519"
+ED25519_V2_SIGNATURE_ALGORITHM = "ed25519-v2"
+RESERVED_PQC_ALGORITHMS: frozenset[str] = frozenset({"ml-dsa-65", "ed25519+ml-dsa-65"})
+
+_SignerFn = Callable[[bytes, bytes], bytes]
+_VerifierFn = Callable[[bytes, bytes, bytes], bool]
+
+
+def _ed25519_sign(private_key_bytes: bytes, content: bytes) -> bytes:
+    """Sign content with a raw 32-byte Ed25519 private key."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.from_private_bytes(private_key_bytes)
+    return key.sign(content)
+
+
+def _ed25519_verify(public_key_bytes: bytes, signature: bytes, content: bytes) -> bool:
+    """Verify an Ed25519 signature over content."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    try:
+        key = Ed25519PublicKey.from_public_bytes(public_key_bytes)
+        key.verify(signature, content)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
+_SIGNATURE_LOCK = threading.Lock()
+_BUILTIN_SIGNATURE_ALGORITHMS: frozenset[str] = frozenset(
+    {DEFAULT_SIGNATURE_ALGORITHM, ED25519_V2_SIGNATURE_ALGORITHM}
+)
+_SIGNATURE_ALGORITHMS: dict[str, tuple[_SignerFn, _VerifierFn]] = {
+    DEFAULT_SIGNATURE_ALGORITHM: (_ed25519_sign, _ed25519_verify),
+    ED25519_V2_SIGNATURE_ALGORITHM: (_ed25519_sign, _ed25519_verify),
+}
+
+
+def _mldsa65_sign(private_key_bytes: bytes, content: bytes) -> bytes:
+    """Sign content with a raw 32-byte FIPS 204 ML-DSA-65 seed (requires cryptography>=50)."""
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+
+    loader = getattr(mldsa.MLDSA65PrivateKey, "from_seed_bytes", None) or getattr(
+        mldsa.MLDSA65PrivateKey, "from_private_bytes"
+    )
+    key = loader(private_key_bytes)
+    return key.sign(content)
+
+
+def _mldsa65_verify(public_key_bytes: bytes, signature: bytes, content: bytes) -> bool:
+    """Verify a FIPS 204 ML-DSA-65 signature over content (requires cryptography>=50)."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+
+    try:
+        key = mldsa.MLDSA65PublicKey.from_public_bytes(public_key_bytes)
+        key.verify(signature, content)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
+def _hybrid_ed25519_mldsa65_sign(private_key_bytes: bytes, content: bytes) -> bytes:
+    """Sign content with concatenated (32-byte Ed25519 || ML-DSA-65) private keys."""
+    if len(private_key_bytes) <= 32:
+        raise ValueError("Hybrid ed25519+ml-dsa-65 private key must exceed 32 bytes")
+    ed_sig = _ed25519_sign(private_key_bytes[:32], content)
+    pq_sig = _mldsa65_sign(private_key_bytes[32:], content)
+    return ed_sig + pq_sig
+
+
+def _hybrid_ed25519_mldsa65_verify(
+    public_key_bytes: bytes, signature: bytes, content: bytes
+) -> bool:
+    """Verify concatenated (64-byte Ed25519 || ML-DSA-65) hybrid signature (both must pass)."""
+    if len(public_key_bytes) <= 32 or len(signature) <= 64:
+        return False
+    return _ed25519_verify(public_key_bytes[:32], signature[:64], content) and _mldsa65_verify(
+        public_key_bytes[32:], signature[64:], content
+    )
+
+
+def register_builtin_pqc_algorithms(*, overwrite: bool = False) -> tuple[str, ...]:
+    """Opt-in registration of built-in FIPS 204 ML-DSA-65 and hybrid providers.
+
+    Requires ``cryptography`` with ``cryptography.hazmat.primitives.asymmetric.mldsa``
+    support (e.g., ``cryptography>=50``). Kept opt-in so reserved PQC algorithms fail
+    closed unless a deployment explicitly activates PQC signing/verification.
+    """
+    from cryptography.hazmat.primitives.asymmetric import mldsa  # noqa: F401
+
+    if not hasattr(mldsa, "MLDSA65PrivateKey"):
+        raise ImportError("Installed cryptography package does not expose MLDSA65PrivateKey")
+
+    register_signature_algorithm("ml-dsa-65", _mldsa65_sign, _mldsa65_verify, overwrite=overwrite)
+    register_signature_algorithm(
+        "ed25519+ml-dsa-65",
+        _hybrid_ed25519_mldsa65_sign,
+        _hybrid_ed25519_mldsa65_verify,
+        overwrite=overwrite,
+    )
+    return ("ml-dsa-65", "ed25519+ml-dsa-65")
+
+
+def supported_signature_algorithms() -> frozenset[str]:
+    """Return the set of currently registered STH/witness signature algorithms."""
+    with _SIGNATURE_LOCK:
+        return frozenset(_SIGNATURE_ALGORITHMS)
+
+
+def register_signature_algorithm(
+    name: str,
+    signer: _SignerFn,
+    verifier: _VerifierFn,
+    *,
+    overwrite: bool = False,
+) -> None:
+    """Register a pluggable signature algorithm for STH and witness cosigning.
+
+    Enables crypto-agile rollout of FIPS 204 (ML-DSA) or hybrid schemes
+    without changing SignedTreeHead/WitnessCosignature structure.
+
+    Args:
+        name: Non-empty algorithm identifier (e.g., ``"ml-dsa-65"``).
+        signer: Callable ``(private_key_bytes, content) -> signature_bytes``.
+        verifier: Callable ``(public_key_bytes, signature_bytes, content) -> bool``.
+        overwrite: If ``False`` (default), refuse to overwrite an already-registered
+            algorithm name to prevent accidental or malicious shadowing.
+
+    Raises:
+        ValueError: If ``name`` is blank, contains whitespace, attempts to
+            override the built-in ``"ed25519"`` provider, or is already
+            registered when ``overwrite=False``.
+    """
+    if not isinstance(name, str) or not name or any(ch.isspace() for ch in name):
+        raise ValueError(f"Invalid signature algorithm name: {name!r}")
+    if name in _BUILTIN_SIGNATURE_ALGORITHMS:
+        raise ValueError(f"Cannot override built-in signature algorithm {name!r}")
+    with _SIGNATURE_LOCK:
+        if name in _SIGNATURE_ALGORITHMS and not overwrite:
+            raise ValueError(
+                f"Signature algorithm {name!r} is already registered; "
+                "pass overwrite=True to replace it."
+            )
+        _SIGNATURE_ALGORITHMS[name] = (signer, verifier)
+
+
+def unregister_signature_algorithm(name: str) -> bool:
+    """Unregister a previously registered custom signature algorithm.
+
+    Refuses to remove the built-in ``"ed25519"`` provider.
+
+    Returns:
+        True if the algorithm was removed, False if it was not registered.
+
+    Raises:
+        ValueError: If ``name`` is ``"ed25519"``.
+    """
+    if name in _BUILTIN_SIGNATURE_ALGORITHMS:
+        raise ValueError(f"Cannot unregister built-in signature algorithm {name!r}")
+    with _SIGNATURE_LOCK:
+        return _SIGNATURE_ALGORITHMS.pop(name, None) is not None
+
+
+def _get_signer(signature_algorithm: str) -> _SignerFn:
+    with _SIGNATURE_LOCK:
+        entry = _SIGNATURE_ALGORITHMS.get(signature_algorithm)
+        supported = sorted(_SIGNATURE_ALGORITHMS)
+    if entry is None:
+        if signature_algorithm in RESERVED_PQC_ALGORITHMS:
+            raise ValueError(
+                f"Signature algorithm {signature_algorithm!r} is reserved for PQC "
+                "migration but no provider is registered. Register one via "
+                "register_signature_algorithm()."
+            )
+        raise ValueError(
+            f"Unsupported signature algorithm: {signature_algorithm!r}. "
+            f"Supported: {supported}"
+        )
+    return entry[0]
+
+
+def _get_verifier(signature_algorithm: str) -> _VerifierFn | None:
+    with _SIGNATURE_LOCK:
+        entry = _SIGNATURE_ALGORITHMS.get(signature_algorithm)
+    return entry[1] if entry is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +441,8 @@ def verify_inclusion_proof(
         return proof_idx == len(proof) and computed == root_hash
 
     # Original behavior (correct for power-of-2 trees).
+    if isinstance(leaf_index, bool) or not isinstance(leaf_index, int) or leaf_index < 0:
+        return False
     for sibling in proof:
         if idx % 2 == 0:
             # Leaf is a left child: sibling is on the right
@@ -255,7 +451,8 @@ def verify_inclusion_proof(
             # Leaf is a right child: sibling is on the left
             computed = _interior_hash(sibling, computed)
         idx = idx // 2
-    return computed == root_hash
+    # Require full index exhaustion so high bits of leaf_index cannot be ignored.
+    return idx == 0 and computed == root_hash
 
 
 # ---------------------------------------------------------------------------
@@ -271,8 +468,9 @@ class SignedTreeHead:
         tree_size: Number of entries in the tree.
         timestamp: Unix timestamp (seconds) when the STH was created.
         root_hash: The Merkle root hash (hex).
-        signature: Ed25519 signature over (tree_size || timestamp || root_hash).
+        signature: Base64-encoded signature over the STH signed content.
         key_id: Identifier of the signing key.
+        signature_algorithm: Signature algorithm identifier (default ``"ed25519"``).
     """
 
     tree_size: int
@@ -280,85 +478,130 @@ class SignedTreeHead:
     root_hash: str
     signature: str
     key_id: str
+    signature_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM
 
 
-def _sth_signed_content(tree_size: int, timestamp: int, root_hash: str) -> bytes:
+def _sth_signed_content(
+    tree_size: int,
+    timestamp: int,
+    root_hash: str,
+    signature_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
+) -> bytes:
     """Build the bytes signed/verified for a Signed Tree Head.
 
-    The signed content is: str(tree_size) || str(timestamp) || root_hash
-    encoded as UTF-8.
+    For ``"ed25519"`` (v1 legacy format), returns
+    ``str(tree_size) || str(timestamp) || root_hash`` encoded as UTF-8 so
+    existing Ed25519 STHs verify unchanged.
+
+    For any non-Ed25519 algorithm (e.g., ML-DSA / hybrid), binds the algorithm
+    name and newline-delimited fields to prevent algorithm-substitution and
+    concatenation ambiguity.
 
     Args:
         tree_size: Number of entries in the tree.
         timestamp: Unix timestamp (seconds).
         root_hash: Merkle root hash (hex).
+        signature_algorithm: Algorithm identifier used for signing/verification.
 
     Returns:
         The bytes to sign/verify.
     """
-    return f"{tree_size}{timestamp}{root_hash}".encode("utf-8")
+    if signature_algorithm == DEFAULT_SIGNATURE_ALGORITHM:
+        return f"{tree_size}{timestamp}{root_hash}".encode("utf-8")
+    return json.dumps(
+        {
+            "alg": signature_algorithm,
+            "root_hash": root_hash,
+            "timestamp": timestamp,
+            "tree_size": tree_size,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
 
 
 def sign_tree_head(
     tree: MerkleTree,
     private_key_bytes: bytes,
     key_id: str,
+    *,
+    signature_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> SignedTreeHead:
     """Create a Signed Tree Head for a Merkle tree.
 
-    Signs (tree_size || timestamp || root_hash) with Ed25519.
+    Dispatches signing through the registered signature algorithm table
+    (default ``"ed25519"``). Fails closed with ``ValueError`` on unknown or
+    unregistered algorithms.
 
     Args:
         tree: The Merkle tree to sign.
-        private_key_bytes: Raw 32-byte Ed25519 private key.
+        private_key_bytes: Raw private key bytes for ``signature_algorithm``.
         key_id: Identifier of the signing key.
+        signature_algorithm: Registered algorithm identifier (default ``"ed25519"``).
 
     Returns:
-        A SignedTreeHead with the Ed25519 signature (base64-encoded).
+        A SignedTreeHead with the base64-encoded signature and algorithm tag.
 
     Raises:
-        ImportError: If the cryptography package is not installed.
+        ValueError: If ``signature_algorithm`` is unsupported or unregistered.
+        ImportError: If the algorithm's optional dependency (e.g., cryptography)
+            is not installed.
     """
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-    key = Ed25519PrivateKey.from_private_bytes(private_key_bytes)
+    signer = _get_signer(signature_algorithm)
     tree_size = tree.size()
     timestamp = int(time.time())
     root = tree.root_hash()
-    content = _sth_signed_content(tree_size, timestamp, root)
-    sig = key.sign(content)
+    content = _sth_signed_content(tree_size, timestamp, root, signature_algorithm)
+    sig = signer(private_key_bytes, content)
     return SignedTreeHead(
         tree_size=tree_size,
         timestamp=timestamp,
         root_hash=root,
         signature=base64.b64encode(sig).decode("ascii"),
         key_id=key_id,
+        signature_algorithm=signature_algorithm,
     )
 
 
 def verify_tree_head(
     sth: SignedTreeHead,
     public_key_bytes: bytes,
+    *,
+    expected_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> bool:
-    """Verify a Signed Tree Head's Ed25519 signature.
+    """Verify a Signed Tree Head's signature.
+
+    Pins verification to ``expected_algorithm`` (default ``"ed25519"``) so
+    callers cannot be downgraded to another registered algorithm chosen by the
+    presenter. Fails closed (returns ``False``) on algorithm mismatch or
+    unknown/unregistered algorithms.
 
     Args:
         sth: The Signed Tree Head to verify.
-        public_key_bytes: Raw 32-byte Ed25519 public key.
+        public_key_bytes: Raw public key bytes for ``expected_algorithm``.
+        expected_algorithm: Required algorithm identifier (default ``"ed25519"``).
+            Callers verifying non-Ed25519 STHs must pass the expected algorithm
+            explicitly.
 
     Returns:
         True if the signature is valid, False otherwise.
     """
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    if not expected_algorithm or sth.signature_algorithm != expected_algorithm:
+        return False
+
+    verifier = _get_verifier(sth.signature_algorithm)
+    if verifier is None:
+        return False
 
     try:
-        key = Ed25519PublicKey.from_public_bytes(public_key_bytes)
-        sig = base64.b64decode(sth.signature)
-        content = _sth_signed_content(sth.tree_size, sth.timestamp, sth.root_hash)
-        key.verify(sig, content)
-        return True
-    except (InvalidSignature, ValueError, Exception):
+        sig = base64.b64decode(sth.signature, validate=True)
+        content = _sth_signed_content(
+            sth.tree_size, sth.timestamp, sth.root_hash, sth.signature_algorithm
+        )
+        return bool(verifier(public_key_bytes, sig, content))
+    except ImportError:
+        raise
+    except Exception:
         return False
 
 
@@ -497,8 +740,10 @@ def verify_consistency_proof(
     Returns:
         True if the proof is valid, False otherwise.
     """
+    if old_size < 0 or new_size < 0:
+        return False
     if old_size == 0:
-        return len(proof) == 0
+        return old_root == _empty_root() and len(proof) == 0
     if old_size > new_size:
         return False
     if old_size == new_size:
@@ -525,41 +770,44 @@ def verify_consistency_proof(
     if len(proof) != len(all_sizes):
         return False
 
-    # Phase 1: Reconstruct old_root from the first len(old_sizes) proof nodes.
-    proof_idx = 0
-    old_hash: str | None = None
-    for _ in old_sizes:
-        node = proof[proof_idx]
-        proof_idx += 1
-        if old_hash is None:
-            old_hash = node
-        else:
-            old_hash = _interior_hash(old_hash, node)
+    try:
+        # Phase 1: Reconstruct old_root from the first len(old_sizes) proof nodes.
+        # Subtrees in old_sizes tile [0, old_size) in strictly decreasing powers of 2
+        # (e.g., 7 -> [4, 2, 1]). Per RFC 6962 and MerkleTree._build_level(), non-perfect
+        # peaks combine right-to-left: H(4, H(2, 1)), matching Phase 2's stack reduction.
+        old_hash: str | None = None
+        for node in reversed(proof[: len(old_sizes)]):
+            if old_hash is None:
+                old_hash = node
+            else:
+                old_hash = _interior_hash(node, old_hash)
 
-    if old_hash != old_root:
-        return False
+        if old_hash != old_root:
+            return False
 
-    # Phase 2: Reconstruct new_root from all proof nodes.
-    # Build the tree using a stack: push nodes left-to-right, combining
-    # adjacent same-size pairs (like a binary counter).
-    stack: list[tuple[int, str]] = []
-    for size, h in zip(all_sizes, proof):
-        stack.append((size, h))
-        while len(stack) >= 2 and stack[-2][0] == stack[-1][0]:
+        # Phase 2: Reconstruct new_root from all proof nodes.
+        # Build the tree using a stack: push nodes left-to-right, combining
+        # adjacent same-size pairs (like a binary counter).
+        stack: list[tuple[int, str]] = []
+        for size, h in zip(all_sizes, proof):
+            stack.append((size, h))
+            while len(stack) >= 2 and stack[-2][0] == stack[-1][0]:
+                s2, h2 = stack.pop()
+                s1, h1 = stack.pop()
+                stack.append((s1 * 2, _interior_hash(h1, h2)))
+
+        # Combine any remaining stack elements (non-perfect tree root).
+        while len(stack) >= 2:
             s2, h2 = stack.pop()
             s1, h1 = stack.pop()
-            stack.append((s1 * 2, _interior_hash(h1, h2)))
+            stack.append((s1 + s2, _interior_hash(h1, h2)))
 
-    # Combine any remaining stack elements (non-perfect tree root).
-    while len(stack) >= 2:
-        s2, h2 = stack.pop()
-        s1, h1 = stack.pop()
-        stack.append((s1 + s2, _interior_hash(h1, h2)))
+        if len(stack) != 1:
+            return False
 
-    if len(stack) != 1:
+        return stack[0][1] == new_root
+    except ValueError:
         return False
-
-    return stack[0][1] == new_root
 
 
 # ---------------------------------------------------------------------------
@@ -573,39 +821,46 @@ class WitnessCosignature:
 
     Attributes:
         witness_id: Identifier of the witness.
-        signature: Ed25519 signature over the STH's signed content.
+        signature: Base64-encoded signature over the STH's signed content.
+        signature_algorithm: Signature algorithm identifier (default ``"ed25519"``).
     """
 
     witness_id: str
     signature: str
+    signature_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM
 
 
 def cosign_tree_head(
     sth: SignedTreeHead,
     witness_private_key: bytes,
     witness_id: str,
+    *,
+    signature_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> WitnessCosignature:
     """A witness cosigns an STH, providing independent attestation.
 
     Args:
         sth: The Signed Tree Head to cosign.
-        witness_private_key: Raw 32-byte Ed25519 private key of the witness.
+        witness_private_key: Raw private key bytes of the witness.
         witness_id: Identifier of the witness.
+        signature_algorithm: Registered algorithm identifier (default ``"ed25519"``).
 
     Returns:
-        A WitnessCosignature with the base64-encoded Ed25519 signature.
+        A WitnessCosignature with the base64-encoded signature and algorithm tag.
 
     Raises:
-        ImportError: If the cryptography package is not installed.
+        ValueError: If ``signature_algorithm`` is unsupported or unregistered.
+        ImportError: If the algorithm's optional dependency is not installed.
     """
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-    key = Ed25519PrivateKey.from_private_bytes(witness_private_key)
-    content = _sth_signed_content(sth.tree_size, sth.timestamp, sth.root_hash)
-    sig = key.sign(content)
+    signer = _get_signer(signature_algorithm)
+    content = _sth_signed_content(
+        sth.tree_size, sth.timestamp, sth.root_hash, signature_algorithm
+    )
+    sig = signer(witness_private_key, content)
     return WitnessCosignature(
         witness_id=witness_id,
         signature=base64.b64encode(sig).decode("ascii"),
+        signature_algorithm=signature_algorithm,
     )
 
 
@@ -613,27 +868,48 @@ def verify_witness_cosignature(
     sth: SignedTreeHead,
     cosignature: WitnessCosignature,
     witness_public_key: bytes,
+    *,
+    expected_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> bool:
     """Verify a witness cosignature on an STH.
+
+    Pins verification to ``expected_algorithm`` (default ``"ed25519"``) so
+    callers cannot be downgraded to another registered algorithm chosen by the
+    presenter.
 
     Args:
         sth: The Signed Tree Head that was cosigned.
         cosignature: The witness cosignature to verify.
-        witness_public_key: Raw 32-byte Ed25519 public key of the witness.
+        witness_public_key: Raw public key bytes of the witness.
+        expected_algorithm: Required algorithm identifier (default ``"ed25519"``).
+            Callers verifying non-Ed25519 cosignatures must pass the expected
+            algorithm explicitly.
 
     Returns:
         True if the cosignature is valid, False otherwise.
     """
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    if (
+        not expected_algorithm
+        or cosignature.signature_algorithm != expected_algorithm
+    ):
+        return False
+
+    verifier = _get_verifier(cosignature.signature_algorithm)
+    if verifier is None:
+        return False
 
     try:
-        key = Ed25519PublicKey.from_public_bytes(witness_public_key)
-        sig = base64.b64decode(cosignature.signature)
-        content = _sth_signed_content(sth.tree_size, sth.timestamp, sth.root_hash)
-        key.verify(sig, content)
-        return True
-    except (InvalidSignature, ValueError, Exception):
+        sig = base64.b64decode(cosignature.signature, validate=True)
+        content = _sth_signed_content(
+            sth.tree_size,
+            sth.timestamp,
+            sth.root_hash,
+            cosignature.signature_algorithm,
+        )
+        return bool(verifier(witness_public_key, sig, content))
+    except ImportError:
+        raise
+    except Exception:
         return False
 
 
@@ -646,6 +922,8 @@ def anchor_tuple_log(
     tuple_log_path: str,
     private_key_bytes: bytes,
     key_id: str,
+    *,
+    signature_algorithm: str = DEFAULT_SIGNATURE_ALGORITHM,
 ) -> SignedTreeHead:
     """Build a Merkle tree from a tuple log JSONL file and sign the tree head.
 
@@ -659,13 +937,15 @@ def anchor_tuple_log(
 
     Args:
         tuple_log_path: Path to the JSONL tuple log file.
-        private_key_bytes: Raw 32-byte Ed25519 private key for signing.
+        private_key_bytes: Raw private key bytes for signing.
         key_id: Identifier of the signing key.
+        signature_algorithm: Registered algorithm identifier (default ``"ed25519"``).
 
     Returns:
         A SignedTreeHead anchoring the entire tuple log.
 
     Raises:
+        ValueError: If ``signature_algorithm`` is unsupported or unregistered.
         ImportError: If the cryptography package is not installed.
         FileNotFoundError: If the tuple log file does not exist.
     """
@@ -684,4 +964,9 @@ def anchor_tuple_log(
             entry_hashes.append(t.content_hash())
 
     tree = MerkleTree.from_entries(entry_hashes)
-    return sign_tree_head(tree, private_key_bytes, key_id)
+    return sign_tree_head(
+        tree,
+        private_key_bytes,
+        key_id,
+        signature_algorithm=signature_algorithm,
+    )

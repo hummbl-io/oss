@@ -163,18 +163,25 @@ class IntelType(str, Enum):
 # Allowed vendor identifiers
 VALID_VENDORS = frozenset(
     {
+        "alibaba",
         "anthropic",
         "cognition",
         "deepseek",
+        "google",
+        "human",
+        "ibm",
+        "local",
+        "meta",
+        "minimax",
+        "mistral",
+        "moonshot",
+        "nvidia",
         "openai",
         "openrouter",
-        "google",
-        "moonshot",
-        "local",
-        "human",
-        "zai",
-        "minimax",
+        "reflection",
+        "subq",
         "xai",
+        "zai",
     }
 )
 

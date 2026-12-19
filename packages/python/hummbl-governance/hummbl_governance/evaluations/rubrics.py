@@ -33,7 +33,7 @@ Standard library only.
 
 from __future__ import annotations
 
-from hummbl_governance.evaluations.framework import Criterion, Dimension
+from hummbl_governance.evaluations.types import Criterion, Dimension
 
 
 # ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
   "schema_version": "0.1.0",
   "schema_status": "candidate",
   "title": "Federal entity registry schema",
-  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/764",
+  "parent_issue": "https://github.com/hummbl-io/hummbl-production/issues/764",  # internal repo — fleet members only
   "format_note": "YAML-compatible flow-style JSON subset. scripts/validate_federal_entities.py is the enforcement path.",
   "registry_required_fields":
     [

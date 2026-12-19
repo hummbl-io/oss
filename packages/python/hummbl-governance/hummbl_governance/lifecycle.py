@@ -58,6 +58,7 @@ Reference:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -217,7 +218,18 @@ class GovernanceLifecycle:
 
     def _check_cost_governor(self, cost, checks):
         """Check cost governor budget. Returns denial or None."""
-        if self._cg is None or cost <= 0:
+        if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+            checks["budget_error"] = "invalid_cost"
+            return AuthorizationDecision(False, "cost_governor:INVALID_COST", checks)
+        try:
+            cost_val = float(cost)
+        except OverflowError:
+            checks["budget_error"] = "invalid_cost"
+            return AuthorizationDecision(False, "cost_governor:INVALID_COST", checks)
+        if not math.isfinite(cost_val) or cost_val < 0.0:
+            checks["budget_error"] = "invalid_cost"
+            return AuthorizationDecision(False, "cost_governor:INVALID_COST", checks)
+        if self._cg is None or cost_val == 0.0:
             return None
         budget = self._cg.check_budget_status()
         checks["budget_decision"] = budget.decision

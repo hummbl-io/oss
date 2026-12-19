@@ -10,7 +10,7 @@
 
 ## What is IDP?
 
-The **Intelligent Delegation Profile (IDP)** is a specification and reference implementation for safe, verifiable delegation between autonomous AI agents. It treats the LLM as a non-privileged user-space process and enforces governance at the **kernel level** — before any tool call, file write, or inter-agent message is executed.
+The **Intelligent Delegation Profile (IDP)** is a specification and Python library reference implementation for verifiable delegation between autonomous AI agents. It models the LLM as a non-privileged user-space process and provides deterministic token, delegation-context, and audit-log primitives that host gateways can invoke before executing tool calls, file writes, or inter-agent messages.
 
 IDP is the missing "authorization layer" between:
 - **MCP** (agent → tool interface)
@@ -75,30 +75,34 @@ import os
 from pathlib import Path
 from idp_spec import (
     DelegationContext,
+    DelegationTokenManager,
     GovernanceBus,
     TokenBinding,
-    create_token,
-    validate_token,
 )
 
-# 1. Ensure IDP is enabled
+# 1. Ensure IDP is enabled (default is "true" when unset)
 os.environ["ENABLE_IDP"] = "true"
 secret = b"my-secure-hmac-key-32bytes-long!"
+manager = DelegationTokenManager(secret=secret)
 
 # 2. Create an HMAC-SHA256 capability token
 binding = TokenBinding(task_id="task-001", contract_id="contract-001")
-dct = create_token(
+dct = manager.create_token(
     issuer="scheduler",
     subject="briefing_service",
     ops_allowed=["generate", "write_briefing"],
     binding=binding,
-    secret=secret,
     expiry_minutes=120,
 )
 
 # 3. Validate the token
-valid, error_code = validate_token(dct, secret=secret, binding=binding, operation="generate")
-assert valid
+valid, error_code = manager.validate_token(
+    dct,
+    expected_task_id=binding.task_id,
+    expected_contract_id=binding.contract_id,
+    expected_subject="briefing_service",
+)
+assert valid, error_code
 
 # 4. Create a delegation context
 dctx = DelegationContext(
@@ -111,43 +115,45 @@ dctx = DelegationContext(
 
 # 5. Log to governance bus
 bus = GovernanceBus(base_dir=Path("./_state/governance"))
-bus.append(
+ok, err = bus.append(
     intent_id=dctx.intent_id,
     task_id=dctx.task_id,
     tuple_type="DCT",
     tuple_data={"token_id": dct.token_id, "subject": dct.subject},
     contract_id=dctx.contract_id,
     capability_token_id=dct.token_id,
+    auto_sign=True,
 )
+assert ok, err
 ```
 
 ---
 
 ## Core Invariants
 
-IDP enforces six invariants derived from production multi-agent operations:
+The IDP specification defines six invariants for multi-agent delegation. The table below distinguishes what this Python library implements directly from capabilities that require host integration or remain planned (see [Project Status](#project-status)):
 
-| Invariant | Description | Enforcement |
+| Invariant | Specification Requirement | Current Package / Integration Scope |
 |---|---|---|
-| **I1** No Unverifiable Delegation | Every delegation MUST have a CONTRACT, DCTX, and EVIDENCE requirement | DCT validation before tool calls |
-| **I2** Least Privilege | Delegatee receives ONLY the capabilities needed for its scope | DCT `ops_allowed` ⊆ CONTRACT.allowed_tools |
-| **I3** Bounded Chain Depth | No delegation chain longer than 3 levels | `chain_depth` counter, reject if > 3 |
-| **I4** Evidence Before Verify | ATTEST cannot run without EVIDENCE artifacts | Pre-commit hook blocks commit without tests |
-| **I5** Explicit Replan | On CONTRACT violation, delegator must explicit replan (no auto-retry) | Circuit breaker HALF_OPEN requires explicit approval |
-| **I6** Audit Completeness | Full DCTX + EVIDENCE + ATTEST chain logged for every delegation | Append-only JSONL with SHA-256 hash chaining |
+| **I1** No Unverifiable Delegation | Every delegation has a CONTRACT, DCTX, and EVIDENCE requirement | `validate_token()` and `DelegationContext` implemented in library; host gateway must invoke before tool calls; `EVIDENCE` planned |
+| **I2** Least Privilege | Delegatee receives only the capabilities needed for its scope | Implemented via `check_least_privilege()` (DCT `ops_allowed` ⊆ `allowed_tools`) |
+| **I3** Bounded Chain Depth | No delegation chain longer than 3 levels | Implemented via `DelegationContext.can_subdelegate()` / `create_child()` (`chain_depth` cap) |
+| **I4** Evidence Before Verify | ATTEST cannot run without EVIDENCE artifacts | Planned — Evidence/Attestation verification is not yet implemented in this package |
+| **I5** Explicit Replan | On CONTRACT violation, delegator must explicitly replan (no unbounded auto-retry) | `DelegationContext` enforces bounded replan counts; external circuit-breaker / human-approval gates are host-managed |
+| **I6** Audit Completeness | Full delegation chain logged | `GovernanceBus` append-only SHA-256 hash-chained JSONL implemented for caller-submitted tuples; `EVIDENCE`/`ATTEST` tuples planned |
 
 ---
 
 ## Key Differentiators
 
-| Feature | IDP | Typical agent framework |
+| Feature | IDP (Specification & Library) | Typical agent framework |
 |---|---|---|
-| **Delegation model** | Capability tokens with trust decay | Implicit or prompt-based authority |
-| **Chain depth** | Mathematically bounded (max 3) | Unbounded or not tracked |
-| **Replan after failure** | Explicit human approval required | Auto-retry loops |
-| **Audit** | Append-only JSONL with hash chaining | Ephemeral logs or none |
-| **Dependencies** | **Zero third-party runtime dependencies** | Often depends on crypto libs, DBs |
-| **Side-effect interception** | Deterministic policy at sink boundaries | Prompt-level filtering (bypassable) |
+| **Delegation model** | Signed capability tokens with explicit scope/expiry | Implicit or prompt-based authority |
+| **Chain depth** | Bounded in `DelegationContext` (max 3) | Unbounded or not tracked |
+| **Replan after failure** | Bounded replan limits in `DelegationContext` (host wires approval gate) | Unbounded auto-retry loops |
+| **Audit** | Append-only JSONL with SHA-256 hash chaining | Ephemeral logs or none |
+| **Dependencies** | **Zero third-party runtime dependencies** (base package) | Often depends on crypto libs, DBs |
+| **Side-effect interception** | Deterministic policy primitives for sink-boundary integration | Prompt-level filtering (bypassable) |
 
 ---
 
@@ -171,7 +177,12 @@ pip install "idp-spec[governance]"
 
 ## Feature Flag
 
-The IDP helpers default to `ENABLE_IDP=true` when the variable is unset. Setting it to `false` (or an unrecognized value) **fails closed**: token creation, token validation, least-privilege checks, and the `delegation_context` lifecycle methods (`transition`, `can_subdelegate`, `create_child`) all reject. It is not an authorization bypass:
+The IDP helpers default to `ENABLE_IDP=true` when the variable is unset. Setting it to `false` (or any unrecognized value) **fails closed** across all three core modules — token creation/validation/least-privilege checks (`delegation_token`), lifecycle methods (`delegation_context`), and audit log writes (`GovernanceBus.append()` returns `(False, IDP_E_AUDIT_INCOMPLETE)` without writing). There is no silent authorization or audit bypass:
+
+| `ENABLE_IDP` value | `delegation_token` | `delegation_context` | `GovernanceBus.append()` |
+|---|---|---|---|
+| unset / `"true"` (case-insensitive) | Enabled (normal validation) | Enabled (normal transitions) | Enabled (scrubs & writes entry) |
+| `"false"` / empty / unrecognized | Fails closed (`RuntimeError` on create; `False` on validate/check) | Lifecycle methods (`transition`, `can_subdelegate`, `create_child`) fail closed (`IDP_E_DISABLED`); root creation (`create_root`, `create_root_context`) is not gated | Fails closed (`(False, IDP_E_AUDIT_INCOMPLETE)`, nothing written) |
 
 ```bash
 # IDP helpers enabled by default
@@ -190,7 +201,7 @@ These settings describe the IDP token library. They do **not** establish that ev
 | Component | Status |
 |---|---|
 | DCT (DelegationCapabilityToken) | Production — HMAC-SHA256, expiry, scope binding |
-| Governance Bus | Production — append-only JSONL, daily rotation, 90-day retention |
+| Governance Bus | Production — append-only JSONL, daily rotation, 180-day default retention |
 | Delegation Context | Production — 7-state state machine, depth bounds, replan limits |
 | Lateral Authority (bus-level) | Phase 1 logging complete, Phase 2 enforcement in development |
 | Taint Propagation | Experimental — feature-flagged, instruction-level tracking |

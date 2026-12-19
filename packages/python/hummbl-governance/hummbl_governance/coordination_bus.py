@@ -73,6 +73,8 @@ def generate_secret(nbytes: int = 32) -> str:
     Returns:
         Hex-encoded secret string.
     """
+    if isinstance(nbytes, bool) or not isinstance(nbytes, int) or nbytes < 1:
+        raise ValueError(f"nbytes must be an integer >= 1, got {nbytes!r}")
     return secrets.token_hex(nbytes)
 
 
@@ -81,11 +83,16 @@ def sign_message(payload: str, secret: str) -> str:
 
     Args:
         payload: The string to sign (typically a TSV line without trailing newline).
-        secret: The shared secret key.
+        secret: The shared secret key (must be a non-empty string).
 
     Returns:
         Hex-encoded HMAC-SHA256 digest.
+
+    Raises:
+        ValueError: If secret is empty or not a string.
     """
+    if not isinstance(secret, str) or not secret:
+        raise ValueError("HMAC secret must be a non-empty string")
     return hmac.new(
         secret.encode("utf-8"),
         payload.encode("utf-8"),
@@ -99,13 +106,20 @@ def verify_message(payload: str, signature: str, secret: str) -> bool:
     Args:
         payload: The original payload string.
         signature: The hex-encoded signature to verify.
-        secret: The shared secret key.
+        secret: The shared secret key (must be non-empty).
 
     Returns:
         True if the signature is valid, False otherwise.
     """
+    if (
+        not isinstance(secret, str)
+        or not secret
+        or not isinstance(signature, str)
+        or not signature
+    ):
+        return False
     expected = sign_message(payload, secret)
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected.encode("utf-8"), signature.encode("utf-8"))
 
 
 # ---------------------------------------------------------------------------

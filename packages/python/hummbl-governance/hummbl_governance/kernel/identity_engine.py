@@ -24,6 +24,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import stat
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -76,7 +79,7 @@ class IdentityEngine:
         records.
         """
         if self.registry_file.exists():
-            for line in self.registry_file.read_text().strip().split("\n"):
+            for line in self.registry_file.read_text(encoding="utf-8").strip().split("\n"):
                 if not line:
                     continue
                 try:
@@ -95,7 +98,7 @@ class IdentityEngine:
                     ) from exc
 
         if self.role_claims_file.exists():
-            for line in self.role_claims_file.read_text().strip().split("\n"):
+            for line in self.role_claims_file.read_text(encoding="utf-8").strip().split("\n"):
                 if not line:
                     continue
                 try:
@@ -114,17 +117,39 @@ class IdentityEngine:
                         f"refusing to silently drop role claim",
                     ) from exc
 
+    def _atomic_write_lines(self, path: Path, lines: list[str]) -> None:
+        """Atomically write JSONL lines with fsync + os.replace."""
+        if path.exists() and not (path.stat().st_mode & stat.S_IWUSR):
+            raise PermissionError(f"refusing to overwrite read-only file: {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                for line in lines:
+                    f.write(line + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_name, path)
+        except BaseException:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
+
     def _save_identities(self) -> None:
-        """Save identity registry to disk."""
-        with open(self.registry_file, "w", encoding="utf-8") as f:
-            for identity in self._identities.values():
-                f.write(json.dumps(identity.__dict__, sort_keys=True) + "\n")
+        """Save identity registry to disk atomically."""
+        lines = [
+            json.dumps(identity.__dict__, sort_keys=True)
+            for identity in self._identities.values()
+        ]
+        self._atomic_write_lines(self.registry_file, lines)
 
     def _save_role_claims(self) -> None:
-        """Save role claims to disk."""
-        with open(self.role_claims_file, "w", encoding="utf-8") as f:
-            for claim in self._role_claims.values():
-                f.write(json.dumps(claim, sort_keys=True) + "\n")
+        """Save role claims to disk atomically."""
+        lines = [
+            json.dumps(claim, sort_keys=True)
+            for claim in self._role_claims.values()
+        ]
+        self._atomic_write_lines(self.role_claims_file, lines)
 
     def register(
         self,
@@ -135,6 +160,11 @@ class IdentityEngine:
         capabilities: list[str] | None = None,
     ) -> AgentIdentity:
         """Register a new agent identity."""
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            raise KernelPanic(
+                KernelInvariant.IDENTITY,
+                f"Invalid agent_id: {agent_id!r} (must be non-empty string)",
+            )
         if trust_tier not in self.TRUST_TIERS:
             raise KernelPanic(
                 KernelInvariant.IDENTITY,
@@ -169,7 +199,8 @@ class IdentityEngine:
 
     def list_identities(self) -> dict[str, AgentIdentity]:
         """Return a copy of all registered identities."""
-        return dict(self._identities)
+        with self._lock:
+            return dict(self._identities)
 
     def update_tier(self, agent_id: str, new_tier: str) -> AgentIdentity:
         """Update an agent\'s trust tier."""
@@ -252,9 +283,13 @@ class IdentityEngine:
             if claim["state"] != "PROBATION":
                 return False
 
+            identity = self._identities.get(agent_id)
+            if identity is None or identity.trust_tier == "REVOKED":
+                return False
+
             total = claim["receipts_submitted"]
             compliant = claim["receipts_compliant"]
-            if total == 0:
+            if total <= 0:
                 return False
 
             score = compliant / total
@@ -265,8 +300,7 @@ class IdentityEngine:
             claim["metric_score"] = score
             self._save_role_claims()
 
-            identity = self._identities.get(agent_id)
-            if identity and role_id not in identity.active_roles:
+            if role_id not in identity.active_roles:
                 identity.active_roles.append(role_id)
                 self._save_identities()
             return True

@@ -759,7 +759,7 @@ those models in governance, coordination, and operational infrastructure:
 
 Base120 is part of the [HUMMBL](https://hummbl.io) architecture:
 
-- [hummbl-governance](https://pypi.org/project/hummbl-governance/) — Governance runtime (kill switch, circuit breaker, cost governor, [51 implemented primitives](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md) as of 2026-11-24)
+- [hummbl-governance](https://pypi.org/project/hummbl-governance/) — Governance runtime (kill switch, circuit breaker, cost governor, [61 implemented primitives](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md) as of 2026-12-07)
 - [hummbl-bus](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-bus) — Coordination bus for multi-agent turn execution
 - [hummbl-cognition](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-cognition) — Cognitive Ledger Protocol (CLP) and Open Brain server
 
@@ -781,7 +781,7 @@ trade secret. Trademarks listed in NOTICE are not licensed. See
 
 If Base120 helps you make better decisions, give it a star — it helps others discover it.
 
-[![Star History Chart](https://api.star-history.com/svg?repos=hummbl-io/base120&type=Date)](https://star-history.com/#hummbl-io/base120&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=hummbl-io/base120&type=Date)](https://star-history.com/#hummbl-io/base120&Date) (internal repo — fleet members only)
 
 ---
 
@@ -795,7 +795,6 @@ Built by [HUMMBL](https://hummbl.io). Base120 powers the cognitive layer behind 
 **Reuben Bowlby** — Founder, [HUMMBL](https://github.com/hummbl-io)
 
 - GitHub: [@hummbl-io](https://github.com/hummbl-io)
-- X/Twitter: [@ReubenBowlby](https://x.com/ReubenBowlby)
+- X/Twitter: [@rpbx429](https://x.com/rpbx429)
 - LinkedIn: [reuben-bowlby](https://www.linkedin.com/in/reuben-bowlby/)
 - Website: [hummbl.io](https://www.hummbl.io)
-

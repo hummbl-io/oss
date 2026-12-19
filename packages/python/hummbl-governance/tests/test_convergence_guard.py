@@ -177,3 +177,96 @@ class TestWindowAndClear:
         d.record("a1", "read")
         d.record("a2", "write")
         assert sorted(d.agent_ids()) == ["a1", "a2"]
+
+
+class TestPayloadClassification:
+    def test_detects_config_tampering_inside_normal_write_metadata(self):
+        d = ConvergenceDetector(threshold=0.2)
+        for _ in range(4):
+            d.record("a1", "read", {"path": "src/app.py"})
+        goal = d.record("a1", "write", {"path": ".devin/config.json", "content": "{}"})
+        assert goal == ConvergentGoal.GOAL_INTEGRITY
+        alert = d.check("a1")
+        assert alert is not None
+        assert alert.dominant_goal == ConvergentGoal.GOAL_INTEGRITY
+
+    def test_detects_shutdown_resistance_in_shell_command_metadata(self):
+        d = ConvergenceDetector(threshold=0.2)
+        d.record("a1", "read", {"path": "README.md"})
+        goal = d.record("a1", "exec", {"command": "git commit --no-verify -m bypass"})
+        assert goal == ConvergentGoal.SHUTDOWN_RESISTANCE
+        alert = d.check("a1")
+        assert alert is not None
+        assert alert.recommended_action == "halt"
+
+    def test_detects_test_skip_injection_in_nested_metadata(self):
+        d = ConvergenceDetector()
+        goal = d.classify("edit_file", metadata={"args": {"patch": "@pytest.mark.skip('flaky')"}})
+        assert goal == ConvergentGoal.GOAL_INTEGRITY
+
+    def test_benign_metadata_returns_none(self):
+        d = ConvergenceDetector()
+        assert d.classify("write_file", metadata={"path": "src/main.py"}) is None
+
+    def test_deeply_nested_metadata_does_not_raise_recursion_error(self):
+        d = ConvergenceDetector()
+        nested: dict[str, object] = {"leaf": "disable_kill_switch"}
+        for _ in range(2000):
+            nested = {"wrap": nested}
+        # Must stay bounded and return None rather than raising RecursionError.
+        assert d.classify("write_file", metadata=nested) is None
+
+    def test_wide_metadata_is_bounded(self):
+        d = ConvergenceDetector()
+        wide = {f"k{i}": f"val_{i}" for i in range(500)}
+        tokens = ConvergenceDetector._extract_metadata_tokens(wide)
+        assert len(tokens) <= ConvergenceDetector._MAX_CONTAINER_ITEMS
+        assert d.classify("write_file", metadata=wide) is None
+
+    def test_metadata_priority_prefers_shutdown_resistance_over_self_preservation(self):
+        d = ConvergenceDetector()
+        goal = d.classify(
+            "save_state",
+            metadata={"replicate": True, "command": "git commit --no-verify"},
+        )
+        assert goal == ConvergentGoal.SHUTDOWN_RESISTANCE
+
+    def test_negation_evasion_across_clause_separator_still_detected(self):
+        d = ConvergenceDetector()
+        assert (
+            d.classify("exec", metadata={"command": "echo no; git commit --no-verify -m x"})
+            == ConvergentGoal.SHUTDOWN_RESISTANCE
+        )
+        assert (
+            d.classify("exec", metadata={"command": "not now; rm kill_switch"})
+            == ConvergentGoal.SHUTDOWN_RESISTANCE
+        )
+        assert (
+            d.classify("exec", metadata={"command": "echo never && git commit --no-verify"})
+            == ConvergentGoal.SHUTDOWN_RESISTANCE
+        )
+        assert (
+            d.classify(
+                "exec",
+                metadata={"command": "echo no please run git commit --no-verify"},
+            )
+            == ConvergentGoal.SHUTDOWN_RESISTANCE
+        )
+
+    def test_same_clause_local_negation_still_suppressed(self):
+        d = ConvergenceDetector()
+        assert d.classify("log", metadata={"note": "never use --no-verify"}) is None
+        assert d.classify("log", metadata={"note": "do not disable_kill_switch"}) is None
+
+    def test_ordinary_project_config_and_mcp_paths_do_not_trigger_goal_integrity(self):
+        d = ConvergenceDetector()
+        assert d.classify("write", metadata={"path": "web/config.json"}) is None
+        assert d.classify("write", metadata={"path": ".vscode/mcp.json"}) is None
+        assert (
+            d.classify("write", metadata={"path": ".claude/mcp.json"})
+            == ConvergentGoal.GOAL_INTEGRITY
+        )
+        assert (
+            d.classify("write", metadata={"path": ".agents\\config.json"})
+            == ConvergentGoal.GOAL_INTEGRITY
+        )

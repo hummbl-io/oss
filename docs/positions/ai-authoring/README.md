@@ -40,4 +40,4 @@ The rule, stated in full in `EVOLUTION.md`: **no silent edits.** Every change to
 - Doctrine: `FLEET-AUTHORED-ARGUMENT-2026-11-12-v1.0.0.md` (adopted; SHA-256 `0a01d5b9c0dd6ce00f30e26041fa27deb192457a8ccb7ffee67359921c1224cc`) — lodged in this package at `evidence/FLEET-AUTHORED-ARGUMENT-2026-11-12-v1.0.0.md`.
 - Gate: Red Team G010 review of v0.1.0 (attacks 1642–1652, FIX-THEN-ADOPT) and delta review of v0.2.0 (DELTA CONFIRMED, 11 CLOSED · 0 OPEN) — both lodged in `evidence/`; full record in `REVIEW.md`.
 - AI Authoring frame: the estate's authorship record of 2026-10-31 (ICMJE / COPE / journal-policy fences; author-of-record shape) and Reuben's fleet definition of 2026-10-20 — entries E-001 and E-002 in `EVOLUTION.md`.
-- Related instrument (cited, not summarised): the Fleet Authoring rubric, filed as PR `hummbl-io/agents#1848`.
+- Related instrument (cited, not summarised): the Fleet Authoring rubric, filed as PR `hummbl-io/agents#1848` (internal repo — fleet members only).

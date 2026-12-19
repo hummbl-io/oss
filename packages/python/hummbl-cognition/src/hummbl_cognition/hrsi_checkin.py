@@ -70,19 +70,21 @@ _BASE_TAGS = ("hrsi-cycle", "hrsi-gap2")
 def resolve_cognition_dir() -> Path:
     """Resolve the shared HRSI state directory.
 
-    HRSI_COGNITION_DIR is the only supported override. Otherwise state lives
-    at the repository root so skills and CLI processes observe the same files.
+    HRSI_COGNITION_DIR overrides the default. Otherwise state lives under
+    ``~/.agents/_state/cognition`` so installed packages never write a shadow
+    ledger inside ``site-packages`` or ``packages/python/_state/``.
     """
     explicit = os.environ.get("HRSI_COGNITION_DIR", "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
-    return Path(__file__).resolve().parents[3] / "_state" / "cognition"
+    return Path.home() / ".agents" / "_state" / "cognition"
 
 
 COGNITION_DIR = resolve_cognition_dir()
 BASELINE_PATH = COGNITION_DIR / "belonging_baseline.jsonl"
 CYCLES_PATH = COGNITION_DIR / "hrsi_cycles.jsonl"
 LEDGER_PATH = COGNITION_DIR / "ledger.jsonl"
+_DEFAULT_LEDGER_PATH = LEDGER_PATH
 LOCK_PATH = COGNITION_DIR / ".hrsi-checkin.lock"
 
 
@@ -288,7 +290,26 @@ def record_cycle(
         confidence=1.0,
         tags=tuple(tags),
     )
-    effective_ledger_path = ledger_path or LEDGER_PATH
+    if ledger_path is not None:
+        effective_ledger_path = Path(ledger_path)
+    elif cycles_path is not None and Path(cycles_path).resolve() != CYCLES_PATH.resolve():
+        effective_ledger_path = Path(cycles_path).resolve().parent / "ledger.jsonl"
+    elif (
+        baseline_path is not None
+        and Path(baseline_path).resolve() != BASELINE_PATH.resolve()
+    ):
+        effective_ledger_path = Path(baseline_path).resolve().parent / "ledger.jsonl"
+    elif (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        and not os.environ.get("HRSI_COGNITION_DIR", "").strip()
+        and Path(LEDGER_PATH).resolve() == _DEFAULT_LEDGER_PATH.resolve()
+    ):
+        raise RuntimeError(
+            "Refusing to write to production HRSI ledger during pytest without "
+            "explicit ledger_path, cycles_path, baseline_path, or HRSI_COGNITION_DIR"
+        )
+    else:
+        effective_ledger_path = LEDGER_PATH
     cycle["ledger_id"] = entry.id
     transaction_lock = cycles_path.parent / ".hrsi-checkin.lock"
     with _cycle_transaction_lock(transaction_lock):

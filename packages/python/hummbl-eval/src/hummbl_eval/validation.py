@@ -24,23 +24,29 @@ def _has_cycle(edges: Iterable[tuple[str, str]]) -> bool:
     adjacency: dict[str, list[str]] = defaultdict(list)
     for source, target in edges:
         adjacency[source].append(target)
-    visiting: set[str] = set()
-    visited: set[str] = set()
+    state: dict[str, int] = {}  # 1 = visiting, 2 = visited
 
-    def visit(node: str) -> bool:
-        if node in visiting:
-            return True
-        if node in visited:
-            return False
-        visiting.add(node)
-        for target in adjacency[node]:
-            if visit(target):
-                return True
-        visiting.remove(node)
-        visited.add(node)
-        return False
-
-    return any(visit(node) for node in tuple(adjacency))
+    for start in tuple(adjacency):
+        if state.get(start) == 2:
+            continue
+        stack: list[tuple[str, int]] = [(start, 0)]
+        state[start] = 1
+        while stack:
+            node, idx = stack[-1]
+            neighbors = adjacency.get(node, ())
+            if idx < len(neighbors):
+                stack[-1] = (node, idx + 1)
+                nxt = neighbors[idx]
+                nxt_state = state.get(nxt, 0)
+                if nxt_state == 1:
+                    return True
+                if nxt_state == 0:
+                    state[nxt] = 1
+                    stack.append((nxt, 0))
+            else:
+                state[node] = 2
+                stack.pop()
+    return False
 
 
 def validate_graph(records: Iterable[Record], relations: Iterable[Relation]) -> None:

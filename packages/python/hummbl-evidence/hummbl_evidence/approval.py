@@ -56,7 +56,13 @@ def enforce_two_party(proposed_by: str, approved_by: str) -> None:
     separated. Call this directly when the domain record's proposer field
     has a non-standard name (e.g. ``admission_proposed_by``).
     """
-    if approved_by == proposed_by:
+    if not isinstance(proposed_by, str) or not proposed_by.strip():
+        raise ValueError("Two-party approval violated: proposed_by must be a non-empty string.")
+    if not isinstance(approved_by, str) or not approved_by.strip():
+        raise ValueError("Two-party approval violated: approved_by must be a non-empty string.")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in proposed_by + approved_by):
+        raise ValueError("Two-party approval violated: actor names must not contain control characters.")
+    if approved_by.strip().casefold() == proposed_by.strip().casefold():
         raise ValueError(
             f"Two-party approval violated: approver '{approved_by}' is the same "
             f"person as proposer '{proposed_by}'. "
@@ -80,13 +86,20 @@ def approve(
     free-form string).
 
     Raises :class:`ValueError` if the approver is the same person as the
-    proposer (two-party violation).
+    proposer (two-party violation) or if any identity string is blank.
     """
     if not isinstance(decision, Decision):
         raise TypeError(f"expected Decision, got {type(decision).__name__}")
+    if not isinstance(approver_identity, str) or not approver_identity.strip():
+        raise ValueError("approver_identity must be a non-empty string.")
+    if approver_identity.strip().casefold() == proposable.proposed_by.strip().casefold():
+        raise ValueError(
+            "Two-party approval violated: approver_identity is the same "
+            "person as the proposer. Authorship and approval must be separated."
+        )
     enforce_two_party(proposable.proposed_by, approved_by)
     return ApprovalRecord(
-        approved_by=approved_by,
-        approver_identity=approver_identity,
+        approved_by=approved_by.strip(),
+        approver_identity=approver_identity.strip(),
         decision=decision,
     )

@@ -401,3 +401,33 @@ class TestSerializationAndThreading:
             thread.join()
 
         assert len(lineage.get_children("root")) == 10
+
+
+class TestValidationHardening:
+    @pytest.mark.parametrize(
+        "bad_threshold",
+        [float("nan"), float("inf"), float("-inf"), -0.1, True, False, 10**400],
+    )
+    def test_init_and_detect_drift_reject_invalid_threshold(self, bad_threshold):
+        with pytest.raises(ValueError, match="drift_threshold"):
+            EvolutionLineage(drift_threshold=bad_threshold)
+        lineage = EvolutionLineage()
+        with pytest.raises(ValueError, match="threshold"):
+            lineage.detect_drift(threshold=bad_threshold)
+
+    def test_empty_allowed_modification_types_blocks_all(self):
+        lineage = EvolutionLineage(allowed_modification_types=frozenset())
+        lineage.record_variant(_variant("root"))
+        with pytest.raises(ValueError, match="unsupported"):
+            lineage.record_modification(_mod("mod-1", "root", modification_type="code"))
+
+    @pytest.mark.parametrize("bad_gen", [False, True, 0.0, 1.5])
+    def test_variant_rejects_bool_and_float_generation(self, bad_gen):
+        lineage = EvolutionLineage()
+        with pytest.raises(ValueError, match="generation"):
+            lineage.record_variant(_variant("root", generation=bad_gen))
+
+    def test_variant_rejects_overflow_int_fitness(self):
+        lineage = EvolutionLineage()
+        with pytest.raises(ValueError, match="finite"):
+            lineage.record_variant(_variant("root", fitness={"alignment": 10**400}))

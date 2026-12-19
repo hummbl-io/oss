@@ -272,8 +272,10 @@ class TestChaosSequenceEngine:
             # Write string instead of int
             engine.counters_file.write_text('{"agent": "not_a_number"}')
 
-            engine2 = SequenceEngine(Path(tmpdir))
-            assert engine2.current("agent") == 0
+            # Fail-closed (K4, ruled 2026-12-05): a wrong-typed counters
+            # entry is corruption — refuse to load rather than sanitize.
+            with pytest.raises(KernelPanic):
+                SequenceEngine(Path(tmpdir))
 
 
 class TestChaosKernelIntegration:
@@ -310,7 +312,9 @@ class TestChaosKernelIntegration:
             assert kernel.booted is True
             assert len(kernel.law.laws) == 0  # No atlas loaded
             health = kernel.health()
-            assert health["healthy"] is True  # Degraded mode still healthy
+            assert health["healthy"] is False  # Degraded mode surfaces explicitly
+            assert health["status"] == "DEGRADED"
+            assert health["engines"]["law_engine"] is False
 
     def test_random_corruption_mid_session(self) -> None:
         """Create receipts, corrupt some, verify fail-closed panic (K1)."""

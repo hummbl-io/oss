@@ -11,9 +11,31 @@ Generates SVG shields from AgentArms data. Each shield is rendered with:
 
 from __future__ import annotations
 
-from typing import Any
+import html
+import math
+import re
 
-from . import AgentArms, Grammar, Tincture
+from . import AgentArms, Tincture
+
+_SAFE_ID_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _safe_svg_id(raw: str) -> str:
+    """Return a sanitized identifier safe for SVG id and url(#...) references."""
+    cleaned = _SAFE_ID_RE.sub("_", str(raw))
+    return cleaned or "agent"
+
+
+def _validate_dimensions(width: int, height: int) -> None:
+    """Validate SVG width and height are positive finite non-bool numbers."""
+    for name, value in (("width", width), ("height", height)):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value <= 0
+        ):
+            raise ValueError(f"{name} must be a positive finite number, got {value!r}")
 
 
 def _tincture_fill(tincture: Tincture) -> str:
@@ -24,7 +46,7 @@ def _tincture_fill(tincture: Tincture) -> str:
     elif tincture.id == "vair":
         # Vair pattern: blue-white bell pattern
         return "url(#vair_pattern)"
-    return tincture.hex
+    return html.escape(tincture.hex, quote=True)
 
 
 def _shield_path(shape_id: str, cx: float, cy: float, w: float, h: float) -> str:
@@ -135,10 +157,10 @@ def _charge_svg(charge_id: str, cx: float, cy: float, size: float, fill: str) ->
         points = []
         n = 5 if charge_id == "mullet" else 6
         for i in range(n * 2):
-            angle = (i * 180 / n - 90) * 3.14159 / 180
+            angle = (i * 180 / n - 90) * math.pi / 180
             r = s if i % 2 == 0 else s * 0.4
-            px = cx + r * __import__("math").cos(angle)
-            py = cy + r * __import__("math").sin(angle)
+            px = cx + r * math.cos(angle)
+            py = cy + r * math.sin(angle)
             points.append(f"{px:.1f},{py:.1f}")
         return f'<polygon points="{" ".join(points)}" fill="{fill}" />'
 
@@ -159,7 +181,6 @@ def _charge_svg(charge_id: str, cx: float, cy: float, size: float, fill: str) ->
         # Cogwheel/gear
         teeth = 8
         path_parts = []
-        import math
         for i in range(teeth * 2):
             angle = (i * 360 / (teeth * 2)) * math.pi / 180
             r = s if i % 2 == 0 else s * 0.75
@@ -260,13 +281,15 @@ def render_arms_svg(arms: AgentArms, width: int = 200, height: int = 240) -> str
     Returns:
         SVG string
     """
+    _validate_dimensions(width, height)
     cx = width / 2
     cy = height / 2
     sw = width * 0.8  # shield width
     sh = height * 0.85  # shield height
 
-    grammar = Grammar()
     shield_path = _shield_path(arms.shield.id, cx, cy, sw, sh)
+    clip_id = f"shield_clip_{_safe_svg_id(arms.agent_name)}"
+    escaped_name = html.escape(arms.agent_name, quote=True)
 
     # Build SVG
     parts: list[str] = []
@@ -275,9 +298,9 @@ def render_arms_svg(arms: AgentArms, width: int = 200, height: int = 240) -> str
     # Definitions for patterns
     parts.append("<defs>")
     # Ermine pattern
-    parts.append(f'<pattern id="ermine_pattern" patternUnits="userSpaceOnUse" width="20" height="20"><rect width="20" height="20" fill="#F3F4F6"/><circle cx="10" cy="10" r="3" fill="#1A1A20"/></pattern>')
+    parts.append('<pattern id="ermine_pattern" patternUnits="userSpaceOnUse" width="20" height="20"><rect width="20" height="20" fill="#F3F4F6"/><circle cx="10" cy="10" r="3" fill="#1A1A20"/></pattern>')
     # Vair pattern
-    parts.append(f'<pattern id="vair_pattern" patternUnits="userSpaceOnUse" width="20" height="20"><rect width="20" height="20" fill="#93C5FD"/><path d="M 0,0 L 10,10 L 0,20 Z M 10,0 L 20,10 L 10,20 Z" fill="#E5E7EB"/></pattern>')
+    parts.append('<pattern id="vair_pattern" patternUnits="userSpaceOnUse" width="20" height="20"><rect width="20" height="20" fill="#93C5FD"/><path d="M 0,0 L 10,10 L 0,20 Z M 10,0 L 20,10 L 10,20 Z" fill="#E5E7EB"/></pattern>')
     parts.append("</defs>")
 
     # Shield background (field tincture)
@@ -289,8 +312,8 @@ def render_arms_svg(arms: AgentArms, width: int = 200, height: int = 240) -> str
         div_clip = _division_clip(arms.division.id, cx, cy, sw, sh)
         if div_clip:
             div_fill = _tincture_fill(arms.division_tincture)
-            parts.append(f'<clipPath id="shield_clip_{arms.agent_name}"><path d="{shield_path}" /></clipPath>')
-            parts.append(f'<path d="{div_clip}" fill="{div_fill}" clip-path="url(#shield_clip_{arms.agent_name})" />')
+            parts.append(f'<clipPath id="{clip_id}"><path d="{shield_path}" /></clipPath>')
+            parts.append(f'<path d="{div_clip}" fill="{div_fill}" clip-path="url(#{clip_id})" />')
 
     # Ordinary
     if arms.ordinary.id != "none" and arms.ordinary_tincture:
@@ -309,13 +332,17 @@ def render_arms_svg(arms: AgentArms, width: int = 200, height: int = 240) -> str
     # Cadency mark
     if arms.cadency and arms.cadency.id != "none":
         # Use a contrasting tincture for cadency
-        cad_fill = arms.field_tincture.hex if arms.field_tincture.category == "metal" else "#E5E7EB"
+        cad_fill = (
+            html.escape(arms.field_tincture.hex, quote=True)
+            if arms.field_tincture.category == "metal"
+            else "#E5E7EB"
+        )
         cad_svg = _cadency_svg(arms.cadency.id, cx, cy, sw, sh, cad_fill)
         if cad_svg:
             parts.append(cad_svg)
 
     # Agent name label
-    parts.append(f'<text x="{cx}" y="{height - 5}" text-anchor="middle" font-family="monospace" font-size="12" fill="#E5E7EB">{arms.agent_name}</text>')
+    parts.append(f'<text x="{cx}" y="{height - 5}" text-anchor="middle" font-family="monospace" font-size="12" fill="#E5E7EB">{escaped_name}</text>')
 
     parts.append("</svg>")
     return "\n".join(parts)
@@ -327,6 +354,7 @@ def render_fleet_arms_svg(width: int = 200, height: int = 240) -> str:
     Blazon: "Sable, a pall reversed between in chief two mullets Argent
     and in base a cogwheel Or"
     """
+    _validate_dimensions(width, height)
     cx = width / 2
     cy = height / 2
     sw = width * 0.8
@@ -376,11 +404,12 @@ def render_ics_flag_svg(
     Returns:
         SVG string
     """
+    _validate_dimensions(width, height)
     parts: list[str] = []
     parts.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">')
 
     # Parse color scheme and render
-    scheme = color_scheme.lower()
+    scheme = color_scheme.lower() if isinstance(color_scheme, str) else ""
 
     if "swallowtail" in scheme and "red" in scheme:
         # Bravo — red swallowtail

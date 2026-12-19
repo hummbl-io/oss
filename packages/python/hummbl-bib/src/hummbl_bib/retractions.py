@@ -100,6 +100,9 @@ class RetractionWatchStore:
     ) -> tuple[int, int]:
         """Parse and atomically replace retraction_notices from Retraction Watch CSV text."""
         reader = csv.DictReader(io.StringIO(csv_text))
+        fieldnames = set(reader.fieldnames or [])
+        if "OriginalPaperDOI" not in fieldnames:
+            raise ValueError("Invalid Retraction Watch CSV: missing 'OriginalPaperDOI' column")
         rows: list[tuple[int, str, str, str, str]] = []
         skipped = 0
 
@@ -115,9 +118,9 @@ class RetractionWatchStore:
 
             raw_id = (rec.get("Record ID") or "").strip()
             try:
-                record_id = int(raw_id) if raw_id else idx
+                record_id = int(raw_id) if raw_id else -idx
             except ValueError:
-                record_id = idx
+                record_id = -idx
 
             nature = sanitize_external_text(rec.get("RetractionNature") or "", "venue") or ""
             reason = sanitize_external_text(rec.get("Reason") or "", "retraction_reason") or ""
@@ -145,6 +148,9 @@ class RetractionWatchStore:
                 conn.execute(
                     "INSERT OR REPLACE INTO retraction_meta(key, value) VALUES ('row_count', ?);",
                     (str(len(rows)),),
+                )
+                conn.execute(
+                    "DELETE FROM retraction_meta WHERE key IN ('etag', 'last_modified');"
                 )
                 if etag:
                     conn.execute(
@@ -240,11 +246,19 @@ class RetractionWatchStore:
             )
 
         csv_text = resp.body.decode("utf-8", errors="replace")
-        imported, skipped = self.import_csv_text(
-            csv_text,
-            etag=resp.headers.get("etag"),
-            last_modified=resp.headers.get("last-modified"),
-        )
+        try:
+            imported, skipped = self.import_csv_text(
+                csv_text,
+                etag=resp.headers.get("etag"),
+                last_modified=resp.headers.get("last-modified"),
+            )
+        except (ValueError, csv.Error) as exc:
+            return RetractionSyncReport(
+                status="stale_fallback",
+                rows_imported=int(meta.get("row_count", "0")),
+                http_status=200,
+                message=f"Invalid CSV payload ({exc}); retaining existing local cache",
+            )
         return RetractionSyncReport(
             status="updated",
             rows_imported=imported,

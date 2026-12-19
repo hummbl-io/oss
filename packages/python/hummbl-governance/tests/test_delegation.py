@@ -16,6 +16,10 @@
 
 """Tests for hummbl_governance.delegation."""
 
+from dataclasses import replace
+
+import pytest
+
 from hummbl_governance.delegation import (
     E_BINDING_MISMATCH,
     E_DCT_VIOLATION,
@@ -87,7 +91,7 @@ class TestDelegationTokenCreation:
             subject="worker",
             ops_allowed=["read"],
             binding=TokenBinding("t1", "c1"),
-            caveats=[Caveat("c1", "TIME_BOUND", {"max_hours": 2})],
+            caveats=[Caveat("c1", "TIME_BOUND", {"not_after": "2099-01-01T00:00:00Z"})],
         )
         assert len(token.caveats) == 1
 
@@ -129,14 +133,21 @@ class TestDelegationTokenValidation:
         assert error == E_TOKEN_INVALID
 
     def test_expired_token(self):
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import patch
+
         mgr = DelegationTokenManager(secret=b"test-secret")
-        token = mgr.create_token(
-            issuer="orch",
-            subject="worker",
-            ops_allowed=["read"],
-            binding=TokenBinding("t1", "c1"),
-            expiry_minutes=-1,  # Already expired
-        )
+        past_now = datetime.now(timezone.utc) - timedelta(minutes=5)
+        with patch("hummbl_governance.delegation.datetime") as mock_dt:
+            mock_dt.now.return_value = past_now
+            mock_dt.fromisoformat.side_effect = datetime.fromisoformat
+            token = mgr.create_token(
+                issuer="orch",
+                subject="worker",
+                ops_allowed=["read"],
+                binding=TokenBinding("t1", "c1"),
+                expiry_minutes=1,
+            )
         valid, error = mgr.validate_token(token)
         assert valid is False
         assert error == E_TOKEN_EXPIRED
@@ -330,10 +341,101 @@ class TestTokenSerialization:
             ops_allowed=["read"],
             binding=TokenBinding("t1", "c1"),
             resource_selectors=[ResourceSelector("api", "endpoint-1")],
-            caveats=[Caveat("cav1", "RATE_LIMIT", {"max_per_hour": 100})],
+            caveats=[Caveat("cav1", "RATE_LIMIT", {"max_calls": 100})],
         )
         d = token.to_dict()
         assert d["issuer"] == "orch"
         assert len(d["resource_selectors"]) == 1
         assert len(d["caveats"]) == 1
         assert d["binding"]["task_id"] == "t1"
+
+
+class TestFailClosedCaveatsAndSelectors:
+    """Regression tests for opencode R4 findings on oss#682 (P1/P2/P3)."""
+
+    def test_audit_required_fails_closed_without_positive_evidence(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        token = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            caveats=[Caveat("c-audit", "AUDIT_REQUIRED", {})],
+        )
+        assert mgr.check_least_privilege(token, "read", context=None) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={}) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={"audit_logged": False}) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={"audit_logged": "true"}) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(token, "read", context={"audit_logged": True}) == (True, None)
+
+    def test_resource_selectors_fail_closed_when_resource_or_type_omitted(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        scoped = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            resource_selectors=[ResourceSelector("dataset", "allowed-*")],
+        )
+        assert mgr.check_least_privilege(scoped, "read") == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(scoped, "read", requested_resource="allowed-1") == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(
+            scoped, "read", requested_resource="allowed-1", resource_type="other"
+        ) == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(
+            scoped, "read", requested_resource="allowed-1", resource_type="dataset"
+        ) == (True, None)
+
+        wildcard_type = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+            resource_selectors=[ResourceSelector("*", "allowed-*")],
+        )
+        assert mgr.check_least_privilege(wildcard_type, "read") == (False, E_DCT_VIOLATION)
+        assert mgr.check_least_privilege(wildcard_type, "read", requested_resource="allowed-1") == (True, None)
+
+    def test_approval_required_rejects_non_structured_truthy_receipt(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        token = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["deploy"],
+            binding=TokenBinding("t1", "c1"),
+            caveats=[Caveat("c-app", "APPROVAL_REQUIRED", {})],
+        )
+        assert mgr.check_least_privilege(token, "deploy", context={"approval_receipt": "false"}) == (
+            False,
+            E_DCT_VIOLATION,
+        )
+        assert mgr.check_least_privilege(token, "deploy", context={"approval_receipt": {}}) == (
+            False,
+            E_DCT_VIOLATION,
+        )
+        assert mgr.check_least_privilege(
+            token, "deploy", context={"approval_receipt": {"id": "apr-1"}}
+        ) == (True, None)
+        assert mgr.check_least_privilege(token, "deploy", context={"approved": True}) == (True, None)
+
+    def test_time_bound_naive_timestamp_denies_without_type_error(self):
+        mgr = DelegationTokenManager(secret=b"test-secret")
+        naive = Caveat("c-tb", "TIME_BOUND", {"not_after": "2099-01-01T00:00:00"})
+        # Rejected when the token is created...
+        with pytest.raises(ValueError, match="timezone"):
+            mgr.create_token(
+                issuer="orch",
+                subject="worker",
+                ops_allowed=["read"],
+                binding=TokenBinding("t1", "c1"),
+                caveats=[naive],
+            )
+        # ...and still denied, without a TypeError, if it reaches evaluation
+        # some other way (for example a token issued before this check).
+        token = mgr.create_token(
+            issuer="orch",
+            subject="worker",
+            ops_allowed=["read"],
+            binding=TokenBinding("t1", "c1"),
+        )
+        assert mgr._evaluate_caveats(replace(token, caveats=(naive,)), None) == (False, E_TOKEN_EXPIRED)

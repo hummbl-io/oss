@@ -37,7 +37,7 @@ Enforcement), AU-2 (Audit Events).
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -46,8 +46,8 @@ class AgentCredential:
     """Credential for a specific agent's GitHub API access."""
 
     agent_id: str
-    token: str
-    token_type: str  # "pat", "github_app", "env_var"
+    token: str = field(repr=False)
+    token_type: str = ""  # "pat", "github_app", "env_var"
     scopes: list[str] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -101,6 +101,8 @@ class EnvVarAuthProvider:
         return f"{self._prefix}_{agent_id.upper().replace('-', '_')}"
 
     def resolve(self, agent_id: str) -> AgentCredential | None:
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            return None
         env_var = self._env_var_name(agent_id)
         token = os.environ.get(env_var, "")
         if not token:
@@ -144,11 +146,15 @@ class PATAuthProvider:
         path = Path(config_path)
         if path.exists():
             with open(path, encoding="utf-8") as f:
-                self._config = json.load(f)
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                self._config = loaded
 
     def resolve(self, agent_id: str) -> AgentCredential | None:
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            return None
         entry = self._config.get(agent_id)
-        if not entry or not entry.get("token"):
+        if not isinstance(entry, dict) or not isinstance(entry.get("token"), str) or not entry.get("token"):
             return None
         return AgentCredential(
             agent_id=agent_id,
@@ -191,11 +197,15 @@ class GitHubAppAuthProvider:
         path = Path(config_path)
         if path.exists():
             with open(path, encoding="utf-8") as f:
-                self._config = json.load(f)
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                self._config = loaded
 
     def resolve(self, agent_id: str) -> AgentCredential | None:
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            return None
         entry = self._config.get(agent_id)
-        if not entry:
+        if not isinstance(entry, dict) or not entry:
             return None
 
         token = self._generate_installation_token(entry)

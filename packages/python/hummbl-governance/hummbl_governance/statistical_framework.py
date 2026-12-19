@@ -32,7 +32,10 @@ import math
 import random
 from dataclasses import dataclass
 from enum import Enum
+from statistics import NormalDist
 from typing import Dict, List, Tuple, Union
+
+_STANDARD_NORMAL = NormalDist(0.0, 1.0)
 
 
 class CIMethod(Enum):
@@ -79,6 +82,30 @@ class UncertaintyQuantification:
         }
 
 
+def _validate_finite_number(value: object, name: str) -> float:
+    """Validate that value is a finite int or float (rejecting bool and overflow)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    try:
+        numeric = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} overflows float range: {value!r}") from exc
+    if not math.isfinite(numeric):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return numeric
+
+
+def _validate_confidence_level(confidence_level: object) -> float:
+    cl = _validate_finite_number(confidence_level, "confidence_level")
+    if cl <= 0.0 or cl >= 1.0:
+        raise ValueError(f"confidence_level must be strictly between 0 and 1, got {confidence_level!r}")
+    return cl
+
+
+def _percentile_index(n_bootstrap: int, prob: float) -> int:
+    return min(max(int(n_bootstrap * prob), 0), n_bootstrap - 1)
+
+
 def bootstrap_ci(
     values: List[float],
     confidence_level: float = 0.95,
@@ -105,38 +132,54 @@ def bootstrap_ci(
     if len(values) < 2:
         raise ValueError("Need at least 2 samples for bootstrap CI")
 
-    n = len(values)
-    point_estimate = sum(values) / n
+    cl = _validate_confidence_level(confidence_level)
+    if isinstance(n_bootstrap, bool) or not isinstance(n_bootstrap, int) or n_bootstrap < 1:
+        raise ValueError(f"n_bootstrap must be an integer >= 1, got {n_bootstrap!r}")
+    clean_values = [_validate_finite_number(v, "values element") for v in values]
+
+    n = len(clean_values)
+    point_estimate = sum(clean_values) / n
 
     if method == CIMethod.PERCENTILE:
         # Percentile bootstrap (simple, robust)
         boot_means = []
         for _ in range(n_bootstrap):
-            sample = random.choices(values, k=n)  # nosec B311 — statistical sampling, not cryptographic
+            sample = random.choices(clean_values, k=n)  # nosec B311 — statistical sampling, not cryptographic
             boot_means.append(sum(sample) / n)
 
-        alpha = 1 - confidence_level
-        lower = sorted(boot_means)[int(n_bootstrap * alpha / 2)]
-        upper = sorted(boot_means)[int(n_bootstrap * (1 - alpha / 2))]
+        alpha = 1 - cl
+        ordered = sorted(boot_means)
+        lower = ordered[_percentile_index(n_bootstrap, alpha / 2)]
+        upper = ordered[_percentile_index(n_bootstrap, 1 - alpha / 2)]
 
     elif method == CIMethod.BCA:
         # Bias-corrected and accelerated bootstrap
         # More accurate for small samples or skewed distributions
         boot_means = []
         for _ in range(n_bootstrap):
-            sample = random.choices(values, k=n)  # nosec B311 — statistical sampling, not cryptographic
+            sample = random.choices(clean_values, k=n)  # nosec B311 — statistical sampling, not cryptographic
             boot_means.append(sum(sample) / n)
 
-        # Calculate bias correction (z0)
+        # Calculate bias correction (z0), guarding degenerate prop_less == 0 or 1
         prop_less = sum(1 for bm in boot_means if bm < point_estimate) / n_bootstrap
-        z0 = _norm_ppf(prop_less)
+        if prop_less <= 0.0 or prop_less >= 1.0:
+            if all(bm == point_estimate for bm in boot_means):
+                z0 = 0.0
+            else:
+                clamped = min(
+                    max(prop_less, 1.0 / (n_bootstrap + 1)),
+                    n_bootstrap / (n_bootstrap + 1),
+                )
+                z0 = _norm_ppf(clamped)
+        else:
+            z0 = _norm_ppf(prop_less)
 
         # Calculate acceleration (a) - simplified version
         # Full BCa requires jackknife estimation; using approximation
         # Simplified - full implementation would compute jackknife acceleration
 
         # Adjust percentiles
-        alpha = 1 - confidence_level
+        alpha = 1 - cl
         z_alpha = _norm_ppf(alpha / 2)
         z_1minus_alpha = _norm_ppf(1 - alpha / 2)
 
@@ -144,8 +187,9 @@ def bootstrap_ci(
         alpha1 = _norm_cdf(2 * z0 + z_alpha)
         alpha2 = _norm_cdf(2 * z0 + z_1minus_alpha)
 
-        lower = sorted(boot_means)[int(n_bootstrap * alpha1)]
-        upper = sorted(boot_means)[int(n_bootstrap * alpha2)]
+        ordered = sorted(boot_means)
+        lower = ordered[_percentile_index(n_bootstrap, alpha1)]
+        upper = ordered[_percentile_index(n_bootstrap, alpha2)]
 
     else:
         raise ValueError(f"Unsupported CI method: {method}")
@@ -153,7 +197,7 @@ def bootstrap_ci(
     return UncertaintyQuantification(
         value=point_estimate,
         confidence_interval=(lower, upper),
-        confidence_level=confidence_level,
+        confidence_level=cl,
         sample_size=n,
         method=method.value,
     )
@@ -173,29 +217,33 @@ def wilson_score_interval(p: float, n: int, confidence_level: float = 0.95) -> U
     Returns:
         UncertaintyQuantification with Wilson score CI bounds
     """
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError(f"Sample size n must be a non-negative integer, got {n!r}")
+    cl = _validate_confidence_level(confidence_level)
+    p_val = _validate_finite_number(p, "proportion")
+    if p_val < 0 or p_val > 1:
+        raise ValueError(f"Proportion must be between 0 and 1, got {p}")
+
     if n == 0:
         return UncertaintyQuantification(
-            value=0.0, confidence_interval=(0.0, 0.0), confidence_level=confidence_level, sample_size=0, method="wilson"
+            value=0.0, confidence_interval=(0.0, 0.0), confidence_level=cl, sample_size=0, method="wilson"
         )
-
-    if p < 0 or p > 1:
-        raise ValueError(f"Proportion must be between 0 and 1, got {p}")
 
     # Z-score for confidence level
     z_map = {0.90: 1.645, 0.95: 1.96, 0.99: 2.576}
-    z = z_map.get(confidence_level, 1.96)
+    z = z_map.get(cl, 1.96)
 
     denominator = 1 + z * z / n
-    center = (p + z * z / (2 * n)) / denominator
-    spread = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denominator
+    center = (p_val + z * z / (2 * n)) / denominator
+    spread = z * math.sqrt(p_val * (1 - p_val) / n + z * z / (4 * n * n)) / denominator
 
     ci_lower = max(0.0, center - spread)
     ci_upper = min(1.0, center + spread)
 
     return UncertaintyQuantification(
-        value=p,
+        value=p_val,
         confidence_interval=(ci_lower, ci_upper),
-        confidence_level=confidence_level,
+        confidence_level=cl,
         sample_size=n,
         method="wilson",
     )
@@ -250,74 +298,11 @@ def bootstrap_test(
 
 
 def _norm_ppf(p: float) -> float:
-    """Normal distribution percent point function (approximation).
-
-    Uses Beasley-Springer-Moro approximation for accurate quantiles.
-    """
-    if p <= 0 or p >= 1:
+    """Standard normal inverse CDF (percent point function)."""
+    p_val = _validate_finite_number(p, "p")
+    if p_val <= 0 or p_val >= 1:
         raise ValueError("p must be between 0 and 1 (exclusive)")
-
-    if p == 0.5:
-        return 0.0
-
-    # Coefficients for Beasley-Springer-Moro approximation
-    a = [
-        -3.969683028665376e01,
-        2.209460984245205e02,
-        -2.759285104469687e02,
-        1.383577518672690e02,
-        -3.066479806614716e01,
-        2.506628277459239e00,
-    ]
-    b = [
-        -5.447609879822406e01,
-        1.615858368580409e02,
-        -1.556989798598866e02,
-        6.680131188771972e01,
-        -1.328068155288572e00,
-    ]
-
-    q = p - 0.5
-    if abs(q) <= 0.425:
-        r = 0.180625 - q * q
-        numer = a[0] * r + a[1]
-        numer = numer * r + a[2]
-        numer = numer * r + a[3]
-        numer = numer * r + a[4]
-        numer = numer * r + a[5]
-        denom = b[0] * r + b[1]
-        denom = denom * r + b[2]
-        denom = denom * r + b[3]
-        denom = denom * r + b[4]
-        return q * numer / denom
-
-    r = q if q > 0 else 1 - q
-    r = math.sqrt(-math.log(r))
-
-    if r <= 5:
-        r = r - 1.6
-        numer = a[0] * r + a[1]
-        numer = numer * r + a[2]
-        numer = numer * r + a[3]
-        numer = numer * r + a[4]
-        numer = numer * r + a[5]
-        denom = b[0] * r + b[1]
-        denom = denom * r + b[2]
-        denom = denom * r + b[3]
-        denom = denom * r + b[4]
-        return numer / denom
-    else:
-        r = r - 5.0
-        numer = a[0] * r + a[1]
-        numer = numer * r + a[2]
-        numer = numer * r + a[3]
-        numer = numer * r + a[4]
-        numer = numer * r + a[5]
-        denom = b[0] * r + b[1]
-        denom = denom * r + b[2]
-        denom = denom * r + b[3]
-        denom = denom * r + b[4]
-        return numer / denom
+    return _STANDARD_NORMAL.inv_cdf(p_val)
 
 
 def _norm_cdf(x: float) -> float:

@@ -9,7 +9,10 @@ description = "Secure append-only TSV coordination bus for multi-agent systems"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.11"
-authors = [{ name = "HUMMBL", email = "dev@hummbl.io" }]
+authors = [
+    { name = "Reuben Bowlby", email = "reuben@hummbl.io" },
+    { name = "HUMMBL" },
+]
 keywords = ["bus", "coordination", "multi-agent", "append-only", "tsv", "hummbl", "governance"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -51,6 +54,9 @@ include = ["hummbl_bus*"]
 
 [tool.setuptools.package-dir]
 "" = "src"
+
+[tool.setuptools.package-data]
+hummbl_bus = ["governance.yml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

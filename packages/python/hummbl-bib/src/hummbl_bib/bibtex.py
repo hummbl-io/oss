@@ -21,6 +21,9 @@ _SKIP_WS_RE = re.compile(r"\s*")
 _ESCAPE_RE = re.compile(r"\\([{}%_#&$])")
 _WS_RE = re.compile(r"\s+")
 _TIER_RE = re.compile(r"^(T\d+)_")
+_BIB_TYPE_RE = re.compile(r"[^A-Za-z]")
+_BIB_KEY_RE = re.compile(r"[^A-Za-z0-9_.:/-]")
+_BIB_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def derive_tier_from_filename(filename: str) -> str:
@@ -280,10 +283,16 @@ def recover_raw_bibtex(
     root_dir: str | Path | None = None,
 ) -> str | None:
     """Recover lossless original BibTeX entry in O(1) via file seek."""
+    if byte_len <= 0 or byte_offset < 0:
+        return None
     p = Path(shard_path)
-    if not p.is_absolute() and root_dir is not None:
-        p = Path(root_dir) / p
-    if not p.is_file() or byte_len <= 0 or byte_offset < 0:
+    if root_dir is not None:
+        root_resolved = Path(root_dir).resolve()
+        candidate = (p if p.is_absolute() else root_resolved / p).resolve()
+        if not candidate.is_relative_to(root_resolved):
+            return None
+        p = candidate
+    if not p.is_file():
         return None
     with p.open("rb") as fh:
         fh.seek(byte_offset)
@@ -298,6 +307,14 @@ def split_bib_authors(author_field: str) -> list[str]:
     return [part.strip() for part in re.split(r"\s+and\s+", author_field) if part.strip()]
 
 
+def _sanitize_bibtex_field(value: str) -> str:
+    """Neutralize braces, control chars, and trailing escapes in synthesized BibTeX fields."""
+    cleaned = _BIB_CTRL_RE.sub(" ", value)
+    cleaned = cleaned.replace("{", "(").replace("}", ")")
+    cleaned = _WS_RE.sub(" ", cleaned).strip()
+    return cleaned.rstrip("\\ ")
+
+
 def synthesize_bibtex(
     bibkey: str,
     entry_type: str,
@@ -309,19 +326,23 @@ def synthesize_bibtex(
     abstract: str | None = None,
 ) -> str:
     """Synthesize a clean BibTeX string when raw shard recovery is unavailable (e.g., L2 hits)."""
-    lines = [f"@{entry_type}{{{bibkey},"]
+    safe_type = _BIB_TYPE_RE.sub("", entry_type).lower() or "misc"
+    safe_key = _BIB_KEY_RE.sub("", bibkey) or "unknown"
+    lines = [f"@{safe_type}{{{safe_key},"]
     if title:
-        lines.append(f"  title = {{{title}}},")
+        lines.append(f"  title = {{{_sanitize_bibtex_field(title)}}},")
     if authors:
-        lines.append(f"  author = {{{' and '.join(authors)}}},")
+        safe_authors = [_sanitize_bibtex_field(a) for a in authors if a.strip()]
+        if safe_authors:
+            lines.append(f"  author = {{{' and '.join(safe_authors)}}},")
     if year is not None:
-        lines.append(f"  year = {{{year}}},")
+        lines.append(f"  year = {{{int(year)}}},")
     if venue:
-        venue_key = "booktitle" if entry_type == "inproceedings" else "journal"
-        lines.append(f"  {venue_key} = {{{venue}}},")
+        venue_key = "booktitle" if safe_type == "inproceedings" else "journal"
+        lines.append(f"  {venue_key} = {{{_sanitize_bibtex_field(venue)}}},")
     if doi:
-        lines.append(f"  doi = {{{doi}}},")
+        lines.append(f"  doi = {{{_sanitize_bibtex_field(doi)}}},")
     if abstract:
-        lines.append(f"  abstract = {{{abstract}}},")
+        lines.append(f"  abstract = {{{_sanitize_bibtex_field(abstract)}}},")
     lines.append("}")
     return "\n".join(lines)

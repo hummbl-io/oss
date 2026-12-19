@@ -33,6 +33,7 @@ from .authority_engine import AuthorityCheck, AuthorityEngine
 from .doctrine_engine import DoctrineEngine
 from .evidence_engine import EvidenceEngine
 from .identity_engine import IdentityEngine
+from ._validation import require_safe_id
 from .invariants import KernelInvariant, KernelPanic
 from .law_engine import LawEngine
 from .mutation_gate import MutationGate, MutationRequest, GateResult
@@ -128,7 +129,11 @@ class Kernel:
         self.authority = AuthorityEngine(self.state_dir)
         self.schedule = ScheduleEngine(self.state_dir)
         self.doctrine = DoctrineEngine(self.state_dir)
-        self.mutation_gate = MutationGate(self)
+        self.mutation_gate = MutationGate(
+            self,
+            receipt_verifier=self.verify_decision_receipt,
+            distinct_approver_verifier=self.verify_distinct_approvers,
+        )
 
         self.booted = False
         self.boot_receipt_id: str = ""
@@ -227,9 +232,10 @@ class Kernel:
         if not self.booted:
             return {"status": "NOT_BOOTED", "healthy": False}
 
+        law_healthy = len(self.law.laws) > 0 and not getattr(self.law, "degraded", False)
         engine_health = {
             "receipt_engine": True,
-            "law_engine": True,  # Engine healthy even if atlas empty (degraded mode)
+            "law_engine": law_healthy,
             "identity_engine": self.identity.registry_file.exists(),
             "sequence_engine": self.sequence.counters_file.exists(),
             "evidence_engine": True,
@@ -238,6 +244,10 @@ class Kernel:
         }
 
         all_healthy = all(engine_health.values())
+        degraded_reasons: list[str] = []
+        if not law_healthy:
+            reason = getattr(self.law, "degraded_reason", None) or "no scaling laws loaded"
+            degraded_reasons.append(f"law_engine: {reason}")
 
         return {
             "status": "HEALTHY" if all_healthy else "DEGRADED",
@@ -246,6 +256,7 @@ class Kernel:
             "boot_receipt_id": self.boot_receipt_id,
             "engines": engine_health,
             "laws_loaded": len(self.law.laws),
+            "degraded_reasons": degraded_reasons,
             "identities_loaded": len(self.identity._identities),
             "schedules_active": len(self.schedule._schedules),
         }
@@ -337,6 +348,82 @@ class Kernel:
 
         return receipt_id
 
+    # Active non-probationary tiers from IdentityEngine.TRUST_TIERS.
+    # PROBATIONARY and REVOKED (and any unrecognized tier) fail closed.
+    _ADMISSIBLE_TRUST_TIERS: frozenset[str] = frozenset(
+        {"OWNER", "TRUSTED", "MEDIUM-HIGH", "MEDIUM"}
+    )
+
+    def admit_proposal(
+        self,
+        proposal: dict[str, Any],
+        *,
+        agent_id: str,
+        is_proposer: bool = False,
+    ) -> Receipt:
+        """Validate a state-transition proposal via admission_control and record receipt.
+
+        Wires ``validate_admission`` directly into the Kernel syscall surface
+        (remediating the Kernel half of hummbl-io/oss#517 Finding 2).
+        Fails closed before minting any receipt when:
+        - the kernel is not booted,
+        - ``agent_id`` is unregistered, lacks an admissible trust tier (e.g.
+          ``PROBATIONARY`` or ``REVOKED``), or has no declared capabilities,
+        - ``proposal`` fails schema or gateway-emitted field validation, or
+        - ``proposal["executor"]["actor_id"]`` does not match ``agent_id``.
+        """
+        from .admission_control import validate_admission
+
+        if not self.booted:
+            raise KernelPanic(
+                KernelInvariant.RECEIPT,
+                "Kernel not booted; cannot admit proposals",
+            )
+
+        identity = self.identity.resolve(agent_id)
+        if identity is None:
+            raise KernelPanic(
+                KernelInvariant.IDENTITY,
+                f"Unregistered agent {agent_id!r} cannot admit proposals",
+                agent_id=agent_id,
+            )
+        if identity.trust_tier not in self._ADMISSIBLE_TRUST_TIERS:
+            raise KernelPanic(
+                KernelInvariant.AUTHORITY,
+                f"Agent {agent_id!r} with trust tier {identity.trust_tier!r} "
+                f"cannot admit proposals",
+                agent_id=agent_id,
+            )
+        if not any(
+            isinstance(cap, str) and cap.strip()
+            for cap in identity.capability_vector
+        ):
+            raise KernelPanic(
+                KernelInvariant.AUTHORITY,
+                f"Agent {agent_id!r} has no declared capabilities and cannot admit proposals",
+                agent_id=agent_id,
+            )
+
+        validate_admission(proposal, is_proposer=is_proposer)
+
+        executor = proposal.get("executor")
+        proposal_actor = executor.get("actor_id") if isinstance(executor, dict) else None
+        if not isinstance(proposal_actor, str) or proposal_actor != agent_id:
+            raise KernelPanic(
+                KernelInvariant.IDENTITY,
+                f"Proposal actor_id {proposal_actor!r} does not match caller "
+                f"agent_id {agent_id!r}",
+                agent_id=agent_id,
+            )
+
+        receipt = self.create_receipt(
+            agent_id=agent_id,
+            action_type="ADMISSION_GRANTED",
+            payload={"proposal": proposal, "is_proposer": is_proposer},
+        )
+        self.store_receipt(receipt)
+        return receipt
+
     def check_authority(
         self,
         agent_id: str,
@@ -390,6 +477,50 @@ class Kernel:
 
     # ── Pre-Mutation Gate (K6 enforcement) ──────────────────────
 
+    _DECISION_ACTION_TYPES: frozenset[str] = frozenset(
+        {"DECISION", "OPERATOR_DECISION", "APPROVAL"}
+    )
+
+    def verify_decision_receipt(self, receipt_id: str) -> bool:
+        """Verify an operator DECISION or approver receipt against ReceiptEngine.
+
+        Checks that the receipt exists in the kernel's receipt store, carries a
+        valid HMAC-SHA256 signature, and has a decision/approval action_type.
+        Fails closed (returns False) on missing, forged, tampered, or
+        non-decision receipts.
+        """
+        try:
+            return self.receipt.verify_receipt(
+                receipt_id,
+                allowed_action_types=self._DECISION_ACTION_TYPES,
+            )
+        except (KernelPanic, OSError, ValueError):
+            logger.warning(
+                "Decision receipt verification failed for %r; failing closed",
+                receipt_id,
+                exc_info=True,
+            )
+            return False
+
+    def verify_distinct_approvers(
+        self, first_receipt_id: str, second_receipt_id: str
+    ) -> bool:
+        """Verify two CRITICAL approval receipts belong to distinct approver identities."""
+        try:
+            return self.receipt.verify_distinct_approvers(
+                first_receipt_id,
+                second_receipt_id,
+                allowed_action_types=self._DECISION_ACTION_TYPES,
+            )
+        except (KernelPanic, OSError, ValueError):
+            logger.warning(
+                "Distinct-approver verification failed for %r / %r; failing closed",
+                first_receipt_id,
+                second_receipt_id,
+                exc_info=True,
+            )
+            return False
+
     def check_mutation(
         self,
         mutation_type: str,
@@ -439,25 +570,27 @@ class Kernel:
         context: dict[str, Any] | None = None,
         operator_decision_receipt: str | None = None,
         second_approver_receipt: str | None = None,
+        *,
+        rollback_declaration: dict[str, Any] | None = None,
+        enforce_k9: bool = False,
+        enforce_k11: bool = False,
     ) -> T:
         """Execute a mutation only if the gate permits it.
 
-        Args:
-            mutation_type: Type of mutation.
-            agent_id: Agent performing the mutation.
-            role_id: Role under which the agent is acting.
-            target: Target resource.
-            action: Callable that performs the mutation.
-            context: Additional context.
-            operator_decision_receipt: Bus receipt for HIGH/CRITICAL.
-            second_approver_receipt: Second approver for CRITICAL.
-
-        Returns:
-            The result of the action.
-
-        Raises:
-            PermissionError: If the gate blocks the mutation.
+        When `rollback_declaration` is supplied (or `enforce_k9=True` on HIGH/CRITICAL
+        mutations), K9 reversibility validation runs before `action()`. When
+        `enforce_k11=True`, K11 receipt integrity verification runs after `action()`.
         """
+        risk = self.mutation_gate.classify(mutation_type)
+        if rollback_declaration is not None:
+            self.validate_rollback(rollback_declaration)
+        elif enforce_k9 and risk in ("HIGH", "CRITICAL"):
+            raise KernelPanic(
+                KernelInvariant.REVERSIBILITY,
+                f"K9 violation: {risk} mutation {mutation_type!r} on {target!r} "
+                "requires a rollback declaration",
+                agent_id=agent_id,
+            )
         request = MutationRequest(
             mutation_type=mutation_type,
             agent_id=agent_id,
@@ -467,7 +600,10 @@ class Kernel:
             operator_decision_receipt=operator_decision_receipt,
             second_approver_receipt=second_approver_receipt,
         )
-        return self.mutation_gate.guard(request, action)
+        result = self.mutation_gate.guard(request, action)
+        if enforce_k11:
+            self.check_receipt_integrity(agent_id)
+        return result
 
     # ── K9-K11 Enforcement ─────────────────────────────────────
 
@@ -520,7 +656,10 @@ class Kernel:
             KernelPanic: With invariant=K11 if sequence gaps or
                 hash-chain breaks are detected.
         """
-        receipt_file = self.receipt.receipts_dir / f"{agent_id}.jsonl"
+        safe_id = require_safe_id(agent_id, "agent_id")
+        receipt_file = (self.receipt.receipts_dir / f"{safe_id}.jsonl").resolve()
+        if self.receipt.receipts_dir.resolve() not in receipt_file.parents:
+            raise ValueError(f"Unsafe receipt path resolved for agent_id={agent_id!r}")
         if not receipt_file.exists():
             return {
                 "agent_id": agent_id,

@@ -39,6 +39,30 @@ def _tool_error_result(exc: Exception) -> dict:
     }
 
 
+def _handle_tools_call(req_id: Any, params: Any, handlers: dict[str, Handler]) -> dict:
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        return _error(req_id, -32602, "Invalid params: params must be an object")
+    tool_name = params.get("name")
+    if not isinstance(tool_name, str) or not tool_name:
+        return _error(req_id, -32602, "Invalid params: tool name must be a non-empty string")
+    raw_args = params.get("arguments")
+    if raw_args is None:
+        args: dict = {}
+    elif isinstance(raw_args, dict):
+        args = raw_args
+    else:
+        return _error(req_id, -32602, "Invalid params: arguments must be an object")
+    handler = handlers.get(tool_name)
+    if handler is None:
+        return _error(req_id, -32601, f"Tool not found: {tool_name}")
+    try:
+        return _result(req_id, handler(args))
+    except Exception as exc:  # noqa: BLE001 - protocol boundary: report, don't crash
+        return _result(req_id, _tool_error_result(exc))
+
+
 def handle_request(
     request: dict,
     *,
@@ -46,12 +70,14 @@ def handle_request(
     server_version: str,
     tools: list[dict],
     handlers: dict[str, Handler],
-) -> dict:
+) -> dict | None:
     """Dispatch one JSON-RPC request against the declared tool surface."""
     if not isinstance(request, dict):
         return _error(None, -32600, "Invalid Request")
     req_id = request.get("id")
     method = request.get("method")
+    if not isinstance(method, str) or not method:
+        return _error(req_id, -32600, "Invalid Request: method must be a non-empty string")
 
     if method == "initialize":
         return _result(
@@ -62,23 +88,14 @@ def handle_request(
                 "serverInfo": {"name": server_name, "version": server_version},
             },
         )
+    if method == "notifications/initialized":
+        return None
+    if method == "ping":
+        return _result(req_id, {})
     if method == "tools/list":
         return _result(req_id, {"tools": tools})
     if method == "tools/call":
-        params = request.get("params")
-        if not isinstance(params, dict):
-            params = {}
-        tool_name = params.get("name")
-        args = params.get("arguments")
-        if not isinstance(args, dict):
-            args = {}
-        handler = handlers.get(tool_name)
-        if handler is None:
-            return _error(req_id, -32601, f"Tool not found: {tool_name}")
-        try:
-            return _result(req_id, handler(args))
-        except Exception as exc:  # noqa: BLE001 - protocol boundary: report, don't crash
-            return _result(req_id, _tool_error_result(exc))
+        return _handle_tools_call(req_id, request.get("params"), handlers)
     return _error(req_id, -32601, f"Method not found: {method}")
 
 
@@ -111,7 +128,8 @@ def serve_stdio(
                 tools=tools,
                 handlers=handlers,
             )
-            stdout.write(json.dumps(res) + "\n")
-            stdout.flush()
+            if res is not None:
+                stdout.write(json.dumps(res) + "\n")
+                stdout.flush()
         except (json.JSONDecodeError, OSError):
             continue

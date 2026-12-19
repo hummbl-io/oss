@@ -21,12 +21,15 @@ Configure in Claude Code settings.json:
 
 import json
 import os
+import re
 import sys
 import tempfile
 import traceback
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+_SAFE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -296,20 +299,38 @@ def _ensure_sessions_dir():
 
 
 def _session_path(session_id):
-    return SESSIONS_DIR / f"{session_id}.json"
+    if not isinstance(session_id, str) or not _SAFE_SESSION_ID_RE.fullmatch(session_id):
+        raise ValueError("Invalid session_id")
+    sessions_root = SESSIONS_DIR.resolve()
+    candidate = (sessions_root / f"{session_id}.json").resolve()
+    if candidate.parent != sessions_root:
+        raise ValueError("Invalid session_id")
+    return candidate
 
 
 def _load_session(session_id):
-    path = _session_path(session_id)
+    try:
+        path = _session_path(session_id)
+    except ValueError:
+        return None
     if not path.exists():
         return None
-    return json.loads(path.read_text())
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _save_session(session):
     _ensure_sessions_dir()
     path = _session_path(session["session_id"])
-    path.write_text(json.dumps(session, indent=2))
+    tmp = path.with_suffix(".json.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(session, fh, indent=2)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
 
 
 def _get_phase_for_batch(batch_num):
@@ -874,6 +895,9 @@ def _handle_tools_call(msg_id, params):
     """Handle MCP tools/call request."""
     tool_name = params.get("name", "")
     arguments = params.get("arguments", {})
+    if not isinstance(arguments, dict):
+        send_error(msg_id, -32602, "Invalid params: arguments must be an object")
+        return
     handler = TOOL_HANDLERS.get(tool_name)
     result = handler(arguments) if handler else {"error": f"Unknown tool: {tool_name}"}
     send_response(
@@ -927,10 +951,12 @@ def main():
             else:
                 send_error(msg_id, -32601, f"Method not found: {method}")
         except Exception as e:  # noqa: BLE001 - protocol loop boundary: report and continue
+            sys.stderr.write(f"[bif-mcp] Internal error: {e}\n{traceback.format_exc()}\n")
+            sys.stderr.flush()
             send_error(
                 msg_id,
                 -32603,
-                f"Internal error: {e}\n{traceback.format_exc()}",
+                f"Internal error: {type(e).__name__}",
             )
 
 

@@ -139,12 +139,12 @@ This ADR does not make HUMMBL a game studio. The game engine roadmap is a produc
 These checks locate selected supporting artifacts; file presence does not validate the decision rationale. Private business-case and planning evidence is omitted. External repository checks require access and are not guaranteed public verification:
 
 1. **The roadmap exists** — `ls docs/product/GAME_ENGINE_ROADMAP.md` (commit 7fdf172)
-2. **The tracking issue exists** — `gh issue view 408 --repo hummbl-io/hummbl-production`
+2. **The tracking issue exists** — `gh issue view 408 --repo hummbl-io/hummbl-production` (internal repo — fleet members only)
 3. **The white paper exists** — `ls docs/artifacts/WHITE_PAPER_governance_infrastructure.md`
 4. **This ADR is in the manifest** — `grep "ADR-003" docs/artifacts/ARTIFACT_MANIFEST.md`
 5. **The hummbl-governance library exists** — `pip install hummbl-governance && python -c "import hummbl_governance; print(hummbl_governance.__version__)"`
 
-If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`.
+If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`. (internal repo — fleet members only)
 
 ## References
 
@@ -156,7 +156,7 @@ If any verification fails, open an issue at `hummbl-io/hummbl-production/issues`
 - ADR-001: `docs/adr/ADR-001-repo-governance-baseline.md`
 - ADR-002: `docs/adr/ADR-002-issueops-teaching-surface.md`
 - Tracking issue: hummbl-production#408
-- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (Apache 2.0)
+- hummbl-governance: https://github.com/hummbl-io/hummbl-governance (internal repo — fleet members only) (Apache 2.0)
 - KRINEIA receipt chain: `_receipts/krineia/primary.jsonl`
 
 ## Authority boundary

@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-An exhaustive audit of the 11 compliance dimensions across `hummbl-governance` was executed following the interruption of the prior Devin session. 
+An exhaustive audit of the 11 compliance dimensions across `hummbl-governance` was executed following the interruption of the prior Devin session.
 
 `hummbl-governance` maintains an extraordinarily mature, declarative compliance engine (`compliance_frameworks.py` and `compliance_mapper.py`) covering **18 distinct frameworks** and **154 individual controls**, supported by 99 jurisdictional coverage documents in `docs/coverage/` and 51 comprehensive vendor AI reviews in `_internal/compliance/`.
 
@@ -96,7 +96,7 @@ An exhaustive audit of the 11 compliance dimensions across `hummbl-governance` w
 
 ### 7. Audit Trail Integrity (Receipts & Chain of Custody)
 - **Status:** **HIGHEST RIGOR / MATHEMATICALLY VERIFIED**
-- **Artifacts:** [`krineia`](https://github.com/hummbl-io/krineia), [`hummbl_governance/audit_log.py`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governancehummbl_governance/audit_log.py), `KRINEIA_INVARIANTS_PAPER.tex`.
+- **Artifacts:** [`krineia`](https://github.com/hummbl-io/krineia) (internal repo — fleet members only), [`hummbl_governance/audit_log.py`](https://github.com/hummbl-io/oss/tree/main/packages/python/hummbl-governancehummbl_governance/audit_log.py), `KRINEIA_INVARIANTS_PAPER.tex`.
 - **Analysis:**
   - Tamper-evident append-only log with constant-time HMAC verification (`hmac.compare_digest`).
   - Cryptographic hash chaining ($h_i = \text{SHA256}(h_{i-1} \parallel m_i)$) mathematically proven under TLA+ model checking.
@@ -107,7 +107,7 @@ An exhaustive audit of the 11 compliance dimensions across `hummbl-governance` w
 
 ### 8. Audit Model Documentation & Model Cards
 - **Status:** **PARTIAL / IMPROVEMENT NEEDED**
-- **Artifacts:** [`hummbl-free-models`](https://github.com/hummbl-io/hummbl-free-models), `hummbl_governance/model_evaluation.py`.
+- **Artifacts:** [`hummbl-free-models`](https://github.com/hummbl-io/hummbl-free-models) (internal repo — fleet members only), `hummbl_governance/model_evaluation.py`.
 - **Analysis:**
   - Model capabilities, pricing, context limits, and endpoint status are thoroughly cataloged (1,780+ endpoints in `hummbl-free-models`).
   - Evaluation harnesses (`hummbl-eval`, `astabench`) track latency, token spend, and compliance scores.

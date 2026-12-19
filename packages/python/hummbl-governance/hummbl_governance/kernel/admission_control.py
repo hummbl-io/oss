@@ -24,7 +24,7 @@ _SCHEMA_CACHE: dict[str, Any] | None = None
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -62,6 +62,9 @@ def validate_gateway_emitted_fields(
     """
     if not is_proposer:
         return []
+
+    if not isinstance(proposal, dict):
+        return ["proposal must be a dict"]
 
     violations: list[str] = []
 

@@ -9,11 +9,11 @@
 
 ## Context
 
-`hummbl-io/hummbl-governance` is the canonical host of the HUMMBL Repo Standard v0.1 and its JSON Schema. It has a strong `AGENTS.md` and `CLAUDE.md` but was missing its own governance artifact stack: `CONSTITUTION.md`, `KRINEIA.md`, `hummbl.repo.yaml`, `CODEOWNERS`, `_receipts/`.
+`hummbl-io/hummbl-governance` (internal repo — fleet members only) is the canonical host of the HUMMBL Repo Standard v0.1 and its JSON Schema. It has a strong `AGENTS.md` and `CLAUDE.md` but was missing its own governance artifact stack: `CONSTITUTION.md`, `KRINEIA.md`, `hummbl.repo.yaml`, `CODEOWNERS`, `_receipts/`.
 
 ## Decision
 
-Adopt the HUMMBL Repo Standard v0.1 artifact stack for `hummbl-io/hummbl-governance` itself. The canonical standard host should lead by example.
+Adopt the HUMMBL Repo Standard v0.1 artifact stack for `hummbl-io/hummbl-governance` (internal repo — fleet members only) itself. The canonical standard host should lead by example.
 
 ### Files added
 

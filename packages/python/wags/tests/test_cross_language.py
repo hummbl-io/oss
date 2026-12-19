@@ -53,6 +53,13 @@ def _go_converge(review_id: str, workspace: str) -> subprocess.CompletedProcess:
     )
 
 
+_GO_MISSING = shutil.which("go") is None
+
+
+@unittest.skipIf(
+    _GO_MISSING,
+    "Go toolchain not installed; cross-language integration tests skipped",
+)
 class TestCrossLanguageCompatibility(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp(prefix="wags_cross_")

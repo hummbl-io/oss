@@ -1,4 +1,4 @@
-"""Tests for the Agent Registry primitive (P44).
+"""Tests for the Agent Registry primitive (P82).
 
 Covers: store (register/list/get/latest), lifecycle (promote/transition
 validation), drift detection (roster comparison), and the .agents/

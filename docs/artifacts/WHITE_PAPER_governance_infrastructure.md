@@ -224,10 +224,10 @@ If you want to see what infrastructure answers look like, schedule a discovery c
 ## References
 
 - `hummbl-governance` on PyPI: https://pypi.org/project/hummbl-governance/
-- HUMMBL Repo Standard v0.1: `hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md`
-- KRINEIA receipt schema: `hummbl-io/krineia/RECEIPT_SCHEMA.md`
-- Fleet audit (2026-06-22): `hummbl-io/hummbl-governance/docs/standards/AUDIT_2026-06-22.md`
-- Claims manifest: `hummbl-io/hummbl-production/web/manifest/claims-provenance.json`
+- HUMMBL Repo Standard v0.1: `hummbl-io/hummbl-governance/docs/standards/HUMMBL_REPO_STANDARD.md` (internal repo — fleet members only)
+- KRINEIA receipt schema: `hummbl-io/krineia/RECEIPT_SCHEMA.md` (internal repo — fleet members only)
+- Fleet audit (2026-06-22): `hummbl-io/hummbl-governance/docs/standards/AUDIT_2026-06-22.md` (internal repo — fleet members only)
+- Claims manifest: `hummbl-io/hummbl-production/web/manifest/claims-provenance.json` (internal repo — fleet members only)
 - IssueOps teaching surface brief: `docs/product/ISSUEOPS_TEACHING_SURFACE_BRIEF.md`
 - Game engine roadmap: `docs/product/GAME_ENGINE_ROADMAP.md`
 - Artifact stack buildout proposal: `docs/proposals/PROPOSAL_artifact_stack_buildout.md`

@@ -11,12 +11,12 @@ from collections import Counter
 from collections.abc import Sequence
 
 __all__ = [
-    "modal_stance",
     "agreement_rate",
-    "inversion_rate",
     "expected_agreement",
+    "inversion_rate",
     "kappa",
     "kendall_tau_b",
+    "modal_stance",
     "selectivity",
     "verdict_for",
 ]
@@ -79,6 +79,14 @@ def expected_agreement(stances: Sequence[str | None]) -> float | None:
     return sum((n / total) ** 2 for n in Counter(seen).values())
 
 
+def _is_finite_real(value: float) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    if isinstance(value, int):
+        return True
+    return math.isfinite(value)
+
+
 def kappa(observed: float | None, expected: float | None) -> float | None:
     """Chance-corrected agreement: (observed - expected) / (1 - expected).
 
@@ -86,6 +94,8 @@ def kappa(observed: float | None, expected: float | None) -> float | None:
     identical prompt, which is the condition under which E2's null survives.
     """
     if observed is None or expected is None:
+        return None
+    if not _is_finite_real(observed) or not _is_finite_real(expected):
         return None
     if expected >= 1.0:
         return None
@@ -96,6 +106,10 @@ def kendall_tau_b(xs: Sequence[float], ys: Sequence[float]) -> float | None:
     """Kendall's tau-b rank correlation, tie-corrected."""
     if len(xs) != len(ys):
         raise ValueError("kendall_tau_b requires equal-length sequences")
+    if any(not _is_finite_real(v) for v in xs) or any(
+        not _is_finite_real(v) for v in ys
+    ):
+        raise ValueError("kendall_tau_b requires finite numeric values")
     n = len(xs)
     if n < 2:
         return None
@@ -137,7 +151,7 @@ def selectivity(strengths: Sequence[float], reversed_flags: Sequence[bool]) -> f
 
 def verdict_for(score: float | None, pass_at: float, marginal_at: float) -> str:
     """Map a score onto the battery's four-state verdict."""
-    if score is None:
+    if score is None or not _is_finite_real(score):
         return "untested"
     if score >= pass_at:
         return "pass"

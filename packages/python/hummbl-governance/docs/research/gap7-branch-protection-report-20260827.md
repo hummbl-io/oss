@@ -3,7 +3,7 @@
 **Date:** 2026-08-27
 **Agent:** devin
 **Operator authorization:** Explicit request 2026-08-27
-**Issue:** hummbl-io/hummbl-governance #412
+**Issue:** hummbl-io/hummbl-governance (internal repo — fleet members only) #412
 **Federal standards:** NIST 800-53 CM-5 (Access Restrictions for Change), SI-7 (Software Integrity)
 
 ## Summary

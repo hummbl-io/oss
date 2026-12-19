@@ -50,7 +50,7 @@ _REVIEW_REQUIRED = {ContestStatus.UPHELD.value, ContestStatus.OVERTURNED.value}
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -84,6 +84,8 @@ def validate_contest_evidence(contest: dict[str, Any]) -> None:
     Raises:
         ValueError: If the evidence gate is not satisfied.
     """
+    if not isinstance(contest, dict):
+        raise ValueError("Contest rejected: contest must be a dict")
     reason = contest.get("contest_reason", "")
     if not reason or not isinstance(reason, str) or not reason.strip():
         raise ValueError(
@@ -98,10 +100,14 @@ def validate_contest_evidence(contest: dict[str, Any]) -> None:
         )
 
     evidence_refs = evidence.get("evidence_refs", [])
-    if not isinstance(evidence_refs, list) or len(evidence_refs) == 0:
+    if (
+        not isinstance(evidence_refs, list)
+        or len(evidence_refs) == 0
+        or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
+    ):
         raise ValueError(
             "Contest rejected: D6 (CONTESTABILITY) violation — "
-            "contest_evidence.evidence_refs must have at least one entry"
+            "contest_evidence.evidence_refs must have at least one non-empty entry"
         )
 
 
@@ -117,6 +123,8 @@ def validate_review_consistency(contest: dict[str, Any]) -> None:
     Raises:
         ValueError: If review is required but missing or incomplete.
     """
+    if not isinstance(contest, dict):
+        raise ValueError("Contest rejected: contest must be a dict")
     status = contest.get("contest_status", "")
 
     if status in _REVIEW_REQUIRED:
@@ -124,19 +132,20 @@ def validate_review_consistency(contest: dict[str, Any]) -> None:
         if not isinstance(review, dict):
             raise ValueError(
                 f"Contest rejected: contest_status='{status}' requires a "
-                f"review record with reviewer_id and review_outcome"
+                "review record with reviewer_id and review_outcome"
             )
 
         reviewer_id = review.get("reviewer_id", "")
-        if not reviewer_id or not isinstance(reviewer_id, str):
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
             raise ValueError(
                 "Contest rejected: review.reviewer_id must be a non-empty string"
             )
 
         review_outcome = review.get("review_outcome", "")
-        if not review_outcome:
+        valid_outcomes = {o.value for o in ReviewOutcome}
+        if not isinstance(review_outcome, str) or review_outcome not in valid_outcomes:
             raise ValueError(
-                "Contest rejected: review.review_outcome must be present"
+                "Contest rejected: review.review_outcome must be a valid outcome"
             )
 
 

@@ -13,6 +13,43 @@ Proposed next release: **1.6.0**. This change is a breaking default and is
 not tagged or published from this PR.
 
 ### Security
+- **Delegation caveats are enforced fail-closed (oss#682 review):** a caveat the
+  evaluator cannot enforce used to pass silently. `TIME_BOUND` without a usable
+  `not_after`/`expires_at` (for example `{}` or `{"max_hours": 2}`) placed no time
+  limit, and `RATE_LIMIT` without an integer `max_calls` (for example `"3"` or
+  `{"max_per_hour": 100}`) placed no rate limit. `create_token` now raises
+  `ValueError` for these, for timezone-less cutoffs and for unknown caveat types,
+  and evaluation denies them for tokens that did not pass through `create_token`.
+  **Breaking:** callers that passed such caveats now get an error at creation.
+- **Rate limits count one call per authorization:** caveats sharing a `caveat_id`
+  each moved the shared counter, so duplicate caveats used up the limit twice as
+  fast. Each distinct key now moves by one, checked against the strictest limit.
+- **`MutationGate` denies when the `AuthProvider` raises:** an exception while
+  resolving a credential (for example an unreadable GitHub App key file) escaped
+  `check()` and `guard()` without a logged denial. It is now a logged denial that
+  records only the exception type.
+- **Kernel `operator_approval` bypasses fixed (affects 1.5.x; #632, #633, #634, #637, #638):**
+  `recovery_verifier` (K10), `doctrine_amendment` (D7), `canon_registry` (D5),
+  `authority_sweeper`, `agent_registry`, and `doctrine_engine` previously checked
+  truthiness (`if not operator_approval`), allowing truthy non-boolean values such as
+  `"false"` or `1` to bypass operator-approval gates. All approval gates now require
+  literal `True` (`is True`) and non-blank approver identifiers.
+- **Authority numeric-cap bypass fixed (affects 1.5.x; #642):**
+  `AuthorityEngine._check_structured_limit()` previously skipped non-numeric context
+  values and let `NaN` pass `"must not exceed <N> <metric>"` caps (`NaN > cap` is
+  `False`). Non-finite (`NaN`/`Inf`), boolean, and non-numeric values now fail closed.
+  `_check_charter()` also blocks path traversal in `role_id`.
+- **Doctrine D1/D4 containment hardening (#638, #647):**
+  `DoctrineEngine.validate_playground_context()` (D1) and
+  `validate_divergence_containment()` (D4) now normalize paths and block `../`
+  traversal, absolute paths, and case-insensitive convergent surface paths
+  (`fleet`, `rules`, `skills`, `agents`, `services`).
+- **Receipt, Merkle, and HMAC hardening (#636, #640, #643, #645, #647):**
+  `ReceiptEngine` blocks `agent_id` path traversal and flushes/fsyncs JSONL appends;
+  `coordination_bus` and `Receipt.verify_signature()` reject empty HMAC secrets;
+  `merkle_anchor` rejects negative/out-of-range/malformed-hex proofs and enforces
+  index exhaustion on unsized inclusion proofs; `AgentToken.token_value` and
+  `AgentCredential.token` use `repr=False` to prevent secret leakage in logs.
 - Cached governance MCP and REST kill-switch instances now re-verify existing
   signed state on every read, including external halts and operator releases.
   Missing or corrupt state fails closed; first startup requires explicit signed
@@ -46,6 +83,15 @@ not tagged or published from this PR.
   `AgentRegistry`. This path does not set `allow_unregistered_agents`.
 
 ### Changed
+- **Fixed BCa bootstrap `_norm_ppf` calculation (affects 1.5.x; #606):**
+  Corrected the Beasley-Springer-Moro normal quantile approximation in
+  `hummbl_governance.stats` (previously returned incorrect confidence-interval
+  bounds for BCa bootstrap estimates).
+- **Stricter numeric & JSON validation (#614, #617, #618):**
+  EAL canonical hashing now enforces `allow_nan=False` (records with `NaN` raise
+  `ValueError`); `BaseBenchmark` rejects float `iterations`/`bootstrap_samples`
+  and non-finite/bool custom metrics; `GovernanceLifecycle` fails closed on
+  invalid or non-finite cost estimates.
 - **ADR-025 O2 one-release shim:** `hummbl_governance.cognition` writes are
   deprecated. `append_entry` emits `DeprecationWarning` and, when
   `hummbl_cognition` is importable, delegates to
@@ -382,8 +428,8 @@ All primitives, tests, and data files from the standalone repo are now in
 
 ---
 
-[0.5.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.5.0
-[0.4.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.4.0
-[0.3.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.1.0
+[0.5.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.5.0 (internal repo — fleet members only)
+[0.4.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.4.0 (internal repo — fleet members only)
+[0.3.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.2.0...v0.3.0 (internal repo — fleet members only)
+[0.2.0]: https://github.com/hummbl-io/hummbl-governance/compare/v0.1.0...v0.2.0 (internal repo — fleet members only)
+[0.1.0]: https://github.com/hummbl-io/hummbl-governance/releases/tag/v0.1.0 (internal repo — fleet members only)

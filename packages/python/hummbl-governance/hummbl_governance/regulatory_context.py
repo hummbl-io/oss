@@ -69,6 +69,11 @@ class RegulatoryProfile(Enum):
     @classmethod
     def from_str(cls, value: str) -> "RegulatoryProfile":
         """Parse a profile string (case-insensitive, accepts hyphens or underscores)."""
+        if not isinstance(value, str):
+            valid = ", ".join(m.value for m in cls)
+            raise ValueError(
+                f"Invalid regulatory profile {value!r}. Expected one of: {valid}"
+            )
         normalized = value.lower().strip().replace("_", "-")
         for member in cls:
             if member.value == normalized:
@@ -244,6 +249,16 @@ class RegulatoryContext:
 
     # ── Public API ────────────────────────────────────────────────
 
+    @staticmethod
+    def _resolve_profile(profile: str | RegulatoryProfile) -> RegulatoryProfile:
+        if isinstance(profile, str):
+            return RegulatoryProfile.from_str(profile)
+        if not isinstance(profile, RegulatoryProfile):
+            raise ValueError(
+                f"Invalid regulatory profile {profile!r}. Expected str or RegulatoryProfile."
+            )
+        return profile
+
     def check(
         self,
         profile: str | RegulatoryProfile,
@@ -258,27 +273,39 @@ class RegulatoryContext:
         Returns:
             RegulatoryCheckResult with permitted/denied + reason.
         """
-        if isinstance(profile, str):
-            profile = RegulatoryProfile.from_str(profile)
+        resolved = self._resolve_profile(profile)
 
-        config = self._PROFILES.get(profile)
+        config = self._PROFILES.get(resolved)
         if config is None:
             return RegulatoryCheckResult(
                 permitted=False,
-                profile=profile,
-                proposed_action=proposed_action,
-                reason=f"Unknown regulatory profile: {profile.value}",
+                profile=resolved,
+                proposed_action=str(proposed_action),
+                reason=f"Unknown regulatory profile: {resolved.value}",
             )
 
-        # Check prohibited actions
-        if proposed_action in config.prohibited_actions:
+        if not isinstance(proposed_action, str) or not proposed_action.strip():
             return RegulatoryCheckResult(
                 permitted=False,
-                profile=profile,
+                profile=resolved,
+                proposed_action=str(proposed_action),
+                reason="Invalid proposed_action: must be a non-empty string",
+                applicable_controls=config.controls,
+                requires_human_oversight=config.requires_human_oversight,
+                requires_audit_log=config.requires_audit_log,
+            )
+
+        normalized_action = proposed_action.strip().lower().replace("-", "_")
+
+        # Check prohibited actions
+        if normalized_action in config.prohibited_actions:
+            return RegulatoryCheckResult(
+                permitted=False,
+                profile=resolved,
                 proposed_action=proposed_action,
                 reason=(
                     f"Action {proposed_action!r} is prohibited under "
-                    f"regulatory profile {profile.value!r}"
+                    f"regulatory profile {resolved.value!r}"
                 ),
                 applicable_controls=config.controls,
                 requires_human_oversight=config.requires_human_oversight,
@@ -286,11 +313,11 @@ class RegulatoryContext:
             )
 
         # Check consequential actions
-        is_consequential = proposed_action in self._CONSEQUENTIAL_ACTIONS
+        is_consequential = normalized_action in self._CONSEQUENTIAL_ACTIONS
 
         return RegulatoryCheckResult(
             permitted=True,
-            profile=profile,
+            profile=resolved,
             proposed_action=proposed_action,
             reason="Permitted" if not is_consequential else "Permitted with requirements",
             applicable_controls=config.controls,
@@ -315,9 +342,8 @@ class RegulatoryContext:
         Returns:
             ControlSet with all applicable controls.
         """
-        if isinstance(profile, str):
-            profile = RegulatoryProfile.from_str(profile)
-        config = self._PROFILES.get(profile)
+        resolved = self._resolve_profile(profile)
+        config = self._PROFILES.get(resolved)
         if config is None:
             return ControlSet()
         return config.controls
@@ -333,11 +359,10 @@ class RegulatoryContext:
         Returns:
             ProfileConfig with all settings.
         """
-        if isinstance(profile, str):
-            profile = RegulatoryProfile.from_str(profile)
-        config = self._PROFILES.get(profile)
+        resolved = self._resolve_profile(profile)
+        config = self._PROFILES.get(resolved)
         if config is None:
-            raise ValueError(f"Unknown regulatory profile: {profile.value}")
+            raise ValueError(f"Unknown regulatory profile: {resolved.value}")
         return config
 
     def awareness_block(

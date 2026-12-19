@@ -204,12 +204,18 @@ in the publish workflow and fails closed on a missing or stale lock.
 1. `git fetch origin` — ensure local refs are current
 2. `git rebase origin/main` — PR branch starts from latest
 3. Run tests for the affected package(s)
-4. If runtime dependencies changed, regenerate `requirements.lock` for the affected package(s) (`python .github/scripts/package_parity.py lock <package>`)
-5. If any dependency, extra, or build-system requirement changed, regenerate `requirements-build.lock` (`python .github/scripts/lock_build_env.py lock <package>`)
-6. Verify no internal docs (handoffs, AARs, receipts, trackers) are in the public repo
-7. If the package set changed: README, this file, `docs/architecture/PACKAGES.md`, CI matrix, publish tag filter
+4. If Python files changed, commit locally first, then run `ruff check` on the affected package(s) and `arbiter diff . --base origin/<base-branch> --profile oss --fail-under 45 --noise-threshold 50` (or `--base HEAD~1` for a single new commit) before pushing — matching `.github/workflows/arbiter-quality-gate.yml`. Do not pass `--base HEAD` (whether committed or uncommitted — it compares `HEAD..HEAD` and prints a vacuous `0 files changed` / `100.0 (A)` score); verify the output reports `> 0` Python files changed. Before running either check, confirm `git status --short` shows no modified tracked Python files in the diff — `arbiter diff` selects files from the committed diff but analyzes working-tree contents, so uncommitted edits can pass locally while the pushed commit fails in CI. If `ruff check` or `arbiter diff` fails and you edit files to fix it, commit the fix (or amend only before pushing) and rerun both `ruff check` and `arbiter diff` on the updated commit.
+5. If runtime dependencies changed, regenerate `requirements.lock` for the affected package(s) (`python .github/scripts/package_parity.py lock <package>`)
+6. If any dependency, extra, or build-system requirement changed, regenerate `requirements-build.lock` (`python .github/scripts/lock_build_env.py lock <package>`)
+7. Verify no internal docs (handoffs, AARs, receipts, trackers) are in the public repo
+8. If the package set changed: README, this file, `docs/architecture/PACKAGES.md`, CI matrix, publish tag filter
 
 ## PR review protocol
+
+Package changes additionally require an accepting non-author review per
+GOVERNANCE.md §1.1. That requirement is met by the independent peer review
+record (a bus `REVIEW` row or an equivalent PR comment) and is not a per-PR
+human approval gate.
 
 Before posting a "looks good" verdict on any PR that cites a regulation,
 standard, statute, white-paper, vendor claim, or other external source,
@@ -236,7 +242,7 @@ This is a **public** repository. Do not commit:
 - Operator names, machine hostnames, or internal infrastructure details
 - Fleet inventory or audit matrices
 
-Internal artifacts belong in the private `hummbl-io/hummbl-dev` repo.
+Internal artifacts belong in the private `hummbl-io/hummbl-dev` (internal repo — fleet members only) repo.
 
 ## Encoding-safe file extraction (Windows)
 

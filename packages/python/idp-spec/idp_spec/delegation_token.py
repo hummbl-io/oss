@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import threading
 import uuid
@@ -31,14 +32,14 @@ logger = logging.getLogger(__name__)
 def _is_idp_enabled() -> bool:
     """Check if IDP feature flag is enabled (runtime check).
 
-    ASI07: Changed from fail-open to fail-closed.
-    IDP is now mandatory - tokens always validated.
-    Set ENABLE_IDP=false ONLY for emergency bypass (logs warning).
+    Defaults to enabled when ENABLE_IDP is unset. Any value other than "true"
+    (case-insensitive) disables IDP and causes token creation, validation, and
+    least-privilege checks to fail closed.
     """
     enabled = os.environ.get("ENABLE_IDP", "true").lower() == "true"
     if not enabled:
         logger.warning(
-            "ENABLE_IDP=false: IDP token validation rejects all tokens (fail-closed)."
+            "ENABLE_IDP is disabled: IDP token validation rejects all tokens (fail-closed)."
         )
     return enabled
 
@@ -107,12 +108,23 @@ def depth_bound_lookup(op_class: str, trust: float) -> int:
         >>> depth_bound_lookup("merge_kill_switch", 0.85)
         0  # trust below T_min=0.9
     """
+    if isinstance(trust, bool) or not isinstance(trust, (int, float)):
+        logger.warning("depth_bound_lookup: non-numeric trust %r — returning 0 (fail-closed)", trust)
+        return 0
+    try:
+        trust_val = float(trust)
+    except OverflowError:
+        logger.warning("depth_bound_lookup: overflowing trust %r — returning 0 (fail-closed)", trust)
+        return 0
+    if not math.isfinite(trust_val) or trust_val < 0.0 or trust_val > 1.0:
+        logger.warning("depth_bound_lookup: out-of-range trust %r — returning 0 (fail-closed)", trust)
+        return 0
     entry = _DEPTH_BOUNDS.get(op_class)
     if entry is None:
         logger.warning("depth_bound_lookup: unknown op_class %r — returning 0 (fail-closed)", op_class)
         return 0
     t_min, bound = entry
-    return bound if trust > t_min else 0
+    return bound if trust_val > t_min else 0
 
 
 @dataclass(frozen=True)
@@ -403,13 +415,22 @@ class DelegationCapabilityToken:
         """Verify HMAC-SHA256 signature matches token content.
 
         Args:
-            secret: Shared secret for HMAC verification
+            secret: Shared secret for HMAC verification (must be non-empty bytes)
 
         Returns:
             True if signature is valid, False otherwise
         """
+        if (
+            not isinstance(secret, bytes)
+            or not secret
+            or not isinstance(self.signature, str)
+            or not self.signature
+        ):
+            return False
         expected = _compute_signature(self.to_dict(), secret)
-        return hmac.compare_digest(self.signature, expected)
+        return hmac.compare_digest(
+            self.signature.encode("utf-8"), expected.encode("utf-8")
+        )
 
     def is_expired(self) -> bool:
         """Check if token has expired.
@@ -678,11 +699,16 @@ def _compute_signature(data: dict[str, Any], secret: bytes) -> str:
 
     Args:
         data: Token dictionary (excluding signature field)
-        secret: HMAC secret key
+        secret: HMAC secret key (must be non-empty bytes)
 
     Returns:
         Hex-encoded HMAC-SHA256 signature
+
+    Raises:
+        ValueError: If secret is empty or not bytes.
     """
+    if not isinstance(secret, bytes) or not secret:
+        raise ValueError("HMAC secret must be non-empty bytes")
     # Canonical JSON encoding (sorted keys for determinism)
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return hmac.new(secret, canonical.encode("utf-8"), hashlib.sha256).hexdigest()

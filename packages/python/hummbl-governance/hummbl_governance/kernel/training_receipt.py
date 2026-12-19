@@ -32,6 +32,7 @@ Usage:
 """
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,16 @@ try:
 except ImportError:
     # Fallback: try direct import if PYTHONPATH is set
     from model_registry import ModelRegistry
+
+
+def _as_finite_float(value: Any, field_name: str) -> float:
+    """Validate and convert a numeric metric to a finite float (rejecting bool/NaN/Inf)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field_name} must be a finite number, got {value!r}")
+    fval = float(value)
+    if not math.isfinite(fval):
+        raise ValueError(f"{field_name} must be finite, got {value!r}")
+    return fval
 
 
 def register_training_result(
@@ -74,22 +85,32 @@ def register_training_result(
         parent_id: Optional parent model ID for lineage tracking.
         notes: Optional free-text notes.
     """
+    if not isinstance(result, dict):
+        raise TypeError("result must be a dict")
+
     reg = ModelRegistry(registry_path=registry_path)
 
     metrics: dict[str, float] = {}
     if "best_val_loss" in result and result["best_val_loss"] is not None:
-        metrics["val_loss"] = float(result["best_val_loss"])
-        metrics["perplexity"] = float(__import__("math").exp(result["best_val_loss"]))
-    if "train_tokens" in result:
-        metrics["train_tokens"] = float(result["train_tokens"])
-    if "elapsed_sec" in result:
-        metrics["elapsed_sec"] = float(result["elapsed_sec"])
-    if "vocab_size" in result:
-        metrics["vocab_size"] = float(result.get("vocab_size", 0))
+        val_loss = _as_finite_float(result["best_val_loss"], "best_val_loss")
+        metrics["val_loss"] = val_loss
+        try:
+            ppl = math.exp(val_loss)
+        except OverflowError as exc:
+            raise ValueError(f"best_val_loss={val_loss!r} overflows perplexity") from exc
+        metrics["perplexity"] = ppl
+    if "train_tokens" in result and result["train_tokens"] is not None:
+        metrics["train_tokens"] = _as_finite_float(result["train_tokens"], "train_tokens")
+    if "elapsed_sec" in result and result["elapsed_sec"] is not None:
+        metrics["elapsed_sec"] = _as_finite_float(result["elapsed_sec"], "elapsed_sec")
+    if "vocab_size" in result and result["vocab_size"] is not None:
+        metrics["vocab_size"] = _as_finite_float(result["vocab_size"], "vocab_size")
 
-    params_m = float(result.get("n_params", 0)) / 1e6
+    raw_n_params = result.get("n_params", 0)
+    params_m = _as_finite_float(0 if raw_n_params is None else raw_n_params, "n_params") / 1e6
     checkpoint = result.get("checkpoint_path", "")
-    config = result.get("config", {})
+    raw_config = result.get("config", {})
+    config = raw_config if isinstance(raw_config, dict) else {}
 
     entry = reg.register(
         model_id=model_id,
@@ -118,7 +139,10 @@ def auto_register(
     Infers model_id from config if not provided:
         {task}_{embed_dim}d_{num_layers}l_{vocab_size}v
     """
-    cfg = result.get("config", {})
+    if not isinstance(result, dict):
+        raise TypeError("result must be a dict")
+    raw_cfg = result.get("config", {})
+    cfg = raw_cfg if isinstance(raw_cfg, dict) else {}
     task = "char_lm"  # default; override if known
 
     if model_id is None:

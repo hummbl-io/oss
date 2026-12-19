@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Deep immutability (`TypedTuple.__post_init__`):** Nested `dict`/`list`/`set` fields are
+  recursively frozen (`MappingProxyType`/`tuple`/`frozenset`) so post-construction mutation
+  cannot silently alter `.hash`. `to_dict()` returns plain JSON-native `dict`/`list` containers.
+- **`tuple_type` lock:** Concrete subclasses reject spoofed `tuple_type` values at construction
+  and `from_dict()` time; base `TypedTuple` rejects empty `tuple_type`.
+- **Runtime schema validation (`hummbl_tuples.validation`):** Added `TypedTuple.validate()`,
+  `TupleValidationError`, and `from_dict(..., strict=True)` enforcing required non-empty fields,
+  closed enums, `path_steps` structure, numeric bounds, 64-hex hash patterns, finite floats, and
+  unknown-key rejection across all 22 concrete tuple classes.
+- **`IDPTuple.args_hash` envelope field:** Reconciled Layer 4 `args_hash` with
+  `schemas/extensions/hash_chaining.schema.json` (omitted when `None`; included in transitive
+  `.hash`, excluded from `.content_hash`, 64-hex validated).
+- **Merkle-DAG polytomy-native `ReasoningStepTuple` (`schemas/reasoning_step.schema.json`):**
+  Preserves full DAG topology (`ROOT`, `LINEAR`, `SOFT_POLYTOMY`, `HARD_POLYTOMY`, `RETICULATION`)
+  with multi-parent transitive SHA-256 `previous_hashes`, `verify_dag()`, and lossless
+  `from_reasoning_trace_v1()` / `to_reasoning_trace_v1()` converters.
+- **Metadata & spec reconciliation:** Synced `governance.yml` (`version: 0.3.0`, removed stale
+  `tests: 30`), regenerated `registry/manifest.json` (35 schemas), and added `claim`, `objective`,
+  and `content` to `CANONICAL_SERIALIZATION_v1.md` §12.
+
+## [0.3.0] - 2026-12-14
+
+### Breaking Changes
+- **RFC 8785 (JCS) canonical serialization:** `TypedTuple.to_json()`, `TypedTuple.hash`,
+  and `reference_impl/` (Python, TypeScript, Go, Rust) now implement RFC 8785 (JCS) —
+  compact JSON, UTF-16 code-unit key sort, ES6 shortest round-trip numbers (replacing
+  bespoke 4-decimal float stringification that caused cross-language divergence on `0.0`
+  and precision collisions below `1e-4`), raw UTF-8 strings, and recursive `None` omission.
+  Non-finite floats (`NaN`, `+/-Infinity`) raise `ValueError`.
+- **Transitive Git-commit-style hash chaining:** `TypedTuple.hash` now excludes only
+  `signature` and **includes `previous_hash`**, so every chained tuple's hash commits
+  transitively to its full ancestry (fixing a 3-node prefix-splice vulnerability). Use
+  `TypedTuple.content_hash` for chain-independent content deduplication (excludes
+  `previous_hash`, `args_hash`, and `signature`).
+- **Top-level `previous_hash` envelope parity:** TypeScript, Go, and Rust reference
+  implementations now place `previous_hash` at the top-level envelope, matching Python
+  `IDPTuple` and `schemas/extensions/hash_chaining.schema.json`.
+
+### Added
+- `hummbl_tuples.canonical` stdlib-only RFC 8785 (JCS) module (`canonical_json`,
+  `canonical_hash`, `canonical_content_hash`, `format_jcs_number`).
+- `TypedTuple.content_hash` property and `verify_sequence(tuples, require_genesis=True)`.
+- 22 cross-language RFC 8785 + transitive hash-chain conformance vectors verified
+  byte-identically across Python, TypeScript, Go, and Rust.
+- Real transitive chain hashes in `examples/hash_chaining/chain_step{1,2,3}.json`.
+
 ## [0.2.2] - 2026-09-21
 
 ### Changed

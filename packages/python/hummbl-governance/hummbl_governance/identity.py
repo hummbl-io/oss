@@ -58,6 +58,11 @@ class TrustTier(Enum):
     @classmethod
     def from_str(cls, value: str) -> "TrustTier":
         """Parse a trust tier string (case-insensitive)."""
+        if not isinstance(value, str):
+            raise ValueError(
+                f"Invalid trust tier {value!r}. "
+                f"Expected one of: {', '.join(t.value for t in cls)}"
+            )
         try:
             return cls(value.lower().strip())
         except ValueError as exc:
@@ -113,6 +118,8 @@ class AgentRegistry:
                 Invalid values raise ValueError.
             status: Agent status (e.g., "active", "probation", "suspended").
         """
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("name must be a non-empty string")
         if isinstance(trust, str):
             trust = TrustTier.from_str(trust)
         elif not isinstance(trust, TrustTier):
@@ -137,19 +144,26 @@ class AgentRegistry:
         Raises:
             ValueError: If the alias would create a cycle.
         """
+        if not isinstance(alias, str) or not alias.strip():
+            raise ValueError("alias must be a non-empty string")
+        if not isinstance(canonical, str) or not canonical.strip():
+            raise ValueError("canonical must be a non-empty string")
         with self._lock:
-            # Check for direct cycle: alias pointing to itself
-            if alias == canonical:
+            alias_cf = alias.strip().lower()
+            canonical_cf = canonical.strip().lower()
+            # Check for direct cycle (case-insensitive, matching _lookup_alias)
+            if alias_cf == canonical_cf:
                 raise ValueError(f"Alias cannot point to itself: {alias!r}")
             # Check for indirect cycle: would following aliases loop back?
-            visited = {alias}
-            current = canonical
-            while current in self._aliases:
-                current = self._aliases[current]
+            visited = {alias_cf}
+            current = canonical_cf
+            alias_map_cf = {k.lower(): v.lower() for k, v in self._aliases.items()}
+            while current in alias_map_cf:
+                current = alias_map_cf[current]
                 if current in visited:
                     raise ValueError(
                         f"Alias cycle detected: adding {alias!r} -> {canonical!r} "
-                        f"would create a loop"
+                        "would create a loop"
                     )
                 visited.add(current)
             self._aliases[alias] = canonical
@@ -191,6 +205,8 @@ class AgentRegistry:
 
         Alias resolution is bounded to 50 steps to prevent infinite loops.
         """
+        if not isinstance(sender, str):
+            return ""
         sender = sender.strip()
         if not sender:
             return sender
@@ -267,6 +283,8 @@ class AgentRegistry:
 
     def is_valid_sender(self, sender: str) -> bool:
         """Check if a sender is a known identity."""
+        if not isinstance(sender, str):
+            return False
         sender = sender.strip()
         with self._lock:
             if (

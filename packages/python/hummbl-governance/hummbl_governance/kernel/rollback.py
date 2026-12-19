@@ -41,7 +41,7 @@ _PLAN_REQUIRED = {Reversibility.REVERSIBLE.value, Reversibility.PARTIALLY_REVERS
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -74,20 +74,29 @@ def validate_reversibility(declaration: dict[str, Any]) -> None:
     Raises:
         ValueError: If the reversibility requirements are not met.
     """
+    if not isinstance(declaration, dict):
+        raise ValueError("Rollback declaration rejected: declaration must be a dict")
+
     reversibility = declaration.get("reversibility", "")
+    if not isinstance(reversibility, str) or reversibility not in (
+        _PLAN_REQUIRED | {Reversibility.IRREVERSIBLE.value}
+    ):
+        raise ValueError(
+            f"Rollback declaration rejected: invalid or missing reversibility {reversibility!r}"
+        )
 
     if reversibility in _PLAN_REQUIRED:
         rollback_plan = declaration.get("rollback_plan")
         if not isinstance(rollback_plan, dict):
             raise ValueError(
-                f"Rollback declaration rejected: rollback_plan required for "
+                "Rollback declaration rejected: rollback_plan required for "
                 f"reversibility='{reversibility}'"
             )
 
         steps = rollback_plan.get("rollback_steps")
         if not isinstance(steps, list) or len(steps) == 0:
             raise ValueError(
-                f"Rollback declaration rejected: rollback_plan must contain "
+                "Rollback declaration rejected: rollback_plan must contain "
                 f"at least one rollback_step for reversibility='{reversibility}'"
             )
 
@@ -100,14 +109,14 @@ def validate_reversibility(declaration: dict[str, Any]) -> None:
             )
 
         risk_description = acceptance.get("risk_description")
-        if not risk_description or not isinstance(risk_description, str):
+        if not isinstance(risk_description, str) or not risk_description.strip():
             raise ValueError(
                 "Rollback declaration rejected: irreversibility_acceptance "
                 "must include a non-empty risk_description"
             )
 
         acceptor_id = acceptance.get("acceptor_id")
-        if not acceptor_id or not isinstance(acceptor_id, str):
+        if not isinstance(acceptor_id, str) or not acceptor_id.strip():
             raise ValueError(
                 "Rollback declaration rejected: irreversibility_acceptance "
                 "must include a non-empty acceptor_id"

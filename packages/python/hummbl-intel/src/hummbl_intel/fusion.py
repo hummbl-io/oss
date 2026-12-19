@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
+import math
 from typing import Any
 
 from hummbl_intel.grading import (
@@ -232,6 +233,17 @@ class FusedFinding:
     contradiction-suggesting content (inconsistency flag). Not a penalty;
     an audit trail for mislabeled polarity.
     """
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.confidence, bool)
+            or not isinstance(self.confidence, (int, float))
+            or not math.isfinite(self.confidence)
+            or not (0.0 <= self.confidence <= 1.0)
+        ):
+            raise ValueError(
+                f"confidence must be a finite number in [0.0, 1.0], got {self.confidence!r}"
+            )
 
     def source_list(self) -> str:
         """Comma-separated source INT list for attribution."""

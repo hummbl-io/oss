@@ -32,7 +32,7 @@ _SCHEMA_CACHE: dict[str, Any] | None = None
 def _load_schema() -> dict[str, Any]:
     global _SCHEMA_CACHE
     if _SCHEMA_CACHE is None:
-        with open(_SCHEMA_PATH) as f:
+        with open(_SCHEMA_PATH, encoding="utf-8") as f:
             _SCHEMA_CACHE = json.load(f)
     return _SCHEMA_CACHE
 
@@ -64,21 +64,23 @@ def validate_root_cause(verification: dict[str, Any]) -> None:
         ValueError: If root cause is not identified or fix description is
             missing when a fix was applied.
     """
+    if not isinstance(verification, dict):
+        raise ValueError("Recovery rejected: verification must be a dict")
     root_cause = verification.get("root_cause_analysis", {})
     if not isinstance(root_cause, dict):
         raise ValueError(
             "Recovery rejected: root_cause_analysis gate missing or invalid"
         )
 
-    if not root_cause.get("identified", False):
+    if root_cause.get("identified") is not True:
         raise ValueError(
             "Recovery rejected: K10 (RECOVERY) violation — "
             "root_cause_analysis.identified must be True"
         )
 
-    if root_cause.get("fix_applied", False):
+    if root_cause.get("fix_applied") is True:
         fix_description = root_cause.get("fix_description", "")
-        if not fix_description or not isinstance(fix_description, str):
+        if not isinstance(fix_description, str) or not fix_description.strip():
             raise ValueError(
                 "Recovery rejected: fix_applied is True but fix_description "
                 "is empty or missing"
@@ -98,13 +100,15 @@ def validate_recovery_operator_approval(verification: dict[str, Any]) -> None:
         ValueError: If operator approval is not granted or approver_id is
             missing.
     """
+    if not isinstance(verification, dict):
+        raise ValueError("Recovery rejected: verification must be a dict")
     operator_approval = verification.get("operator_approval", {})
     if not isinstance(operator_approval, dict):
         raise ValueError(
             "Recovery rejected: operator_approval gate missing or invalid"
         )
 
-    if not operator_approval.get("approved", False):
+    if operator_approval.get("approved") is not True:
         raise ValueError(
             "Recovery rejected: K10 (RECOVERY) violation — "
             "operator_approval.approved must be True"

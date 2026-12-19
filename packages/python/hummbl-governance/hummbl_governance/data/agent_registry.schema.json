@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hummbl.dev/schemas/kernel.agent_registry.v1.json",
-  "title": "Agent Registry Primitive v1 (P44)",
+  "title": "Agent Registry Primitive v1 (P82)",
   "description": "Schema for AgentEntry records in the append-only agent registry. Two-axis taxonomy: status (lifecycle) orthogonal to sender_class (autonomy classification). Enforces D5 (NO_AUTO_PROMOTION) on promotions via the lifecycle validation layer. Closes the roster-drift gap surfaced by WS-6: ROSTER.md and agent-roster.md are generated from this registry (WS-2/WS-3), and drift is detected by comparing registry state against the markdown rosters.",
   "type": "object",
   "additionalProperties": false,

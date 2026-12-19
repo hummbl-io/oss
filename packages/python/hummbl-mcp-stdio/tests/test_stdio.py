@@ -81,3 +81,31 @@ class TestServeStdio:
         assert len(lines) == 2
         assert lines[0]["result"]["serverInfo"]["name"] == "test-server"
         assert lines[1]["result"]["content"][0]["text"] == "yo"
+
+    def test_unhashable_tool_name_and_non_dict_params_return_32602(self):
+        res_name = handle_request(_req("tools/call", {"name": ["bad"]}), **KW)
+        assert res_name["error"]["code"] == -32602
+
+        res_args = handle_request(
+            _req("tools/call", {"name": "echo", "arguments": ["bad"]}), **KW
+        )
+        assert res_args["error"]["code"] == -32602
+
+        res_params = handle_request(_req("tools/call", ["bad"]), **KW)
+        assert res_params["error"]["code"] == -32602
+
+        res_method = handle_request({"jsonrpc": "2.0", "id": 9, "method": 123}, **KW)
+        assert res_method["error"]["code"] == -32600
+
+    def test_notifications_initialized_and_ping_in_serve_stdio(self):
+        stdin = io.StringIO(
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            + "\n"
+            + json.dumps(_req("ping", req_id=3))
+            + "\n"
+        )
+        stdout = io.StringIO()
+        serve_stdio(stdin=stdin, stdout=stdout, **KW)
+        lines = [json.loads(line) for line in stdout.getvalue().strip().splitlines()]
+        assert len(lines) == 1
+        assert lines[0] == {"jsonrpc": "2.0", "id": 3, "result": {}}

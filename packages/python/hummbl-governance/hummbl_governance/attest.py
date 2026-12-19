@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -86,6 +87,14 @@ class Attest:
             challenge_timeout_seconds: Max seconds for a challenge-response
                 cycle (default 30).
         """
+        if (
+            isinstance(challenge_timeout_seconds, bool)
+            or not isinstance(challenge_timeout_seconds, int)
+            or challenge_timeout_seconds < 1
+        ):
+            raise ValueError(
+                f"challenge_timeout_seconds must be an integer >= 1, got {challenge_timeout_seconds!r}"
+            )
         self._timeout = challenge_timeout_seconds
 
     def verify(
@@ -112,8 +121,10 @@ class Attest:
             AttestResult with ok=True if policy is satisfied, False otherwise.
         """
         ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        n = nonce or hashlib.sha256(f"{server}:{ts}".encode()).hexdigest()[:16]
-        declared = declared_tools or []
+        n = nonce if nonce is not None else secrets.token_hex(16)
+        if isinstance(declared_tools, str) or isinstance(allowed_tools, str) or isinstance(blocked_tools, str):
+            raise TypeError("tool lists must be sequences of strings, not a bare string")
+        declared = list(declared_tools) if declared_tools is not None else []
 
         # Build the policy hash for the attestation record
         policy_data = {

@@ -59,7 +59,7 @@
 2. **<Claim 2>** — <how to verify>
 3. **<Claim 3>** — <how to verify>
 
-If any claim in this artifact cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` and the claim will be corrected or removed per CONSTITUTION §3.1.
+If any claim in this artifact cannot be re-verified, open an issue at `hummbl-io/hummbl-production/issues` (internal repo — fleet members only) and the claim will be corrected or removed per CONSTITUTION §3.1.
 
 ---
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+import math
 from typing import Any
 
 from . import AgentPerformanceIndex
@@ -60,6 +61,18 @@ class TaskOutcome:
     human_quality_score: float
     exercises: list[str] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.human_quality_score, bool)
+            or not isinstance(self.human_quality_score, (int, float))
+            or not math.isfinite(self.human_quality_score)
+            or not 0.0 <= self.human_quality_score <= 10.0
+        ):
+            raise ValueError(
+                "human_quality_score must be a finite number in [0.0, 10.0], "
+                f"got {self.human_quality_score!r}"
+            )
+
 
 @dataclass
 class GamingAlert:
@@ -79,7 +92,19 @@ class GamingDetector:
     """Detects when agents' self-reported API sub-ratings diverge from observed outcomes."""
 
     def __init__(self, divergence_threshold: float = 2.0, min_tasks: int = 3):
-        self.divergence_threshold = divergence_threshold
+        if (
+            isinstance(divergence_threshold, bool)
+            or not isinstance(divergence_threshold, (int, float))
+            or not math.isfinite(divergence_threshold)
+            or divergence_threshold < 0
+        ):
+            raise ValueError(
+                "divergence_threshold must be a non-negative finite number, "
+                f"got {divergence_threshold!r}"
+            )
+        if isinstance(min_tasks, bool) or not isinstance(min_tasks, int) or min_tasks < 1:
+            raise ValueError(f"min_tasks must be an int >= 1, got {min_tasks!r}")
+        self.divergence_threshold = float(divergence_threshold)
         self.min_tasks = min_tasks
         self._outcomes: list[TaskOutcome] = []
 

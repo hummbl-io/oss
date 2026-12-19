@@ -41,6 +41,7 @@ Stdlib-only. Zero third-party dependencies.
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -170,9 +171,13 @@ class _Resolver:
         for token in fragment.split("/")[1:]:
             token = token.replace("~1", "/").replace("~0", "~")
             if isinstance(node, list):
+                if not token.isdigit() or (len(token) > 1 and token.startswith("0")):
+                    raise RefResolutionError(
+                        f"fragment token {token!r} is not a valid array index"
+                    )
                 try:
                     node = node[int(token)]
-                except (ValueError, IndexError) as exc:
+                except IndexError as exc:
                     raise RefResolutionError(
                         f"fragment token {token!r} is not a valid array index"
                     ) from exc
@@ -272,6 +277,8 @@ def _check_type(instance: Any, schema: dict[str, Any], path: str) -> str | None:
         )
         if includes_numeric and not accepts_boolean:
             return f"{path}: expected type {type_name!r}, got bool"
+    if isinstance(instance, float) and not math.isfinite(instance):
+        return f"{path}: expected finite JSON number, got {instance!r}"
     if expected and not isinstance(instance, expected):
         return f"{path}: expected type {type_name!r}, got {type(instance).__name__}"
     return None
@@ -367,7 +374,7 @@ def _validate(
     next_depth = depth + 1
     if isinstance(instance, str):
         errors.extend(_validate_string(instance, schema, path))
-    elif isinstance(instance, (int, float)):
+    elif isinstance(instance, (int, float)) and not isinstance(instance, bool):
         errors.extend(_validate_number(instance, schema, path))
     elif isinstance(instance, dict):
         errors.extend(_validate_object(instance, schema, path, next_depth, max_depth, resolver, ref_stack))
@@ -398,6 +405,8 @@ def _validate_string(instance: str, schema: dict[str, Any], path: str) -> list[s
 
 def _validate_number(instance: int | float, schema: dict[str, Any], path: str) -> list[str]:
     """Validate number-specific keywords: minimum, maximum."""
+    if isinstance(instance, float) and not math.isfinite(instance):
+        return [f"{path}: expected finite JSON number, got {instance!r}"]
     errors: list[str] = []
     if "minimum" in schema and instance < schema["minimum"]:
         errors.append(f"{path}: {instance} < minimum {schema['minimum']}")

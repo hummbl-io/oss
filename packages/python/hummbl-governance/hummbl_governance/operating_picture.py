@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -346,7 +348,7 @@ def _parse_bus_snapshot(raw_bytes: bytes) -> tuple[str, list[dict[str, Any]]]:
         )
     if not records:
         raise ValueError("bus snapshot contains no records")
-    observed_at = max(record["observed_at"] for record in records)
+    observed_at = max(records, key=lambda r: _parse_timestamp(r["observed_at"]))["observed_at"]
     return observed_at, records
 
 
@@ -717,6 +719,22 @@ def render_markdown(situation: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Atomically write UTF-8 text via mkstemp + fsync + os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
 def write_draft_outputs(
     situation: dict[str, Any],
     receipts: list[dict[str, Any]],
@@ -756,11 +774,13 @@ def write_draft_outputs(
         "brief": target / f"operating-picture-{date_label}.md",
         "retrieval_receipts": target / f"retrieval-receipts-{date_label}.json",
     }
-    paths["situation"].write_text(
-        json.dumps(situation, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    _atomic_write_text(
+        paths["situation"],
+        json.dumps(situation, indent=2, sort_keys=True) + "\n",
     )
-    paths["brief"].write_text(render_markdown(situation), encoding="utf-8")
-    paths["retrieval_receipts"].write_text(
+    _atomic_write_text(paths["brief"], render_markdown(situation))
+    _atomic_write_text(
+        paths["retrieval_receipts"],
         json.dumps(
             {
                 "schema_version": "retrieval_receipt_bundle.v0.1",
@@ -771,7 +791,6 @@ def write_draft_outputs(
             sort_keys=True,
         )
         + "\n",
-        encoding="utf-8",
     )
     return paths
 
