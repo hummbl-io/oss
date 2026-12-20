@@ -33,6 +33,11 @@ from hummbl_governance import (  # noqa: E402
 )
 
 
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
 def main() -> int:
     signing_secret = os.urandom(32)  # In a lab pipeline, load from your local secret store
     ks = KillSwitch()
@@ -50,14 +55,20 @@ def main() -> int:
         budget_status=gov.check_budget_status(),
         signing_secret=signing_secret,
     )
-    assert receipt.decision == "ALLOW"
-    assert verify_tool_transition_receipt(receipt, signing_secret) is True
+    _require(receipt.decision == "ALLOW", f"Expected ALLOW decision, got {receipt.decision!r}")
+    _require(
+        verify_tool_transition_receipt(receipt, signing_secret) is True,
+        "Step 1 receipt verification failed",
+    )
     print(f"[PASS] Step 1 authorized & signed: {receipt.receipt_id} ({receipt.decision_hash[:24]}...)")
 
     # Step 2: Demonstrate tamper detection — mutating any field breaks verification
     tampered = receipt.to_dict()
     tampered["decision"] = "SOFT_BLOCK"
-    assert verify_tool_transition_receipt(tampered, signing_secret) is False
+    _require(
+        verify_tool_transition_receipt(tampered, signing_secret) is False,
+        "Step 2 tamper check failed: modified receipt was accepted",
+    )
     print("[PASS] Step 2 tamper check: modified receipt rejected")
 
     # Step 3: Independent validation check fails (e.g., unverified citation or NaN divergence)
@@ -77,8 +88,11 @@ def main() -> int:
         budget_status=gov.check_budget_status(),
         signing_secret=signing_secret,
     )
-    assert blocked.decision == "HARD_BLOCK"
-    assert verify_tool_transition_receipt(blocked, signing_secret) is True
+    _require(blocked.decision == "HARD_BLOCK", f"Expected HARD_BLOCK decision, got {blocked.decision!r}")
+    _require(
+        verify_tool_transition_receipt(blocked, signing_secret) is True,
+        "Step 3 halted receipt verification failed",
+    )
     print(f"[PASS] Step 3 halted & receipted: {blocked.receipt_id} -> {blocked.decision} ({blocked.reason})")
     return 0
 

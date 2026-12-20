@@ -90,7 +90,7 @@ Explore all 61 implemented primitives:
 
 ```bash
 git clone https://github.com/hummbl-io/oss.git
-cd packages/python/hummbl-governance
+cd oss/packages/python/hummbl-governance
 python examples/scientific_verification_harness.py
 python examples/enterprise_proof_pack.py
 python examples/kill_switch_modes.py
