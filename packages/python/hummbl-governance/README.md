@@ -21,7 +21,9 @@ Your AI agent calls an API. The API starts returning errors. Your agent retries,
 
 Teams shipping AI agents can face runaway costs, cascading failures, unauthorized actions, and incomplete audit trails. General-purpose agent frameworks emphasize orchestration; their governance coverage varies by framework, version, and deployment, so teams still need to evaluate runtime controls explicitly.
 
-**hummbl-governance** is a safety and evidence layer. It provides 61 implemented governance primitives — kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, compliance mapping, and more — as a single stdlib-only Python package. It has no third-party runtime dependencies and no required orchestration framework.
+**hummbl-governance** is a safety, provenance, and verification layer. It provides 61 implemented primitives — kill switch, circuit breaker, cost governor, signed transition receipts, delegation tokens, audit log, identity registry, compliance mapping, and more — as a single stdlib-only Python package. It has no third-party runtime dependencies and no required orchestration framework.
+
+For researchers and scientists using AI agents in analysis pipelines, treat it as **experimental controls for AI**: tamper-evident receipts, deterministic halt gates, and reproducible audit trails rather than compliance paperwork. See [`examples/scientific_verification_harness.py`](examples/scientific_verification_harness.py) for a self-contained runnable example.
 
 The package is classified **Alpha** in `pyproject.toml`. Evaluate it against your own risk, security, and production-readiness requirements.
 
@@ -73,9 +75,6 @@ before selecting a governance layer.
 
 **Sponsorship boundary.** The canonical draft sponsorship policy (in the HUMMBL OSS monorepo) does not sell support, priority, favorable findings, or roadmap control. Sponsorship is not active until its documented launch gates pass.
 
-**Paid advisory (separate from this package).** Teams deploying AI agents can book the [Bridge Method Diagnostic](https://hummbl.io/services#bridge-diagnostic): a paid 30-minute, 1-on-1 session with Reuben Bowlby ($400) on one decision, workflow, or agent deployment, ending with a concrete next-step list.
-This is a separate HUMMBL service, not package support. It buys no issue priority, roadmap control, or favorable findings, consistent with the sponsorship boundary above.
-
 **OWASP Top 10 for Agentic Applications.** The README includes an engineering mapping to the [OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/). It is not a third-party certification or attestation. See the [mapping below](#owasp-top-10-for-agentic-applications-2026-engineering-mapping).
 
 ## Quick Start
@@ -91,7 +90,8 @@ Explore all 61 implemented primitives:
 
 ```bash
 git clone https://github.com/hummbl-io/oss.git
-cd packages/python/hummbl-governance
+cd oss/packages/python/hummbl-governance
+python examples/scientific_verification_harness.py
 python examples/enterprise_proof_pack.py
 python examples/kill_switch_modes.py
 python examples/circuit_breaker_wrap.py

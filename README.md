@@ -17,6 +17,14 @@ Inventory below is the tree at HEAD. PyPI "Live" means a wheel exists on
 the registry; it does not mean production-supported. Identity leftovers
 (PyPI org blurb, `arbiter-dev` fate, foreign install names on other surfaces)
 remain on `#79`.
+## For researchers & scientists
+
+Using AI agents in analysis, literature review, or code pipelines and need **experimental controls** (tamper-evident provenance receipts, deterministic halt gates, and reproducible verification) with zero third-party runtime dependencies?
+
+- **Runnable verification harness:** [`packages/python/hummbl-governance/examples/scientific_verification_harness.py`](packages/python/hummbl-governance/examples/scientific_verification_harness.py) — signed HMAC-SHA256 transition receipts, tamper detection, budget caps, and deterministic halt on failed replication.
+- **Structured reasoning operators:** `pip install base120` — 120 explicit, citable mental-model operators across 6 families (`P, IN, CO, DE, RE, SY`).
+- **Formal verification exhibits:** [`packages/lean/hummbl-formalization/`](packages/lean/hummbl-formalization/README.md#exhibit-gallery) — standalone Lean 4 exhibits.
+
 ## AI positions
 
 [Proposed positions on AI progress, openness and frontier financing](docs/positions/ai-2026-09-12/README.md)
