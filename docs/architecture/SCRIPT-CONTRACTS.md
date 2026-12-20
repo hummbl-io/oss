@@ -120,6 +120,7 @@ until they are covered here — that is the contract enforcement.
 | `tools/sync_package.py` | maintain | oss-maintainers | `python tools/sync_package.py` | co-located test file | Mirror a canonical repo's code_paths into this repo's package dir |  |
 | `tools/validate_ai_positions.py` | maintain | oss-maintainers | `python tools/validate_ai_positions.py` | co-located test file | Validate public position-document structure, not source truth or adoption |  |
 | `tools/verify_mcp_npm_release.py` | maintain | oss-maintainers | `python tools/verify_mcp_npm_release.py` | co-located test file | Validate the public MCP release handoff without executing package contents |  |
+| `tools/verify_pypi_release.py` | maintain | oss-maintainers | `python tools/verify_pypi_release.py` | co-located test file | Cross-check a published OSS wheel and sdist without installing or unpacking them |  |
 
 ## Package console entrypoints
 
