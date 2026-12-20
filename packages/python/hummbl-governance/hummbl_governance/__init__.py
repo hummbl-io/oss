@@ -297,6 +297,17 @@ from hummbl_governance._types import RedactionReceipt
 from hummbl_governance.dpia_generator import DPIAGenerator
 from hummbl_governance._types import DPIADocument, DPIASection
 
+# Epistemic Graph Gate — Ontology/KG-consuming runtime guardrail
+from hummbl_governance.epistemic_graph_gate import (
+    EdgeProvenance,
+    EpistemicGraphGate,
+    EpistemicNode,
+    EpistemicRelation,
+    GraphGateDecision,
+    GraphGateVerdict,
+    RelationKind,
+)
+
 
 
 
@@ -560,4 +571,12 @@ __all__ = [
     # Records of Processing (P57 — GDPR Art. 30)
     "RecordsOfProcessing",
     "Art30Record",
+    # Epistemic Graph Gate (Ontology/KG -> Runtime Guardrail)
+    "EdgeProvenance",
+    "EpistemicGraphGate",
+    "EpistemicNode",
+    "EpistemicRelation",
+    "GraphGateDecision",
+    "GraphGateVerdict",
+    "RelationKind",
 ]
