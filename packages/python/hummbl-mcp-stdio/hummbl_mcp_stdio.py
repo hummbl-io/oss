@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import json
 import sys
-import traceback
 from collections.abc import Callable
 from typing import Any
 
 PROTOCOL_VERSION = "2024-11-05"
+SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2024-11-05")
 
 Handler = Callable[[dict], dict]
 
@@ -30,12 +30,13 @@ def _error(req_id: Any, code: int, message: str) -> dict:
 
 def _tool_error_result(exc: Exception) -> dict:
     return {
+        "isError": True,
         "content": [
             {
                 "type": "text",
-                "text": json.dumps({"error": str(exc), "traceback": traceback.format_exc()}),
+                "text": json.dumps({"error": f"{type(exc).__name__}: {exc}"}),
             }
-        ]
+        ],
     }
 
 
@@ -79,17 +80,36 @@ def handle_request(
     if not isinstance(method, str) or not method:
         return _error(req_id, -32600, "Invalid Request: method must be a non-empty string")
 
+    if "id" not in request or method == "notifications/initialized":
+        return None
     if method == "initialize":
+        params = request.get("params")
+        requested_version = (
+            params.get("protocolVersion") if isinstance(params, dict) else None
+        )
+        negotiated = (
+            requested_version
+            if requested_version in SUPPORTED_PROTOCOL_VERSIONS
+            else PROTOCOL_VERSION
+        )
         return _result(
             req_id,
             {
-                "protocolVersion": PROTOCOL_VERSION,
+                "protocolVersion": negotiated,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": server_name, "version": server_version},
             },
         )
-    if method == "notifications/initialized":
-        return None
+    if method == "server/discover":
+        return _result(
+            req_id,
+            {
+                "protocolVersion": "2026-07-28",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": server_name, "version": server_version},
+                "tools": tools,
+            },
+        )
     if method == "ping":
         return _result(req_id, {})
     if method == "tools/list":
@@ -110,8 +130,8 @@ def serve_stdio(
 ) -> None:
     """Run the newline-delimited JSON-RPC loop until stdin closes.
 
-    Malformed lines and handler crashes are swallowed per-line so one bad
-    request cannot kill the server (matches existing shim behavior).
+    Malformed JSON lines emit a JSON-RPC -32700 Parse error and processing
+    continues so one bad request cannot kill the server.
     """
     stdin = stdin if stdin is not None else sys.stdin
     stdout = stdout if stdout is not None else sys.stdout
@@ -121,6 +141,14 @@ def serve_stdio(
             continue
         try:
             req = json.loads(line)
+        except json.JSONDecodeError:
+            try:
+                stdout.write(json.dumps(_error(None, -32700, "Parse error")) + "\n")
+                stdout.flush()
+            except OSError:
+                continue
+            continue
+        try:
             res = handle_request(
                 req,
                 server_name=server_name,
@@ -131,5 +159,5 @@ def serve_stdio(
             if res is not None:
                 stdout.write(json.dumps(res) + "\n")
                 stdout.flush()
-        except (json.JSONDecodeError, OSError):
+        except OSError:
             continue
