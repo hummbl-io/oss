@@ -57,13 +57,33 @@ class TestSBOMGeneration:
         assert main["version"] == "1.5.1"
         assert main["purl"] == "pkg:pypi/hummbl-governance@1.5.1"
 
-    def test_sbom_has_zero_runtime_deps(self) -> None:
-        """hummbl-governance has zero runtime dependencies."""
+    def test_sbom_counts_runtime_deps(self) -> None:
+        """hummbl-governance declares one runtime dependency (hummbl-tuples)."""
         repo = Path(__file__).parent.parent
         sbom = sbom_mod.generate_sbom(repo)
         main = sbom["metadata"]["component"]
         props = {p["name"]: p["value"] for p in main.get("properties", [])}
-        assert props.get("hummbl:runtime_deps") == "0"
+        assert props.get("hummbl:runtime_deps") == "1"
+
+    def test_sbom_includes_runtime_deps(self) -> None:
+        repo = Path(__file__).parent.parent
+        sbom = sbom_mod.generate_sbom(repo)
+        runtime = [
+            c
+            for c in sbom["components"]
+            if {p["name"]: p["value"] for p in c.get("properties", [])}.get(
+                "hummbl:dependency_type"
+            )
+            == "runtime"
+        ]
+        assert [c["name"] for c in runtime] == ["hummbl-tuples"]
+        assert runtime[0]["scope"] == "required"
+        # A range specifier is a constraint, not a resolved version.
+        assert "version" not in runtime[0]
+        props = {p["name"]: p["value"] for p in runtime[0].get("properties", [])}
+        assert props.get("hummbl:version_spec") == ">=0.2.2"
+        depends_on = sbom["dependencies"][0]["dependsOn"]
+        assert runtime[0]["bom-ref"] in depends_on
 
     def test_sbom_includes_test_deps(self) -> None:
         repo = Path(__file__).parent.parent
@@ -181,6 +201,25 @@ class TestSBOMDefectFixes:
         assert "version" not in dep
         props = {p["name"]: p["value"] for p in dep["properties"]}
         assert props["hummbl:version_spec"] == ">=2.0"
+
+    def test_runtime_deps_enumerated_and_counted(self, tmp_path: Path) -> None:
+        repo = self._repo(
+            tmp_path,
+            '[project]\nname="p"\nversion="1.0.0"\n'
+            'dependencies=["a==1.2.3", "b>=4.0"]\n',
+        )
+        sbom = sbom_mod.generate_sbom(repo)
+        main = sbom["metadata"]["component"]
+        props = {p["name"]: p["value"] for p in main["properties"]}
+        assert props["hummbl:runtime_deps"] == "2"
+        comps = {c["name"]: c for c in sbom["components"]}
+        assert comps["a"]["version"] == "1.2.3"
+        assert comps["a"]["scope"] == "required"
+        assert "version" not in comps["b"]
+        depends_on = sbom["dependencies"][0]["dependsOn"]
+        assert depends_on == ["pkg:pypi/a@1.2.3", "pkg:pypi/b"]
+        bom_refs = {c["bom-ref"] for c in sbom["components"]}
+        assert set(depends_on) <= bom_refs
 
     def test_depends_on_refs_resolve_to_component_bom_refs(self, tmp_path: Path) -> None:
         repo = self._repo(
