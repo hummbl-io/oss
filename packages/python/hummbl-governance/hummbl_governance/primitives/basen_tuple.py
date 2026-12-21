@@ -136,12 +136,16 @@ class BaseNTuple:
         Only envelope-carried fields survive the round trip (see
         to_hummbl_tuple); governance-only fields take their defaults.
         """
+        try:
+            tier = int(t.control_mode)
+        except (TypeError, ValueError):
+            tier = 1
         return cls(
             id=t.id,
             time=t.time,
             contract_id=t.problem_id or None,
             dct_id=t.run_id or None,
-            tier=int(t.control_mode) if t.control_mode.isdigit() else 1,
+            tier=tier,
         )
 
 
