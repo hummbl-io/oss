@@ -154,7 +154,7 @@ cost:
 provenance:
   build_system: github-actions
   trusted_publishing: true
-  dependencies: zero  # shipped file predates the first-party hummbl-tuples dep
+  dependencies: one first-party (hummbl-tuples>=0.2.2); zero third-party
   tests: 2463  # shipped file still records this older receipt; see the note below
 ```
 
