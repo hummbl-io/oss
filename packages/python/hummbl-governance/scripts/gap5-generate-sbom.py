@@ -2,8 +2,11 @@
 """Gap-5: Generate CycloneDX SBOM for hummbl-governance.
 
 Generates a CycloneDX 1.5 SBOM in JSON format from pyproject.toml.
-Since hummbl-governance has zero runtime dependencies, the SBOM is
-straightforward: one component (the package itself) plus test deps.
+The SBOM contains one component for the package itself, one per declared
+runtime dependency (``project.dependencies``), and one per test dependency
+(``project.optional-dependencies.test``). The ``hummbl:runtime_deps``
+property on the main component is the counted number of runtime
+dependencies, derived from pyproject.toml -- never assumed.
 
 Usage:
     python scripts/gap5-generate-sbom.py [--output PATH]
@@ -162,6 +165,10 @@ def generate_sbom(repo_path: Path) -> dict:
     if pkg_init.exists():
         pkg_hash = hashlib.sha256(pkg_init.read_bytes()).hexdigest()
 
+    # Runtime dependencies (from project.dependencies) -- enumerated and
+    # counted from the declaration, never assumed to be zero.
+    runtime_deps = [_parse_dep(d) for d in project.get("dependencies", [])]
+
     # Build components list
     components = []
 
@@ -175,7 +182,7 @@ def generate_sbom(repo_path: Path) -> dict:
         "licenses": [],
         "purl": f"pkg:pypi/{name}@{version}",
         "properties": [
-            {"name": "hummbl:runtime_deps", "value": "0"},
+            {"name": "hummbl:runtime_deps", "value": str(len(runtime_deps))},
             {"name": "hummbl:pkg_sha256", "value": pkg_hash},
         ],
     }
@@ -196,6 +203,28 @@ def generate_sbom(repo_path: Path) -> dict:
         )
 
     components.append(main_component)
+
+    # Runtime dependencies (from project.dependencies)
+    runtime_dep_refs: list[str] = []
+    for dep_name, dep_version, dep_spec in runtime_deps:
+        comp = {
+            "type": "library",
+            "bom-ref": f"pkg:pypi/{dep_name}",
+            "name": dep_name,
+            "scope": "required",
+            "purl": f"pkg:pypi/{dep_name}",
+            "properties": [
+                {"name": "hummbl:dependency_type", "value": "runtime"},
+            ],
+        }
+        if dep_version:
+            comp["version"] = dep_version
+            comp["bom-ref"] = f"pkg:pypi/{dep_name}@{dep_version}"
+            comp["purl"] = f"pkg:pypi/{dep_name}@{dep_version}"
+        if dep_spec:
+            comp["properties"].append({"name": "hummbl:version_spec", "value": dep_spec})
+        components.append(comp)
+        runtime_dep_refs.append(comp["bom-ref"])
 
     # Test dependencies (from optional-dependencies.test)
     test_deps = project.get("optional-dependencies", {}).get("test", [])
@@ -244,7 +273,7 @@ def generate_sbom(repo_path: Path) -> dict:
         "dependencies": [
             {
                 "ref": f"pkg:pypi/{name}@{version}",
-                "dependsOn": test_dep_refs,
+                "dependsOn": runtime_dep_refs + test_dep_refs,
             }
         ],
     }

@@ -136,6 +136,35 @@ attestation step failed on a multi-glob `subject-path`; PEP 740 is present) and
 versions are exempt until superseded by a patch release published through this
 workflow; PyPI forbids re-uploading an existing version.
 
+### Verify the files a consumer receives
+
+For a stable release, run this from the repository root with Python 3.11+
+and an authenticated GitHub CLI that supports
+[`gh attestation verify`](https://cli.github.com/manual/gh_attestation_verify)
+with `--signer-workflow`, `--source-ref` and `--source-digest`.
+
+```bash
+python3 tools/verify_pypi_release.py hummbl-cognition 0.2.0
+```
+
+The verifier reads the [PyPI release metadata](https://docs.pypi.org/api/json/)
+and GitHub release asset digests, then downloads the wheel and source archive
+from PyPI into a temporary directory. It checks the SHA-256 of each file
+against both services and verifies each GitHub build attestation against
+`hummbl-io/oss`, `.github/workflows/publish-pypi.yml`, the release tag and
+the commit that tag currently resolves to. It never unpacks or installs the files.
+
+On success, save the JSON output with the release review. It records the tag,
+commit, workflow, filenames, sizes and digests. Compare the commit with the
+approved release commit. The script does not establish that the tag has never
+moved, check PyPI attestations or assess package behavior.
+
+This check expects one non-yanked `py3-none-any` wheel and one non-yanked
+`.tar.gz` source archive, each at most 64 MiB, with an X.Y.Z version. A
+nonzero exit means verification is incomplete. Check the reported error
+before using either file, including for historical releases without attestations.
+To exercise the verifier offline, run `python3 tools/test_verify_pypi_release.py`.
+
 ### TestPyPI rehearsal
 
 `workflow_dispatch` runs the same build and publish path against TestPyPI

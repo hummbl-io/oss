@@ -17,6 +17,14 @@ Inventory below is the tree at HEAD. PyPI "Live" means a wheel exists on
 the registry; it does not mean production-supported. Identity leftovers
 (PyPI org blurb, `arbiter-dev` fate, foreign install names on other surfaces)
 remain on `#79`.
+## For researchers & scientists
+
+Using AI agents in analysis, literature review, or code pipelines and need **experimental controls** (tamper-evident provenance receipts, deterministic halt gates, and reproducible verification) with zero third-party runtime dependencies?
+
+- **Runnable verification harness:** [`packages/python/hummbl-governance/examples/scientific_verification_harness.py`](packages/python/hummbl-governance/examples/scientific_verification_harness.py) — signed HMAC-SHA256 transition receipts, tamper detection, budget caps, and deterministic halt on failed replication.
+- **Structured reasoning operators:** `pip install base120` — 120 explicit, citable mental-model operators across 6 families (`P, IN, CO, DE, RE, SY`).
+- **Formal verification exhibits:** [`packages/lean/hummbl-formalization/`](packages/lean/hummbl-formalization/README.md#exhibit-gallery) — standalone Lean 4 exhibits.
+
 ## AI positions
 
 [Proposed positions on AI progress, openness and frontier financing](docs/positions/ai-2026-09-12/README.md)
@@ -28,7 +36,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 `pyproject.toml` on this branch.
 | Package | Tree | PyPI | Status |
 |---------|------|------|--------|
-| `hummbl-governance` | 1.5.1 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.5.1 — current tree includes the proposed 1.6.0 fail-closed `authorize` change (not tagged); see `docs/operations/RELEASE.md` |
+| `hummbl-governance` | 1.6.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.5.1 — tree bumped to 1.6.0 (fail-closed `authorize` change + hummbl-tuples bridge); 1.6.0 release pending tag per `docs/operations/RELEASE.md` |
 | `base120` | 3.1.0 | [PyPI](https://pypi.org/project/base120/) | Live — 120 reasoning operators for structured thinking |
 | `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus |
 | `hummbl-cognition` | 0.2.0 | [PyPI](https://pypi.org/project/hummbl-cognition/) | Live — Cognitive Ledger Protocol and Open Brain server |
