@@ -21,7 +21,7 @@ Your AI agent calls an API. The API starts returning errors. Your agent retries,
 
 Teams shipping AI agents can face runaway costs, cascading failures, unauthorized actions, and incomplete audit trails. General-purpose agent frameworks emphasize orchestration; their governance coverage varies by framework, version, and deployment, so teams still need to evaluate runtime controls explicitly.
 
-**hummbl-governance** is a safety, provenance, and verification layer. It provides 61 implemented primitives — kill switch, circuit breaker, cost governor, signed transition receipts, delegation tokens, audit log, identity registry, compliance mapping, and more — as a single stdlib-only Python package. It has no third-party runtime dependencies and no required orchestration framework.
+**hummbl-governance** is a safety, provenance, and verification layer. It provides 61 implemented primitives — kill switch, circuit breaker, cost governor, signed transition receipts, delegation tokens, audit log, identity registry, compliance mapping, and more — built on the Python stdlib plus one first-party dependency (`hummbl-tuples`). It has no third-party runtime dependencies and no required orchestration framework.
 
 For researchers and scientists using AI agents in analysis pipelines, treat it as **experimental controls for AI**: tamper-evident receipts, deterministic halt gates, and reproducible audit trails rather than compliance paperwork. See [`examples/scientific_verification_harness.py`](examples/scientific_verification_harness.py) for a self-contained runnable example.
 
@@ -154,7 +154,7 @@ cost:
 provenance:
   build_system: github-actions
   trusted_publishing: true
-  dependencies: zero
+  dependencies: one first-party (hummbl-tuples>=0.2.2); zero third-party
   tests: 2463  # shipped file still records this older receipt; see the note below
 ```
 

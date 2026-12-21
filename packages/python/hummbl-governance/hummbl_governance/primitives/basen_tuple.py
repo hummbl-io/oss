@@ -135,11 +135,28 @@ class BaseNTuple:
 
         Only envelope-carried fields survive the round trip (see
         to_hummbl_tuple); governance-only fields take their defaults.
+        Raises ValueError if tuple_type is not "GOVERNANCE_BASEN" or if
+        control_mode is not a valid non-negative integer tier.
         """
+        if t.tuple_type != "GOVERNANCE_BASEN":
+            raise ValueError(
+                f"Expected tuple_type 'GOVERNANCE_BASEN', got {t.tuple_type!r}"
+            )
+        raw_mode = t.control_mode
+        if isinstance(raw_mode, bool) or not isinstance(raw_mode, (int, str)):
+            raise ValueError(f"Invalid control_mode for governance tier: {raw_mode!r}")
+        if isinstance(raw_mode, str) and not raw_mode.strip():
+            raise ValueError(f"Invalid control_mode for governance tier: {raw_mode!r}")
         try:
-            tier = int(t.control_mode)
-        except (TypeError, ValueError):
-            tier = 1
+            tier = int(raw_mode)
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid control_mode for governance tier: {raw_mode!r}"
+            ) from exc
+        if tier < 0:
+            raise ValueError(
+                f"Invalid control_mode for governance tier (must be >= 0): {raw_mode!r}"
+            )
         return cls(
             id=t.id,
             time=t.time,
