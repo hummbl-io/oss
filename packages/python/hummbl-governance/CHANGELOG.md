@@ -9,8 +9,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Proposed next release: **1.6.0**. This change is a breaking default and is
-not tagged or published from this PR.
+## [1.6.0] — 2026-12-20
+
+First release cut from the current tree. The entries below were merged
+after 1.5.1 and were carried as the proposed 1.6.0 under [Unreleased];
+they include a breaking default (fail-closed `authorize`), so this
+release is 1.6.0, not a 1.5.x patch.
 
 ### Security
 - **Delegation caveats are enforced fail-closed (oss#682 review):** a caveat the
@@ -112,6 +116,24 @@ not tagged or published from this PR.
   need an explicit migration or compatibility path when adopting that release.
   Registry, PRIMITIVES.md, README, cryptographic policy, and the package
   description follow the new naming.
+
+### Added
+- **BaseNTuple bridge to hummbl-tuples (Hive Mind Phase +1, Edge 3; #729):**
+  `hummbl-governance` declares `hummbl-tuples>=0.2.2` as its first runtime
+  dependency. `BaseNTuple.to_hummbl_tuple()` and
+  `BaseNTuple.from_hummbl_tuple()` convert between the KRINEIA tuple type
+  and `hummbl_tuples.BaseNTuple` — two distinct classes that share a name;
+  the bridge is the supported conversion path between them.
+
+### Fixed
+- **SBOM generator enumerates runtime dependencies (#729):**
+  `scripts/gap5-generate-sbom.py` hardcoded `hummbl:runtime_deps = 0` and
+  listed only test dependencies, so the committed SBOM omitted declared
+  runtime dependencies. The generator now parses
+  `project.dependencies`, emits each runtime dependency as a
+  `scope: required` component with `hummbl:dependency_type: runtime`,
+  counts them in `hummbl:runtime_deps`, and includes them in the
+  dependency graph. `sbom.cdx.json` regenerated accordingly.
 
 ## [1.5.1] — 2026-09-24
 

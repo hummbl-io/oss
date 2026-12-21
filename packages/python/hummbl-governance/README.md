@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/hummbl-governance)](https://pypi.org/project/hummbl-governance/)
 [![Tests](https://img.shields.io/badge/public%20oss%20CI%20receipt-see%20public--claims.md-blue)](docs/public-claims.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)]()
+[![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)]()
 [![Last commit](https://img.shields.io/github/last-commit/hummbl-io/oss/main)](https://github.com/hummbl-io/oss/commits/main)
 
 ## The Problem
@@ -58,14 +58,14 @@ Every primitive works standalone. Use `KillSwitch` without pulling in `CostGover
 ## Design scope
 
 The package combines runtime controls, identity and delegation, audit evidence,
-and engineering mappings in one stdlib-only runtime. This is a description of
+and engineering mappings in one runtime built on the Python stdlib plus a single first-party dependency (`hummbl-tuples`). This is a description of
 the package inventory, not a claim that competing projects lack equivalent
 capabilities. Compare current versions and deployment requirements directly
 before selecting a governance layer.
 
 ## Why hummbl-governance?
 
-**No dependency conflicts.** Uses only Python stdlib at runtime. Installs without runtime dependency resolution overhead and avoids transitive runtime dependencies, reducing dependency supply-chain risk for a library that exists to make agents safer. The package itself, build backend, publishing path, CI, and optional/test tooling remain supply-chain surfaces that require normal review.
+**Minimal dependency surface.** Runtime code is Python stdlib plus one first-party dependency (`hummbl-tuples>=0.2.2`, published from this monorepo). There are no third-party runtime dependencies and no transitive third-party tree, reducing dependency supply-chain risk for a library that exists to make agents safer. The package itself, build backend, publishing path, CI, and optional/test tooling remain supply-chain surfaces that require normal review.
 
 **Built for multi-agent systems.** Delegation tokens with HMAC-SHA256 signing and chain-depth limits. Coordination bus with flock-based mutual exclusion. Kill switch with 4 graduated halt modes. Circuit breakers wrapping external adapters. These are primitives that AI orchestration platforms need at runtime.
 
@@ -122,7 +122,7 @@ graph TD
 
 - **61 implemented governance primitives** (129 tracked total: 61 implemented, 4 proposed, 64 candidate — see [PRIMITIVES.md](PRIMITIVES.md)) covering safety, cost, identity, compliance, reasoning, coordination, physical-AI, execution assurance, and governance Kernel
 - **Dated CI receipts, not a current main count.** Run 34610754121 (11 Sep 2026) reported 3,479 passed and 16 skipped. The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job (run 36335061489, 27 Sep 2026). See [docs/public-claims.md](docs/public-claims.md).
-- **Zero third-party Core runtime dependencies** -- Python stdlib only, no pip conflicts
+- **Zero third-party Core runtime dependencies** -- one first-party runtime dependency (`hummbl-tuples`); everything else is Python stdlib, so no third-party pip conflicts
 - **Thread-safe** -- all modules use appropriate locking primitives
 - **Independently importable** -- use only the modules you need
 - **Experimental sandbox lifecycle contracts** -- closed schemas and fail-closed bundle validation for profiles, leases, checkpoints, receipts, and host-controlled kill switches; [validation is not runtime isolation](docs/standards/SANDBOX_LIFECYCLE_CONTRACT_V0.1.md)
@@ -136,7 +136,7 @@ Every HUMMBL package ships a `governance.yml` file declaring its governance post
 # hummbl_governance/governance.yml (shipped in the wheel)
 package:
   name: hummbl-governance
-  version: 1.5.1
+  version: 1.6.0
   license: Apache-2.0
 
 safety:
@@ -306,7 +306,7 @@ The table below maps hummbl-governance primitives to the [OWASP Top 10 for Agent
 | **ASI01** Agent Goal Hijack | [`KillSwitch`](hummbl_governance/kill_switch.py) | [27](tests/test_kill_switch.py) | 4-mode graduated shutdown (DISENGAGED → EMERGENCY). Survives process restart. Stops hijacked agents mid-execution. |
 | **ASI02** Tool Misuse | [`CapabilityFence`](hummbl_governance/capability_fence.py) | [27](tests/test_capability_fence.py) | Allowlist/blocklist enforcement per tool. Agents cannot invoke tools outside their granted capabilities. |
 | **ASI03** Identity & Privilege Abuse | [`DelegationTokenManager`](hummbl_governance/delegation.py), [`AgentRegistry`](hummbl_governance/identity.py) | [16](tests/test_delegation.py) + [26](tests/test_identity.py) | HMAC-signed scoped tokens with chain-depth limits. Identity registry with trust tiers and alias canonicalization. |
-| **ASI04** Supply Chain | Zero third-party runtime dependencies | — | Stdlib-only runtime surface reduces transitive dependency exposure. Package, build, publishing, CI, and optional/test tooling still require normal supply-chain review. |
+| **ASI04** Supply Chain | Zero third-party runtime dependencies | — | A runtime surface of stdlib plus one first-party dependency keeps transitive third-party exposure at zero. Package, build, publishing, CI, and optional/test tooling still require normal supply-chain review. |
 | **ASI05** Unexpected Code Execution | [`OutputValidator`](hummbl_governance/output_validator.py), [`InjectionDetector`](hummbl_governance/output_validator.py) | [49](tests/test_output_validator.py) | Prompt injection detection, blocked-term filtering, and content validation before agent output reaches downstream systems. |
 | **ASI06** Memory & Context Poisoning | [`BusWriter`](hummbl_governance/coordination_bus.py), [`AuditLog`](hummbl_governance/audit_log.py) | [63](tests/test_coordination_bus.py) + [34](tests/test_audit_log.py) | Append-only governance bus with content hashing. Tamper-evident audit log. Poisoned entries are detectable. |
 | **ASI07** Insecure Inter-Agent Comms | [`LamportClock`](hummbl_governance/lamport_clock.py), [`ContractNetManager`](hummbl_governance/contract_net.py) | [20](tests/test_lamport_clock.py) + [19](tests/test_contract_net.py) | Hardened logical clocks for causal ordering. Contract Net protocol for structured multi-agent task allocation with bid verification. |
@@ -372,7 +372,7 @@ valid, error = mgr.validate_token(token)
 
 ### Does hummbl-governance work without any third-party packages?
 
-Yes. Every runtime module uses only Python stdlib (3.11+). There are zero entries in the `dependencies` list in `pyproject.toml`. Test dependencies are isolated under `project.optional-dependencies.test` in `pyproject.toml`. This means no runtime dependency conflicts, reduced transitive dependency risk, and fast installs.
+Yes. Every runtime module uses only Python stdlib (3.11+), except the tuple bridge, which imports the first-party `hummbl-tuples` package from this monorepo — the single entry in the `dependencies` list in `pyproject.toml` (`hummbl-tuples>=0.2.2`). There are no third-party runtime dependencies. Test dependencies are isolated under `project.optional-dependencies.test` in `pyproject.toml`. This means no third-party dependency conflicts, a minimal transitive dependency surface, and fast installs.
 
 ### How do I generate compliance evidence for SOC2 or GDPR from my AI system?
 
@@ -490,7 +490,7 @@ All three servers use stdio JSON-RPC and have zero third-party dependencies.
 
 ## Design Principles
 
-- **Zero third-party runtime dependencies** -- stdlib only (Python 3.11+)
+- **Zero third-party runtime dependencies** -- Python stdlib (3.11+) plus one first-party dependency (`hummbl-tuples`)
 - **Thread-safe** -- all modules use appropriate locking
 - **Configurable** -- no hardcoded agent names or paths
 - **Independently importable** -- each module works standalone

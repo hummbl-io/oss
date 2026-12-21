@@ -54,8 +54,8 @@ class TestSBOMGeneration:
         sbom = sbom_mod.generate_sbom(repo)
         main = sbom["metadata"]["component"]
         assert main["name"] == "hummbl-governance"
-        assert main["version"] == "1.5.1"
-        assert main["purl"] == "pkg:pypi/hummbl-governance@1.5.1"
+        assert main["version"] == "1.6.0"
+        assert main["purl"] == "pkg:pypi/hummbl-governance@1.6.0"
 
     def test_sbom_counts_runtime_deps(self) -> None:
         """hummbl-governance declares one runtime dependency (hummbl-tuples)."""
