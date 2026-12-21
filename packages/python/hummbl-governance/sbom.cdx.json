@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:f302f5c2-9b44-4bb0-9a15-34917194c270",
+  "serialNumber": "urn:uuid:ceb7cc6b-ca4e-4caf-9577-e4a7f6efc407",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-15T03:18:12Z",
+    "timestamp": "2026-12-21T01:58:23Z",
     "tools": [
       {
         "vendor": "HUMMBL",
@@ -29,11 +29,11 @@
       "properties": [
         {
           "name": "hummbl:runtime_deps",
-          "value": "0"
+          "value": "1"
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "8c4fa475d311bfa74fcfd51151cbc8c2518964a08b2b6c6b0c5f75d318a80841"
+          "value": "b10648238470b94cb33ac3d6f47fe1b3491f645afbfc104f1f61c73fa15851e2"
         },
         {
           "name": "hummbl:license_files",
@@ -60,15 +60,32 @@
       "properties": [
         {
           "name": "hummbl:runtime_deps",
-          "value": "0"
+          "value": "1"
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "8c4fa475d311bfa74fcfd51151cbc8c2518964a08b2b6c6b0c5f75d318a80841"
+          "value": "b10648238470b94cb33ac3d6f47fe1b3491f645afbfc104f1f61c73fa15851e2"
         },
         {
           "name": "hummbl:license_files",
           "value": "LICENSE,NOTICE"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/hummbl-tuples",
+      "name": "hummbl-tuples",
+      "scope": "required",
+      "purl": "pkg:pypi/hummbl-tuples",
+      "properties": [
+        {
+          "name": "hummbl:dependency_type",
+          "value": "runtime"
+        },
+        {
+          "name": "hummbl:version_spec",
+          "value": ">=0.2.2"
         }
       ]
     },
@@ -162,6 +179,7 @@
     {
       "ref": "pkg:pypi/hummbl-governance@1.5.1",
       "dependsOn": [
+        "pkg:pypi/hummbl-tuples",
         "pkg:pypi/build",
         "pkg:pypi/pytest",
         "pkg:pypi/pytest-cov",

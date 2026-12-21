@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: System :: Systems Administration",
 ]
 keywords = ["governance", "ai", "agents", "kill-switch", "circuit-breaker", "delegation", "audit", "basentuple", "schema-registry", "adversarial-testing"]
-dependencies = []
+dependencies = ["hummbl-tuples>=0.2.2"]
 
 [project.optional-dependencies]
 test = [

@@ -39,6 +39,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from hummbl_governance._file_lock import acquire_file_lock, release_file_lock
+from hummbl_tuples import BaseNTuple as HummblTuplesBaseNTuple
 
 
 def _utc_now_iso() -> str:
@@ -107,6 +108,45 @@ class BaseNTuple:
         d.pop("signature_algorithm", None)
         canonical = json.dumps(d, separators=(",", ":"), sort_keys=True)
         return _sha256(canonical)
+
+    # -- hummbl-tuples bridge (Edge 3: Governance -> Tuples) ---------------
+    def to_hummbl_tuple(self) -> HummblTuplesBaseNTuple:
+        """Return this governance tuple as a hummbl_tuples.BaseNTuple envelope.
+
+        Envelope mapping: tuple_type is fixed to "GOVERNANCE_BASEN";
+        problem_id carries contract_id (falling back to this tuple's id);
+        run_id carries dct_id; control_mode carries the tier as a string.
+        Governance-only fields (state, drift, agent, tool, evidence,
+        hashes, signature) stay on this class - the bridge is an
+        envelope-level interop path, not a replacement record.
+        """
+        return HummblTuplesBaseNTuple(
+            tuple_type="GOVERNANCE_BASEN",
+            id=self.id,
+            time=self.time,
+            problem_id=self.contract_id or self.id,
+            run_id=self.dct_id or "",
+            control_mode=str(self.tier),
+        )
+
+    @classmethod
+    def from_hummbl_tuple(cls, t: HummblTuplesBaseNTuple) -> "BaseNTuple":
+        """Rebuild a governance tuple from a hummbl_tuples envelope.
+
+        Only envelope-carried fields survive the round trip (see
+        to_hummbl_tuple); governance-only fields take their defaults.
+        """
+        try:
+            tier = int(t.control_mode)
+        except (TypeError, ValueError):
+            tier = 1
+        return cls(
+            id=t.id,
+            time=t.time,
+            contract_id=t.problem_id or None,
+            dct_id=t.run_id or None,
+            tier=tier,
+        )
 
 
 # ---------------------------------------------------------------------------
