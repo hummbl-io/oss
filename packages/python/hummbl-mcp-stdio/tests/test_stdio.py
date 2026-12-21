@@ -65,23 +65,67 @@ class TestHandleRequest:
         assert "traceback" not in payload
         assert "Traceback" not in raw_text
 
-    def test_initialize_negotiates_supported_version_and_falls_back(self):
-        res_stateless = handle_request(
-            _req("initialize", {"protocolVersion": "2026-07-28"}), **KW
-        )
-        assert res_stateless["result"]["protocolVersion"] == "2026-07-28"
-
-        res_unknown = handle_request(
-            _req("initialize", {"protocolVersion": "1999-01-01"}), **KW
-        )
-        assert res_unknown["result"]["protocolVersion"] == PROTOCOL_VERSION
+    def test_initialize_remains_legacy_protocol_version(self):
+        for proposed in ("2026-07-28", "1999-01-01"):
+            res = handle_request(_req("initialize", {"protocolVersion": proposed}), **KW)
+            assert res["result"]["protocolVersion"] == PROTOCOL_VERSION
 
     def test_server_discover_returns_stateless_descriptor(self):
         res = handle_request(_req("server/discover"), **KW)
-        assert res["result"]["protocolVersion"] == "2026-07-28"
-        assert res["result"]["serverInfo"] == {"name": "test-server", "version": "0.0.1"}
-        assert res["result"]["capabilities"] == {"tools": {}}
-        assert res["result"]["tools"] == TOOLS
+        result = res["result"]
+        assert result["resultType"] == "complete"
+        assert result["supportedVersions"] == ["2026-07-28", "2024-11-05"]
+        assert result["capabilities"] == {"tools": {}}
+        assert result["tools"] == TOOLS
+        assert result["_meta"]["io.modelcontextprotocol/serverInfo"] == {
+            "name": "test-server",
+            "version": "0.0.1",
+        }
+
+    def test_modern_meta_sets_result_type_complete_and_legacy_omits_it(self):
+        legacy_ok = handle_request(
+            _req("tools/call", {"name": "echo", "arguments": {"msg": "hi"}}), **KW
+        )
+        assert "resultType" not in legacy_ok["result"]
+
+        modern_meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+        modern_ok = handle_request(
+            _req(
+                "tools/call",
+                {"name": "echo", "arguments": {"msg": "hi"}, "_meta": modern_meta},
+            ),
+            **KW,
+        )
+        assert modern_ok["result"]["resultType"] == "complete"
+        assert modern_ok["result"]["content"][0]["text"] == "hi"
+
+        modern_err = handle_request(
+            _req("tools/call", {"name": "boom", "_meta": modern_meta}), **KW
+        )
+        assert modern_err["result"]["resultType"] == "complete"
+        assert modern_err["result"]["isError"] is True
+
+    def test_unsupported_modern_meta_version_returns_32022_before_dispatch(self):
+        called = []
+
+        def _spy(args: dict) -> dict:
+            called.append(args)
+            return {"content": [{"type": "text", "text": "ok"}]}
+
+        kw = {**KW, "handlers": {"spy": _spy}}
+        bad_meta = {"io.modelcontextprotocol/protocolVersion": "2099-01-01"}
+        for method, params in (
+            ("tools/call", {"name": "spy", "arguments": {}, "_meta": bad_meta}),
+            ("tools/list", {"_meta": bad_meta}),
+            ("server/discover", {"_meta": bad_meta}),
+        ):
+            res = handle_request(_req(method, params), **kw)
+            assert res["error"]["code"] == -32022
+            assert res["error"]["data"] == {
+                "requested": "2099-01-01",
+                "supported": ["2026-07-28", "2024-11-05"],
+            }
+        assert called == []
 
     def test_arbitrary_notifications_without_id_return_none(self):
         for method in ("notifications/cancelled", "notifications/progress"):

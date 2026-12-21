@@ -15,7 +15,10 @@ from collections.abc import Callable
 from typing import Any
 
 PROTOCOL_VERSION = "2024-11-05"
-SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2024-11-05")
+MODERN_PROTOCOL_VERSION = "2026-07-28"
+SUPPORTED_PROTOCOL_VERSIONS = (MODERN_PROTOCOL_VERSION, PROTOCOL_VERSION)
+_META_PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+_META_SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
 
 Handler = Callable[[dict], dict]
 
@@ -24,8 +27,11 @@ def _result(req_id: Any, result: dict) -> dict:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def _error(req_id: Any, code: int, message: str) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+def _error(req_id: Any, code: int, message: str, data: dict | None = None) -> dict:
+    err: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        err["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": err}
 
 
 def _tool_error_result(exc: Exception) -> dict:
@@ -40,7 +46,13 @@ def _tool_error_result(exc: Exception) -> dict:
     }
 
 
-def _handle_tools_call(req_id: Any, params: Any, handlers: dict[str, Handler]) -> dict:
+def _handle_tools_call(
+    req_id: Any,
+    params: Any,
+    handlers: dict[str, Handler],
+    *,
+    is_modern: bool = False,
+) -> dict:
     if params is None:
         params = {}
     if not isinstance(params, dict):
@@ -59,9 +71,12 @@ def _handle_tools_call(req_id: Any, params: Any, handlers: dict[str, Handler]) -
     if handler is None:
         return _error(req_id, -32601, f"Tool not found: {tool_name}")
     try:
-        return _result(req_id, handler(args))
+        out = dict(handler(args))
     except Exception as exc:  # noqa: BLE001 - protocol boundary: report, don't crash
-        return _result(req_id, _tool_error_result(exc))
+        out = _tool_error_result(exc)
+    if is_modern:
+        out["resultType"] = "complete"
+    return _result(req_id, out)
 
 
 def handle_request(
@@ -82,20 +97,29 @@ def handle_request(
 
     if "id" not in request or method == "notifications/initialized":
         return None
+
+    params = request.get("params")
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    is_modern = False
+    if isinstance(meta, dict) and _META_PROTOCOL_VERSION_KEY in meta:
+        meta_ver = meta[_META_PROTOCOL_VERSION_KEY]
+        if meta_ver != MODERN_PROTOCOL_VERSION:
+            return _error(
+                req_id,
+                -32022,
+                f"Unsupported protocol version: {meta_ver}",
+                data={
+                    "requested": meta_ver,
+                    "supported": list(SUPPORTED_PROTOCOL_VERSIONS),
+                },
+            )
+        is_modern = True
+
     if method == "initialize":
-        params = request.get("params")
-        requested_version = (
-            params.get("protocolVersion") if isinstance(params, dict) else None
-        )
-        negotiated = (
-            requested_version
-            if requested_version in SUPPORTED_PROTOCOL_VERSIONS
-            else PROTOCOL_VERSION
-        )
         return _result(
             req_id,
             {
-                "protocolVersion": negotiated,
+                "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": server_name, "version": server_version},
             },
@@ -104,10 +128,16 @@ def handle_request(
         return _result(
             req_id,
             {
-                "protocolVersion": "2026-07-28",
+                "resultType": "complete",
+                "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": server_name, "version": server_version},
                 "tools": tools,
+                "_meta": {
+                    _META_SERVER_INFO_KEY: {
+                        "name": server_name,
+                        "version": server_version,
+                    }
+                },
             },
         )
     if method == "ping":
@@ -115,7 +145,7 @@ def handle_request(
     if method == "tools/list":
         return _result(req_id, {"tools": tools})
     if method == "tools/call":
-        return _handle_tools_call(req_id, request.get("params"), handlers)
+        return _handle_tools_call(req_id, params, handlers, is_modern=is_modern)
     return _error(req_id, -32601, f"Method not found: {method}")
 
 
