@@ -10,6 +10,7 @@ from hummbl_design_tokens.generators import (
     generate_typescript_module,
     generate_livery,
     generate_swatches_html,
+    generate_agent_brief,
 )
 
 
@@ -153,3 +154,23 @@ class TestSwatches:
         out = generate_swatches_html(ts)
         for name in ts.agent_names():
             assert name in out
+
+
+class TestAgentBrief:
+    def test_generates(self):
+        ts = TokenSystem()
+        out = generate_agent_brief(ts)
+        assert "# HUMMBL Design Brief" in out
+        assert ts.canonical_surface in out
+        assert "--surface-base" in out
+        assert "HEALTHY" in out
+        assert "OWNER" in out
+        assert "| devin |" in out
+        assert "Inter" in out
+        assert "4.5:1" in out
+        assert "Never color-only" in out
+
+    def test_uses_dark_agent_colors(self):
+        ts = TokenSystem()
+        out = generate_agent_brief(ts)
+        assert ts.agents["devin"]["hex_dark"] in out
