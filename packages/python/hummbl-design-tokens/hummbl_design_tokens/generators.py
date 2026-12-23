@@ -381,12 +381,16 @@ def generate_agent_brief(ts: TokenSystem) -> str:
         "|---|---|---|---|",
     ]
     for tname, t in ts.typography.items():
-        if not isinstance(t, dict):
+        if not isinstance(t, dict) or "family" not in t:
             continue
         family = t.get("family", "")
         fallbacks = ", ".join(t.get("fallback", []))
         usage = t.get("usage", "")
         lines.append(f"| {tname} | {family} | {fallbacks} | {usage} |")
+    non_latin = ts.typography.get("non_latin", {})
+    if isinstance(non_latin, dict) and non_latin:
+        lines += ["", "## Non-Latin fallback fonts", "", "| Script | Font |", "|---|---|"]
+        lines += [f"| {script} | {font} |" for script, font in non_latin.items()]
     lines += [
         "",
         "## Accessibility rules (hard requirements)",
@@ -396,7 +400,11 @@ def generate_agent_brief(ts: TokenSystem) -> str:
     lines.append(f"- Minimum text contrast: {acc.get('min_contrast_text', '4.5:1')}"
                  f" (safety-critical: {acc.get('min_contrast_safety_critical', '7:1')})")
     lines.append(f"- {acc.get('rule', 'Never color-only — every indicator has color + icon + label + shape')}")
-    lines.append("- All agent identity colors must pass deuteranopia/protanopia checks"
-                 f" (min {acc.get('min_de2000_agent_colors', 10)} distinguishable).")
+    cvd = "/".join(acc.get("cvd_test_types", ["deuteranopia", "protanopia"]))
+    lines.append(f"- All agent identity colors must pass {cvd} checks.")
+    lines.append(
+        f"- Pairwise ΔE2000 between agent identity colors: >= 5.0 minimum "
+        f"(target >= {acc.get('min_de2000_agent_colors', 10)}; validator warns below target)."
+    )
     lines.append("")
     return "\n".join(lines)

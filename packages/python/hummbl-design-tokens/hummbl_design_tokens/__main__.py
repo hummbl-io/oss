@@ -27,7 +27,7 @@ from hummbl_design_tokens.generators import (
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
-    ts = TokenSystem(args.tokens)
+    palette = TokenSystem(args.spec_path)
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
 
@@ -35,40 +35,40 @@ def cmd_generate(args: argparse.Namespace) -> int:
 
     if args.all or args.base24:
         p = outdir / "base24-hummbl.yml"
-        p.write_text(generate_base24(ts))
+        p.write_text(generate_base24(palette), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.css:
         p = outdir / "hummbl-tokens.css"
-        p.write_text(generate_css(ts))
+        p.write_text(generate_css(palette), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.python:
         p = outdir / "colors.py"
-        p.write_text(generate_python_module(ts))
+        p.write_text(generate_python_module(palette), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.typescript:
         p = outdir / "colors.ts"
-        p.write_text(generate_typescript_module(ts))
+        p.write_text(generate_typescript_module(palette), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.liveries:
         ldir = outdir / "liveries"
         ldir.mkdir(exist_ok=True)
-        for agent in ts.agent_names():
+        for agent in palette.agent_names():
             p = ldir / f"{agent}.json"
-            p.write_text(generate_livery(ts, agent))
+            p.write_text(generate_livery(palette, agent), encoding="utf-8")
             written.append(str(p))
 
     if args.all or args.swatches:
         p = outdir / "swatches.html"
-        p.write_text(generate_swatches_html(ts))
+        p.write_text(generate_swatches_html(palette), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.agent_brief:
         p = outdir / "agent-brief.md"
-        p.write_text(generate_agent_brief(ts))
+        p.write_text(generate_agent_brief(palette), encoding="utf-8")
         written.append(str(p))
 
     if not written:
@@ -82,7 +82,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
 
 
 def cmd_info(args: argparse.Namespace) -> int:
-    ts = TokenSystem(args.tokens)
+    ts = TokenSystem(args.spec_path)
     print(f"HUMMBL Design Token System v{ts.version}")
     print(f"  Color space: {ts.meta.get('color_space', 'OKLCH')}")
     print(f"  Dark mode: {ts.meta.get('dark_mode', 'primary')}")
@@ -96,7 +96,7 @@ def cmd_info(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    ts = TokenSystem(args.tokens)
+    ts = TokenSystem(args.spec_path)
     errors = []
     warnings = []
     base = ts.surfaces["base"]
@@ -150,7 +150,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="hummbl-design-tokens", description="HUMMBL design token system")
-    parser.add_argument("--tokens", default=None, help="Path to tokens.json (default: bundled)")
+    parser.add_argument("--tokens", dest="spec_path", default=None, help="Path to tokens.json (default: bundled)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     gen = sub.add_parser("generate", help="Generate output formats")
