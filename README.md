@@ -24,6 +24,7 @@ Using AI agents in analysis, literature review, or code pipelines and need **exp
 - **Runnable verification harness:** [`packages/python/hummbl-governance/examples/scientific_verification_harness.py`](packages/python/hummbl-governance/examples/scientific_verification_harness.py) — signed HMAC-SHA256 transition receipts, tamper detection, budget caps, and deterministic halt on failed replication.
 - **Structured reasoning operators:** `pip install base120` — 120 explicit, citable mental-model operators across 6 families (`P, IN, CO, DE, RE, SY`).
 - **Formal verification exhibits:** [`packages/lean/hummbl-formalization/`](packages/lean/hummbl-formalization/README.md#exhibit-gallery) — standalone Lean 4 exhibits.
+- **Research preprints:** Follow verifiable agentic governance preprints and papers at [alphaXiv (`@reuben-bowlby`)](https://www.alphaxiv.org/@reuben-bowlby).
 
 ## AI positions
 
