@@ -35,22 +35,22 @@ def cmd_generate(args: argparse.Namespace) -> int:
 
     if args.all or args.base24:
         p = outdir / "base24-hummbl.yml"
-        p.write_text(generate_base24(ts))
+        p.write_text(generate_base24(ts), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.css:
         p = outdir / "hummbl-tokens.css"
-        p.write_text(generate_css(ts))
+        p.write_text(generate_css(ts), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.python:
         p = outdir / "colors.py"
-        p.write_text(generate_python_module(ts))
+        p.write_text(generate_python_module(ts), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.typescript:
         p = outdir / "colors.ts"
-        p.write_text(generate_typescript_module(ts))
+        p.write_text(generate_typescript_module(ts), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.liveries:
@@ -58,17 +58,17 @@ def cmd_generate(args: argparse.Namespace) -> int:
         ldir.mkdir(exist_ok=True)
         for agent in ts.agent_names():
             p = ldir / f"{agent}.json"
-            p.write_text(generate_livery(ts, agent))
+            p.write_text(generate_livery(ts, agent), encoding="utf-8")
             written.append(str(p))
 
     if args.all or args.swatches:
         p = outdir / "swatches.html"
-        p.write_text(generate_swatches_html(ts))
+        p.write_text(generate_swatches_html(ts), encoding="utf-8")
         written.append(str(p))
 
     if args.all or args.agent_brief:
         p = outdir / "agent-brief.md"
-        p.write_text(generate_agent_brief(ts))
+        p.write_text(generate_agent_brief(ts), encoding="utf-8")
         written.append(str(p))
 
     if not written:

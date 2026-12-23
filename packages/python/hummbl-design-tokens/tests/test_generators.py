@@ -185,5 +185,8 @@ class TestAgentBrief:
         css = generate_css(ts)
         brief_vars = set(re.findall(r"`(--[a-z0-9-]+)`", brief))
         assert brief_vars, "agent brief should reference at least one CSS var"
+        # Match complete declaration names (`--name:`), not substrings —
+        # `--border-focus` must not satisfy a `--border` reference.
+        css_vars = set(re.findall(r"^\s*(--[a-z0-9-]+)\s*:", css, re.MULTILINE))
         for var in brief_vars:
-            assert var in css, f"brief references {var} but generate_css() does not emit it"
+            assert var in css_vars, f"brief references {var} but generate_css() does not emit it"
