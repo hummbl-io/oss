@@ -77,16 +77,31 @@ class TestHandleRequest:
         assert result["supportedVersions"] == ["2026-07-28", "2024-11-05"]
         assert result["capabilities"] == {"tools": {}}
         assert result["tools"] == TOOLS
+        assert result["ttlMs"] == 0
+        assert result["cacheScope"] == "private"
         assert result["_meta"]["io.modelcontextprotocol/serverInfo"] == {
             "name": "test-server",
             "version": "0.0.1",
         }
 
-    def test_modern_meta_sets_result_type_complete_and_legacy_omits_it(self):
+    def test_modern_meta_shapes_tools_call_list_and_ping_while_legacy_meta_keeps_legacy_shape(self):
         legacy_ok = handle_request(
             _req("tools/call", {"name": "echo", "arguments": {"msg": "hi"}}), **KW
         )
         assert "resultType" not in legacy_ok["result"]
+
+        # Advertised legacy version in _meta must be accepted and preserve legacy shapes.
+        legacy_meta = {"io.modelcontextprotocol/protocolVersion": "2024-11-05"}
+        legacy_meta_call = handle_request(
+            _req("tools/call", {"name": "echo", "arguments": {"msg": "hi"}, "_meta": legacy_meta}),
+            **KW,
+        )
+        assert "error" not in legacy_meta_call
+        assert "resultType" not in legacy_meta_call["result"]
+        assert handle_request(_req("ping", {"_meta": legacy_meta}), **KW)["result"] == {}
+        assert handle_request(_req("tools/list", {"_meta": legacy_meta}), **KW)["result"] == {
+            "tools": TOOLS
+        }
 
         modern_meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
         modern_ok = handle_request(
@@ -104,6 +119,17 @@ class TestHandleRequest:
         )
         assert modern_err["result"]["resultType"] == "complete"
         assert modern_err["result"]["isError"] is True
+
+        modern_ping = handle_request(_req("ping", {"_meta": modern_meta}), **KW)
+        assert modern_ping["result"] == {"resultType": "complete"}
+
+        modern_list = handle_request(_req("tools/list", {"_meta": modern_meta}), **KW)
+        assert modern_list["result"] == {
+            "resultType": "complete",
+            "tools": TOOLS,
+            "ttlMs": 0,
+            "cacheScope": "private",
+        }
 
     def test_unsupported_modern_meta_version_returns_32022_before_dispatch(self):
         called = []

@@ -103,7 +103,7 @@ def handle_request(
     is_modern = False
     if isinstance(meta, dict) and _META_PROTOCOL_VERSION_KEY in meta:
         meta_ver = meta[_META_PROTOCOL_VERSION_KEY]
-        if meta_ver != MODERN_PROTOCOL_VERSION:
+        if not isinstance(meta_ver, str) or meta_ver not in SUPPORTED_PROTOCOL_VERSIONS:
             return _error(
                 req_id,
                 -32022,
@@ -113,7 +113,7 @@ def handle_request(
                     "supported": list(SUPPORTED_PROTOCOL_VERSIONS),
                 },
             )
-        is_modern = True
+        is_modern = meta_ver == MODERN_PROTOCOL_VERSION
 
     if method == "initialize":
         return _result(
@@ -132,6 +132,8 @@ def handle_request(
                 "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
                 "capabilities": {"tools": {}},
                 "tools": tools,
+                "ttlMs": 0,
+                "cacheScope": "private",
                 "_meta": {
                     _META_SERVER_INFO_KEY: {
                         "name": server_name,
@@ -141,8 +143,18 @@ def handle_request(
             },
         )
     if method == "ping":
-        return _result(req_id, {})
+        return _result(req_id, {"resultType": "complete"} if is_modern else {})
     if method == "tools/list":
+        if is_modern:
+            return _result(
+                req_id,
+                {
+                    "resultType": "complete",
+                    "tools": tools,
+                    "ttlMs": 0,
+                    "cacheScope": "private",
+                },
+            )
         return _result(req_id, {"tools": tools})
     if method == "tools/call":
         return _handle_tools_call(req_id, params, handlers, is_modern=is_modern)
