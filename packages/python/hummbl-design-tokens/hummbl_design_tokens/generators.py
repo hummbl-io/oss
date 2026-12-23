@@ -10,6 +10,18 @@ from typing import Any
 from hummbl_design_tokens.color import hex_to_256, hex_to_hsl, hex_to_oklch, contrast_ratio
 from hummbl_design_tokens.loader import TokenSystem
 
+# Single source of truth for surface-token -> CSS custom property names.
+# generate_css() and generate_agent_brief() must agree on these names.
+SURFACE_CSS_VARS = {
+    "base": "--surface-base",
+    "elevated": "--surface-elevated",
+    "raised": "--surface-raised",
+    "text_body": "--text-body",
+    "text_muted": "--text-muted",
+    "border": "--border",
+    "border_focus": "--border-focus",
+}
+
 
 def generate_base24(ts: TokenSystem) -> str:
     """Generate a Base24 terminal theme YAML."""
@@ -62,13 +74,11 @@ def generate_css(ts: TokenSystem) -> str:
         "",
         ":root {",
         "  /* Surfaces */",
-        f"  --surface-base: {ts.surfaces['base']};",
-        f"  --surface-elevated: {ts.surfaces['elevated']};",
-        f"  --surface-raised: {ts.surfaces['raised']};",
-        f"  --text-body: {ts.surfaces['text_body']};",
-        f"  --text-muted: {ts.surfaces['text_muted']};",
-        f"  --border: {ts.surfaces['border']};",
-        f"  --border-focus: {ts.surfaces['border_focus']};",
+    ]
+    for token_name, css_var in SURFACE_CSS_VARS.items():
+        if token_name in ts.surfaces:
+            lines.append(f"  {css_var}: {ts.surfaces[token_name]};")
+    lines += [
         "",
         "  /* Agent identity colors (dark mode) */",
     ]
@@ -295,3 +305,98 @@ def generate_swatches_html(ts: TokenSystem) -> str:
     lines.append("</table>")
     lines.append("</body></html>")
     return "\n".join(lines) + "\n"
+
+
+def generate_agent_brief(ts: TokenSystem) -> str:
+    """Generate a markdown design brief for AI agents generating HUMMBL UI.
+
+    Compact, machine-readable-by-LLM summary of the token system: surfaces,
+    semantic colors, agent identity colors, typography, and hard rules.
+    Intended to be pasted into an agent context or referenced as a file.
+    """
+    lines = [
+        "# HUMMBL Design Brief",
+        "",
+        f"Token version: {ts.version} | Color space: {ts.meta.get('color_space', 'OKLCH')}"
+        f" | Dark mode: {ts.meta.get('dark_mode', 'primary')}"
+        f" | Canonical surface: {ts.canonical_surface}",
+        "",
+        "Use these tokens verbatim. Do not invent new colors, fonts, or spacing.",
+        "When generating CSS, prefer custom properties (`--surface-base`, `--agent-devin`,"
+        " `--trust-owner`, `--bus-proposal`, `--status-healthy`) via `generate --css`.",
+        "",
+        "## Surfaces",
+        "",
+        "| Token | Hex | Role |",
+        "|---|---|---|",
+    ]
+    surface_roles = {
+        "base": "page background",
+        "elevated": "cards, panels",
+        "raised": "hover, nested surfaces",
+        "text_body": "primary text",
+        "text_muted": "secondary text",
+        "border": "default borders",
+        "border_focus": "focused element borders",
+    }
+    for name in ["base", "elevated", "raised", "text_body", "text_muted", "border", "border_focus"]:
+        if name in ts.surfaces:
+            lines.append(f"| `{SURFACE_CSS_VARS[name]}` | {ts.surfaces[name]}"
+                         f" | {surface_roles.get(name, name)} |")
+    lines += [
+        "",
+        "## Status colors (health indicators)",
+        "",
+        "| State | Hex | Icon | Shape |",
+        "|---|---|---|---|",
+    ]
+    for sname in ["HEALTHY", "DEGRADED", "CRITICAL"]:
+        s = ts.status[sname]
+        lines.append(f"| {sname} | {s['hex']} | {s.get('icon', '')} | {s.get('shape', '')} |")
+    lines += [
+        "",
+        "## Trust tier colors",
+        "",
+        "| Tier | Hex |",
+        "|---|---|",
+    ]
+    for tier_name in ["OWNER", "TRUSTED", "MEDIUM-HIGH", "MEDIUM", "PROBATIONARY"]:
+        if tier_name in ts.trust_tiers:
+            lines.append(f"| {tier_name} | {ts.trust_tiers[tier_name]['hex']} |")
+    lines += [
+        "",
+        "## Agent identity colors",
+        "",
+        "| Agent | Hex (dark) | Role |",
+        "|---|---|---|",
+    ]
+    for name in sorted(ts.agents.keys()):
+        agent = ts.agents[name]
+        lines.append(f"| {name} | {agent['hex_dark']} | {agent.get('role', '')} |")
+    lines += [
+        "",
+        "## Typography",
+        "",
+        "| Role | Family | Fallbacks | Usage |",
+        "|---|---|---|---|",
+    ]
+    for tname, t in ts.typography.items():
+        if not isinstance(t, dict):
+            continue
+        family = t.get("family", "")
+        fallbacks = ", ".join(t.get("fallback", []))
+        usage = t.get("usage", "")
+        lines.append(f"| {tname} | {family} | {fallbacks} | {usage} |")
+    lines += [
+        "",
+        "## Accessibility rules (hard requirements)",
+        "",
+    ]
+    acc = ts.accessibility
+    lines.append(f"- Minimum text contrast: {acc.get('min_contrast_text', '4.5:1')}"
+                 f" (safety-critical: {acc.get('min_contrast_safety_critical', '7:1')})")
+    lines.append(f"- {acc.get('rule', 'Never color-only — every indicator has color + icon + label + shape')}")
+    lines.append("- All agent identity colors must pass deuteranopia/protanopia checks"
+                 f" (min {acc.get('min_de2000_agent_colors', 10)} distinguishable).")
+    lines.append("")
+    return "\n".join(lines)

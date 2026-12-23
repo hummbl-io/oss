@@ -22,6 +22,7 @@ from hummbl_design_tokens.generators import (
     generate_typescript_module,
     generate_livery,
     generate_swatches_html,
+    generate_agent_brief,
 )
 
 
@@ -63,6 +64,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
     if args.all or args.swatches:
         p = outdir / "swatches.html"
         p.write_text(generate_swatches_html(ts))
+        written.append(str(p))
+
+    if args.all or args.agent_brief:
+        p = outdir / "agent-brief.md"
+        p.write_text(generate_agent_brief(ts))
         written.append(str(p))
 
     if not written:
@@ -155,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--typescript", action="store_true")
     gen.add_argument("--liveries", action="store_true")
     gen.add_argument("--swatches", action="store_true")
+    gen.add_argument("--agent-brief", action="store_true", help="Generate agent-facing markdown design brief")
     gen.add_argument("--outdir", default="./output", help="Output directory")
     gen.set_defaults(func=cmd_generate)
 

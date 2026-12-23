@@ -1,5 +1,7 @@
 """Tests for HUMMBL design token loader and generators."""
 
+import re
+
 import pytest
 
 from hummbl_design_tokens.loader import TokenSystem, load_tokens
@@ -10,6 +12,7 @@ from hummbl_design_tokens.generators import (
     generate_typescript_module,
     generate_livery,
     generate_swatches_html,
+    generate_agent_brief,
 )
 
 
@@ -153,3 +156,34 @@ class TestSwatches:
         out = generate_swatches_html(ts)
         for name in ts.agent_names():
             assert name in out
+
+
+class TestAgentBrief:
+    def test_generates(self):
+        ts = TokenSystem()
+        out = generate_agent_brief(ts)
+        assert "# HUMMBL Design Brief" in out
+        assert ts.canonical_surface in out
+        assert "--surface-base" in out
+        assert "HEALTHY" in out
+        assert "OWNER" in out
+        assert "| devin |" in out
+        assert "Inter" in out
+        assert "4.5:1" in out
+        assert "Never color-only" in out
+
+    def test_uses_dark_agent_colors(self):
+        ts = TokenSystem()
+        out = generate_agent_brief(ts)
+        assert ts.agents["devin"]["hex_dark"] in out
+
+    def test_brief_css_vars_exist_in_generate_css(self):
+        # Every `--*` custom property named in the agent brief must be
+        # emitted verbatim by generate_css() — no invented names.
+        ts = TokenSystem()
+        brief = generate_agent_brief(ts)
+        css = generate_css(ts)
+        brief_vars = set(re.findall(r"`(--[a-z0-9-]+)`", brief))
+        assert brief_vars, "agent brief should reference at least one CSS var"
+        for var in brief_vars:
+            assert var in css, f"brief references {var} but generate_css() does not emit it"
