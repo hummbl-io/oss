@@ -10,6 +10,18 @@ from typing import Any
 from hummbl_design_tokens.color import hex_to_256, hex_to_hsl, hex_to_oklch, contrast_ratio
 from hummbl_design_tokens.loader import TokenSystem
 
+# Single source of truth for surface-token -> CSS custom property names.
+# generate_css() and generate_agent_brief() must agree on these names.
+SURFACE_CSS_VARS = {
+    "base": "--surface-base",
+    "elevated": "--surface-elevated",
+    "raised": "--surface-raised",
+    "text_body": "--text-body",
+    "text_muted": "--text-muted",
+    "border": "--border",
+    "border_focus": "--border-focus",
+}
+
 
 def generate_base24(ts: TokenSystem) -> str:
     """Generate a Base24 terminal theme YAML."""
@@ -62,13 +74,11 @@ def generate_css(ts: TokenSystem) -> str:
         "",
         ":root {",
         "  /* Surfaces */",
-        f"  --surface-base: {ts.surfaces['base']};",
-        f"  --surface-elevated: {ts.surfaces['elevated']};",
-        f"  --surface-raised: {ts.surfaces['raised']};",
-        f"  --text-body: {ts.surfaces['text_body']};",
-        f"  --text-muted: {ts.surfaces['text_muted']};",
-        f"  --border: {ts.surfaces['border']};",
-        f"  --border-focus: {ts.surfaces['border_focus']};",
+    ]
+    for token_name, css_var in SURFACE_CSS_VARS.items():
+        if token_name in ts.surfaces:
+            lines.append(f"  {css_var}: {ts.surfaces[token_name]};")
+    lines += [
         "",
         "  /* Agent identity colors (dark mode) */",
     ]
@@ -331,7 +341,7 @@ def generate_agent_brief(ts: TokenSystem) -> str:
     }
     for name in ["base", "elevated", "raised", "text_body", "text_muted", "border", "border_focus"]:
         if name in ts.surfaces:
-            lines.append(f"| `--surface-{name.replace('_', '-')}` | {ts.surfaces[name]}"
+            lines.append(f"| `{SURFACE_CSS_VARS[name]}` | {ts.surfaces[name]}"
                          f" | {surface_roles.get(name, name)} |")
     lines += [
         "",
