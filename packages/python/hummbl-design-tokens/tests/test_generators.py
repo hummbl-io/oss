@@ -177,6 +177,15 @@ class TestAgentBrief:
         out = generate_agent_brief(ts)
         assert ts.agents["devin"]["hex_dark"] in out
 
+    def test_brief_de2000_matches_validator_thresholds(self):
+        # Validator fails below 5.0 and warns below min_de2000_agent_colors (10);
+        # brief must not misstate the target (10) as a hard minimum.
+        ts = TokenSystem()
+        brief = generate_agent_brief(ts)
+        assert ">= 5.0 minimum" in brief
+        assert f"target >= {ts.accessibility['min_de2000_agent_colors']}" in brief
+        assert "Minimum pairwise ΔE2000 between agent identity colors: 10." not in brief
+
     def test_brief_css_vars_exist_in_generate_css(self):
         # Every `--*` custom property named in the agent brief must be
         # emitted verbatim by generate_css() — no invented names.

@@ -402,7 +402,9 @@ def generate_agent_brief(ts: TokenSystem) -> str:
     lines.append(f"- {acc.get('rule', 'Never color-only — every indicator has color + icon + label + shape')}")
     cvd = "/".join(acc.get("cvd_test_types", ["deuteranopia", "protanopia"]))
     lines.append(f"- All agent identity colors must pass {cvd} checks.")
-    lines.append(f"- Minimum pairwise ΔE2000 between agent identity colors: "
-                 f"{acc.get('min_de2000_agent_colors', 10)}.")
+    lines.append(
+        f"- Pairwise ΔE2000 between agent identity colors: >= 5.0 minimum "
+        f"(target >= {acc.get('min_de2000_agent_colors', 10)}; validator warns below target)."
+    )
     lines.append("")
     return "\n".join(lines)
