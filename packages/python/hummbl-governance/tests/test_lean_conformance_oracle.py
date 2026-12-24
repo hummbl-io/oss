@@ -43,7 +43,6 @@ import re
 import shutil
 import subprocess
 import threading
-import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -229,15 +228,26 @@ def test_lean_package_hygiene_and_live_compile() -> None:
 # ---------------------------------------------------------------------------
 
 
+_EXPECTED_MODULE_SHA256: dict[str, str] = {
+    "HummblFormalization/KillSwitchExhibit.lean": (
+        "441598c00d78c392d187162d6907bfbf70438606af312cc2f37e5f55da058678"
+    ),
+    "HummblFormalization/CostGovernorExhibit.lean": (
+        "1a457c4cfb303398a3fba73156cdf00bbc1f418e8fece5480bb0a021eb22baa3"
+    ),
+}
+
+
+class _PrespendAdmissionGapError(AssertionError):
+    """Raised exclusively when real CostGovernor exceeds Lean's pre-spend ceiling."""
+
+
 def test_lean_formalization_fixture_provenance_and_delta_catalog() -> None:
     """Verify vendored hummbl-formalization fixture provenance and documented manual-comparison deltas."""
     assert _TRACE_FIXTURE["schema"] == "hummbl.lean-conformance-traces.v0.1"
     assert _TRACE_FIXTURE["reference_repo"] == "hummbl-io/hummbl-formalization"
     assert _TRACE_FIXTURE["lean_toolchain"] == "leanprover/lean4:v4.34.1"
-    assert set(_TRACE_FIXTURE["module_sha256"].keys()) == {
-        "HummblFormalization/KillSwitchExhibit.lean",
-        "HummblFormalization/CostGovernorExhibit.lean",
-    }
+    assert _TRACE_FIXTURE["module_sha256"] == _EXPECTED_MODULE_SHA256
     scope = _TRACE_FIXTURE["epistemic_scope"].lower()
     assert "agreement on tested cases" in scope
     assert "manual comparison" in scope
@@ -393,6 +403,7 @@ def test_lean_cost_governor_within_budget_traces_agree_with_real_runtime(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=_PrespendAdmissionGapError,
     reason=(
         "Manual-comparison delta (cost_governor_prespend_admission): real "
         "CostGovernor.record_usage() records spend post-hoc without pre-spend "
@@ -422,9 +433,14 @@ def test_lean_cost_governor_prespend_admission_gap_strict_xfail(
             timestamp=fixed_ts,
         )
 
+    actual_spend = gov.get_daily_spend(fixed_day)
+    expected_spent = float(trace["final_state"]["spent"])
     # Lean CostGovernorExhibit.withinBudget_trace_preserved & spent_reconciles_acceptedCost:
-    assert gov.get_daily_spend(fixed_day) <= budget
-    assert gov.get_daily_spend(fixed_day) == float(trace["final_state"]["spent"])
+    if actual_spend > budget or actual_spend != expected_spent:
+        raise _PrespendAdmissionGapError(
+            f"trace {trace['id']}: post-hoc spend {actual_spend} exceeded "
+            f"budget {budget} (Lean reference spent={expected_spent})"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -435,10 +451,12 @@ def test_lean_cost_governor_prespend_admission_gap_strict_xfail(
 
 def test_cost_governor_documented_decimal_vs_nat_delta() -> None:
     """Document float vs Nat delta found by manual comparison on real CostGovernor."""
+    fixed_ts = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+    fixed_day = fixed_ts.date()
     gov = CostGovernor(":memory:", soft_cap=10.0, hard_cap=10.0)
-    gov.record_usage("conformance", "lean-oracle", 0, 0, 0.1)
-    gov.record_usage("conformance", "lean-oracle", 0, 0, 0.2)
-    actual = gov.get_daily_spend()
+    gov.record_usage("conformance", "lean-oracle", 0, 0, 0.1, timestamp=fixed_ts)
+    gov.record_usage("conformance", "lean-oracle", 0, 0, 0.2, timestamp=fixed_ts)
+    actual = gov.get_daily_spend(fixed_day)
     assert math.isclose(actual, 0.3, rel_tol=1e-12, abs_tol=1e-12)
     # SQLite REAL / Python float arithmetic exhibits IEEE-754 drift absent from Lean Nat.
     assert actual != 0.3
@@ -459,21 +477,26 @@ def test_cost_governor_documented_daily_utc_reset_delta() -> None:
     assert gov.get_daily_spend(date(2026, 12, 24)) == 10.0
 
 
-def test_circuit_breaker_documented_single_probe_mutex_delta() -> None:
+def test_circuit_breaker_documented_single_probe_mutex_delta(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Verify HALF_OPEN single-probe mutex on real CircuitBreaker.
 
     Agrees with oss GovernanceStateMachines.cbAdmits (probeInFlight = true) and
     documents the manual-comparison delta vs hummbl-formalization's
     CircuitBreakerExhibit.lean, which does not model an in-flight probe mutex.
     """
-    cb = CircuitBreaker(failure_threshold=1, recovery_timeout=0.01)
+    fake_now = [100.0]
+    monkeypatch.setattr(
+        "hummbl_governance.circuit_breaker.time.monotonic", lambda: fake_now[0]
+    )
+
+    cb = CircuitBreaker(failure_threshold=1, recovery_timeout=10.0)
     with pytest.raises(RuntimeError):
         cb.call(lambda: (_ for _ in ()).throw(RuntimeError("trip")))
     assert cb.state == CircuitBreakerState.OPEN
 
-    deadline = time.monotonic() + 2.0
-    while cb.state != CircuitBreakerState.HALF_OPEN and time.monotonic() < deadline:
-        time.sleep(0.01)
+    fake_now[0] = 111.0
     assert cb.state == CircuitBreakerState.HALF_OPEN
 
     probe_started = threading.Event()
