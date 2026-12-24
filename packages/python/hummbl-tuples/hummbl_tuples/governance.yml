@@ -11,7 +11,7 @@
 package:
   name: hummbl-tuples
   version: 0.3.0
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
   publisher: HUMMBL
   description: Governed IDP and BaseN typed tuples for the HUMMBL reasoning mesh
 
@@ -58,6 +58,6 @@ provenance:
   trusted_publishing: true
   testpypi_staging: true
   source_repo: https://github.com/hummbl-io/oss
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
   supply_chain_risk: none
   dependencies: zero
