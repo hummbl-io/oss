@@ -169,7 +169,7 @@ cd packages/node/mcp-server && npm ci && npm test
 - Zero third-party runtime dependencies (stdlib only in production code) -- enforced by `.github/scripts/check_claim_integrity.py`
   - **Documented exceptions** (the only packages with third-party runtime deps, each declared in its `pyproject.toml`): `governed-compression` (`numpy`), `hummbl-free-models` (`pyyaml`), `hummbl-rubric-templates` (`pyyaml`). Intra-repo first-party dependencies (`hummbl-*`, `base120`) do not count as third-party.
 - Test dependencies in `[test]` extras only
-- Repo license: MIT OR Apache-2.0. Packages: Apache-2.0 or `MIT OR Apache-2.0` (see each `pyproject.toml`)
+- Repo license: MIT OR Apache-2.0. Python packages: `MIT OR Apache-2.0`. Node packages: see each `package.json`
 - **pyproject.toml template**: `.github/PYPROJECT_TEMPLATE.toml` — copy this when creating a new package to get correct license/author/classifiers/URLs
 - Commit format: Conventional Commits
 - AI agents may assist with research, review, patch preparation, and operational coordination, but must not be credited in Git commit authorship metadata or commit-message trailers. Do not add `Co-authored-by`, `Generated-by`, `Authored-with`, or equivalent AI/vendor/agent attribution to commits.

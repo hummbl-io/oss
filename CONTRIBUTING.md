@@ -280,6 +280,7 @@ pushed (delete the tag in git, but the proxy caches the version forever).
 
 ## 6. License
 
-Repo license: MIT OR Apache-2.0. Individual packages ship under Apache-2.0
-or `MIT OR Apache-2.0`; see each package `pyproject.toml` and `LICENSE`.
+Repo license: MIT OR Apache-2.0. Python packages ship under
+`MIT OR Apache-2.0`; see each package `pyproject.toml` and `LICENSE`. For
+Node packages, see each `package.json`.
 See [`LICENSE`](./LICENSE).

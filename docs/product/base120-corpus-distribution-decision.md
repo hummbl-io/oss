@@ -3,6 +3,10 @@
 **Status:** Operator operational disposition, 2026-09-07
 **Issue:** [#141](https://github.com/hummbl-io/oss/issues/141)
 **Architecture chosen:** 3 — explicit public corpus
+**Update 2026-12-24:** the package on `main` is now offered under
+`MIT OR Apache-2.0` ([#749](https://github.com/hummbl-io/oss/pull/749)).
+Releases already on PyPI keep the license they shipped with. The text below
+records the position on 2026-09-07.
 **This is not legal advice and is not counsel-reviewed.** It records
 the operator's instruction to match already-public facts.
 

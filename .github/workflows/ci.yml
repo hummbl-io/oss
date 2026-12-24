@@ -335,6 +335,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Test the license checker
+        run: python -m unittest discover -s .github/scripts -p 'test_license_consistency.py' -v
+
       - name: Check LICENSE/pyproject.toml consistency
         run: python .github/scripts/check_license_consistency.py
 
