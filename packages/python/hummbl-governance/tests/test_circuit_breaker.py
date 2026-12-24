@@ -16,6 +16,8 @@
 
 """Tests for hummbl_governance.circuit_breaker."""
 
+import contextlib
+import threading
 import time
 
 import pytest
@@ -204,6 +206,120 @@ class TestHalfOpenProbeCleanup:
         result = cb.call(lambda: "recovered")
         assert result == "recovered"
         assert cb.state == CircuitBreakerState.CLOSED
+
+
+class TestResultsFromAnEarlierPeriod:
+    """A call can finish after the breaker has moved on. Its result must not count."""
+
+    def setup_method(self):
+        self.cb = CircuitBreaker(failure_threshold=1, recovery_timeout=0.0)
+
+    def _start(self, outcome=None):
+        """Start a call on another thread; return a function that lets it finish."""
+        started, finish = threading.Event(), threading.Event()
+
+        def slow():
+            started.set()
+            assert finish.wait(5)
+            if outcome is not None:
+                raise outcome
+
+        def run():
+            with contextlib.suppress(BaseException):
+                self.cb.call(slow)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        assert started.wait(5)
+
+        def end():
+            finish.set()
+            thread.join(5)
+            assert not thread.is_alive()
+
+        return end
+
+    def _trip(self):
+        with pytest.raises(RuntimeError):
+            self.cb.call(_failing_fn)
+
+    @pytest.mark.parametrize("outcome", [None, RuntimeError("late"), KeyboardInterrupt()])
+    def test_old_call_does_not_answer_for_the_probe(self, outcome):
+        end_old = self._start(outcome)
+        self._trip()
+        end_probe = self._start(RuntimeError("still down"))
+        end_old()
+        assert self.cb.state == CircuitBreakerState.HALF_OPEN
+        with pytest.raises(CircuitBreakerOpen):
+            self.cb.call(lambda: "must wait for the probe")
+        self.cb._recovery_timeout = 60.0
+        end_probe()
+        assert self.cb.state == CircuitBreakerState.OPEN
+
+    def test_late_failure_does_not_delay_recovery(self):
+        end_old = self._start(RuntimeError("late"))
+        self._trip()
+        tripped_at = self.cb.last_failure_time
+        end_old()
+        assert self.cb.last_failure_time == tripped_at
+        assert self.cb.failure_count == 1
+
+    def test_late_failure_does_not_trip_a_recovered_breaker(self):
+        end_old = self._start(RuntimeError("late"))
+        self._trip()
+        self.cb.call(lambda: "recovered")
+        end_old()
+        assert self.cb.state == CircuitBreakerState.CLOSED
+
+    def test_call_from_before_a_reset_is_ignored(self):
+        end_old = self._start(RuntimeError("late"))
+        self.cb.reset()
+        end_old()
+        assert self.cb.state == CircuitBreakerState.CLOSED
+        assert self.cb.failure_count == 0
+
+    def test_calls_in_the_same_period_still_count(self):
+        end = self._start(RuntimeError("down"))
+        self.cb._recovery_timeout = 60.0
+        end()
+        assert self.cb.state == CircuitBreakerState.OPEN
+
+
+class TestCallbackUsesTheBreaker:
+    """The callback for the move to HALF_OPEN runs before the probe, on the same thread."""
+
+    def _breaker(self, action):
+        """A tripped breaker whose callback runs *action* once, on the move to HALF_OPEN."""
+        pending = [action]
+
+        def on_change(_old, new):
+            if new == CircuitBreakerState.HALF_OPEN and pending:
+                pending.pop()(cb)
+
+        cb = CircuitBreaker(failure_threshold=1, recovery_timeout=0.0, on_state_change=on_change)
+        with pytest.raises(RuntimeError):
+            cb.call(_failing_fn)
+        return cb
+
+    def test_reset_in_callback_does_not_block_later_probes(self):
+        cb = self._breaker(lambda breaker: breaker.reset())
+        assert cb.call(lambda: "first") == "first"
+        with pytest.raises(RuntimeError):
+            cb.call(_failing_fn)
+        assert cb.call(lambda: "probe") == "probe"
+        assert cb.state == CircuitBreakerState.CLOSED
+
+    def test_failed_probe_in_callback_keeps_the_breaker_open(self):
+        def probe(breaker):
+            with pytest.raises(RuntimeError):
+                breaker.call(_failing_fn)
+
+        cb = self._breaker(probe)
+        ran = []
+        with pytest.raises(CircuitBreakerOpen):
+            cb.call(ran.append, 1)
+        assert not ran
+        assert cb.call(lambda: "next probe") == "next probe"
 
 
 class TestReportedState:
