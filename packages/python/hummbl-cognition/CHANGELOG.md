@@ -7,6 +7,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **Consolidation and research stop when the kill switch cannot be read.** With no
+  `HUMMBL_STATE_DIR` or `KILL_SWITCH_STATE_DIR`, or with a missing, damaged, unsigned or
+  wrongly signed state file, both used to run as if nothing was stopped. They now exit
+  with an error. **Breaking:** set the folder and the signing key
+  (`HUMMBL_SIGNING_SECRET`), and write a signed state, before upgrading a scheduled job.
+  Requires `hummbl-governance` 1.6.0 or later, the first release with the strict check.
+
 ## [0.2.0] - 2026-12-16
 
 First release published through the estate's trusted-publishing workflow (OIDC, `publish-pypi.yml`), with PEP 740 attestations on wheel and sdist. Supersedes the unattested 0.1.0 batch upload of 2026-08-18.

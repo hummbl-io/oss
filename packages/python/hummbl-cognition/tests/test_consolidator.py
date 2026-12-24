@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
+import pytest
+
 from hummbl_cognition.consolidator import (
     MAX_GROUP_SIZE,
     MIN_GROUP_SIZE,
@@ -182,6 +186,13 @@ class TestRunConsolidationFiltersLegacyIds:
 
     Origin: 2026-09-11 Cognition-Consolidator-Nightly failing on 4 UUID-ID entries.
     """
+
+    @pytest.fixture(autouse=True)
+    def _kill_switch_disengaged(self):
+        with patch(
+            "hummbl_cognition.consolidator._is_kill_switch_engaged", return_value=False
+        ):
+            yield
 
     def test_uuid_id_entries_skipped(self, tmp_path) -> None:
         from hummbl_cognition.consolidator import run_consolidation
