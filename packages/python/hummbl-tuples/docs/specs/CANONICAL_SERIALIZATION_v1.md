@@ -105,6 +105,13 @@ canonical JSON (UTF-8 bytes, lowercase 64-char hex):
    - For unchained tuples (`previous_hash` absent/null and `args_hash` absent),
      `tuple.hash == tuple.content_hash`.
 
+### 5.1 Records written before 0.3.0
+
+Releases up to 0.2.2 hashed Python's own JSON text and left out `previous_hash`, `args_hash` and
+`signature`. Those hashes differ from `.hash`, so an untouched old chain fails `verify_sequence`.
+Check it with `verify_sequence_v1(records)`, passing the records as loaded from JSON. New records
+MUST NOT use this rule: it depends on Python's number format, and it does not cover the chain link.
+
 ## 6. Separator Standard
 
 **Canonical:** compact separators — `","` and `":"` (no spaces)

@@ -12,6 +12,8 @@ hash chaining:
   transitively to the full ancestry).
 - ``canonical_content_hash(obj)``: Chain-independent SHA-256 excluding
   ``previous_hash``, ``args_hash``, and ``signature``.
+- ``canonical_hash_v1(record)`` and ``verify_sequence_v1(records)``: check records
+  written before 0.3.0, which used a different hash.
 """
 
 from __future__ import annotations
@@ -20,12 +22,14 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
+from itertools import pairwise
 from typing import Any
 
 SIGNATURE_ONLY_EXCLUDE: frozenset[str] = frozenset({"signature"})
 CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset(
     {"previous_hash", "previous_hashes", "args_hash", "signature"}
 )
+CONTENT_HASH_V1_EXCLUDE: frozenset[str] = frozenset({"previous_hash", "args_hash", "signature"})
 
 
 def _reject_lone_surrogates(value: str) -> None:
@@ -189,3 +193,42 @@ def canonical_content_hash(
     exclude = CONTENT_HASH_EXCLUDE if exclude_fields is None else exclude_fields
     cleaned = _strip_fields(obj, exclude)
     return sha256_hex(canonical_json(cleaned))
+
+
+def canonical_hash_v1(record: Mapping[str, Any]) -> str:
+    """Hash a saved record the way releases before 0.3.0 did. Only for checking old records.
+
+    Pass the record as it was loaded from JSON, not a rebuilt tuple: the old
+    rule hashed Python's own JSON text, where ``0.0`` and ``0`` differ.
+    """
+    kept = {k: v for k, v in record.items() if k not in CONTENT_HASH_V1_EXCLUDE}
+    return sha256_hex(
+        json.dumps(kept, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    )
+
+
+def verify_sequence_v1(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    require_genesis: bool = True,
+    last_hash: str | None = None,
+) -> bool:
+    """Check a chain of saved records written by a release before 0.3.0.
+
+    Each ``previous_hash`` must match the record before it. The old hash left
+    ``previous_hash`` out, so this proves less than ``verify_sequence``: a
+    changed link is caught only by its own neighbour.
+
+    Nothing in the chain points at the last record, so a change to it goes
+    unnoticed unless you pass ``last_hash``, its hash as recorded elsewhere.
+    """
+    if not records:
+        return last_hash is None
+    if last_hash is not None and canonical_hash_v1(records[-1]) != last_hash:
+        return False
+    if require_genesis and records[0].get("previous_hash") is not None:
+        return False
+    return all(
+        curr.get("previous_hash") == canonical_hash_v1(prev)
+        for prev, curr in pairwise(records)
+    )

@@ -134,4 +134,4 @@ ORCID: [0009-0002-5620-1103](https://orcid.org/0009-0002-5620-1103)
 
 ## License
 
-Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
