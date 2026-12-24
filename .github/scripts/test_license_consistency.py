@@ -46,6 +46,27 @@ class ApacheTermsTest(unittest.TestCase):
             ["LICENSE-APACHE: the Apache License 2.0 terms are missing"],
         )
 
+    def test_text_added_after_the_terms_fails(self) -> None:
+        self.write("LICENSE-APACHE", OFFICIAL + "\nADDITIONAL RESTRICTION: no commercial use\n")
+        self.assertEqual(
+            check.check_apache_terms(self.root),
+            ["LICENSE-APACHE: unexpected text after the Apache License 2.0 terms"],
+        )
+
+    def test_another_copyright_holder_fails(self) -> None:
+        self.write("LICENSE-APACHE", OFFICIAL.replace("Reuben Bowlby", "Someone Else"))
+        self.assertEqual(
+            check.check_apache_terms(self.root),
+            ["LICENSE-APACHE: unexpected text after the Apache License 2.0 terms"],
+        )
+
+    def test_a_changed_copy_under_another_name_fails(self) -> None:
+        self.write("COPYING", OFFICIAL.replace("contributory", "indirect", 1))
+        self.assertEqual(
+            check.check_apache_terms(self.root),
+            ["COPYING: the terms differ from the official Apache License 2.0"],
+        )
+
     def test_this_repository_passes(self) -> None:
         self.assertEqual(check.check_apache_terms(check.REPO_ROOT), [])
 

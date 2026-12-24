@@ -11,7 +11,9 @@ Consistency rules:
   Apache License header.
 - If pyproject.toml says "MIT", LICENSE file must contain "MIT License".
 - Every copy of the Apache License 2.0 in the repository must carry the
-  official terms word for word (only line breaks and spacing may differ).
+  official terms word for word (only line breaks and spacing may differ), and
+  nothing after them except the official appendix, the short license notice
+  and the copyright line of this repository.
 
 Usage:
     python .github/scripts/check_license_consistency.py [--fix-hints]
@@ -38,6 +40,15 @@ PACKAGES_DIR = REPO_ROOT / "packages" / "python"
 # run of whitespace replaced by one space.
 APACHE_TERMS_SHA256 = "b316b715c7f48af32f6265b3de80b9656fdbddc57f5854215c8a4c6e0ad42c05"
 APACHE_TERMS_RE = re.compile(r"TERMS AND CONDITIONS FOR USE.*?END OF TERMS AND CONDITIONS", re.DOTALL)
+# What may follow the terms once the copyright line is taken out: nothing, the
+# short notice, or the official appendix, which ends with that notice.
+COPYRIGHT_LINE_RE = re.compile(r"Copyright (?:\[yyyy\] \[name of copyright owner\]|20\d\d Reuben Bowlby)")
+AFTER_TERMS_SHA256 = {
+    hashlib.sha256(b"").hexdigest(),
+    "a47b528194eb56fad3a7051c8a25e977005944be3d26741bde6f76a998681965",  # notice
+    "e7d663fb0ac524cffbbfc46dd77cc11031d53fcc59ed792935a050b800b76207",  # appendix and notice
+}
+LICENSE_NAMES = ("LICENSE", "LICENCE", "COPYING")
 # This package's LICENSE says its files change only by an explicit owner act.
 APACHE_TERMS_EXEMPT = {"packages/python/governed-compression/LICENSE-APACHE"}
 SKIP_DIRS = {".git", ".venv", "node_modules", "build", "dist"}
@@ -118,9 +129,11 @@ def check_license_file(license_path: Path, declared_license: str) -> list[str]:
 def check_apache_terms(root: Path) -> list[str]:
     """Return one message per Apache license copy whose terms are not the official ones."""
     errors: list[str] = []
-    for path in sorted(root.rglob("LICENSE*")):
+    for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
-        if not path.is_file() or SKIP_DIRS.intersection(rel.parts) or rel.as_posix() in APACHE_TERMS_EXEMPT:
+        if not path.name.upper().startswith(LICENSE_NAMES) or not path.is_file():
+            continue
+        if SKIP_DIRS.intersection(rel.parts) or rel.as_posix() in APACHE_TERMS_EXEMPT:
             continue
         content = path.read_text(encoding="utf-8")
         terms = APACHE_TERMS_RE.search(content)
@@ -130,6 +143,9 @@ def check_apache_terms(root: Path) -> list[str]:
             continue
         if hashlib.sha256(" ".join(terms[0].split()).encode()).hexdigest() != APACHE_TERMS_SHA256:
             errors.append(f"{rel.as_posix()}: the terms differ from the official Apache License 2.0")
+        after = " ".join(COPYRIGHT_LINE_RE.sub(" ", " ".join(content[terms.end():].split())).split())
+        if hashlib.sha256(after.encode()).hexdigest() not in AFTER_TERMS_SHA256:
+            errors.append(f"{rel.as_posix()}: unexpected text after the Apache License 2.0 terms")
     return errors
 
 
