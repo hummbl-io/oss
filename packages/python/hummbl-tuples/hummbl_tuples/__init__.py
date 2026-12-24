@@ -25,8 +25,10 @@ from .basen import (
 from .canonical import (
     canonical_content_hash,
     canonical_hash,
+    canonical_hash_v1,
     canonical_json,
     format_jcs_number,
+    verify_sequence_v1,
 )
 from .idp import (
     AttestTuple,
@@ -87,6 +89,7 @@ __all__ = [
     "TypedTuple",
     "canonical_content_hash",
     "canonical_hash",
+    "canonical_hash_v1",
     "canonical_json",
     "format_jcs_number",
     "from_reasoning_trace_v1",
@@ -94,4 +97,5 @@ __all__ = [
     "validate_tuple",
     "verify_dag",
     "verify_sequence",
+    "verify_sequence_v1",
 ]

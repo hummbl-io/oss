@@ -1,0 +1,21 @@
+{
+  "about": "A chain written by hummbl-tuples 0.2.2. verify_sequence_v1 must keep accepting it.",
+  "records": [
+    {
+      "line": "{\"agent\":\"Zo\u00eb\",\"drift\":0.0,\"id\":\"r0\",\"intent_id\":\"i1\",\"state\":\"ok\",\"task_id\":\"t1\",\"tier\":1,\"time\":\"2026-09-22T00:00:00Z\",\"tool\":\"\",\"tuple_data\":{\"allowed_tools\":[],\"objective\":\"\",\"outputs\":[],\"risk_tier\":\"\"},\"tuple_type\":\"CONTRACT\"}",
+      "hash": "89fb2c90960702bf054459491f72c6dfe7fd76a8cad4c7db395c369809ca6474"
+    },
+    {
+      "line": "{\"agent\":\"\",\"drift\":1e-05,\"id\":\"r1\",\"intent_id\":\"\",\"previous_hash\":\"89fb2c90960702bf054459491f72c6dfe7fd76a8cad4c7db395c369809ca6474\",\"signature\":\"ssssssss\",\"state\":\"ok\",\"task_id\":\"\",\"tier\":1,\"time\":\"2026-09-22T00:00:01Z\",\"tool\":\"\",\"tuple_data\":{\"event\":\"\"},\"tuple_type\":\"EVIDENCE\"}",
+      "hash": "a57b2db9744858429bcc0496314741c606ead724de30975a2a080398c545bf27"
+    },
+    {
+      "line": "{\"agent\":\"\ud83d\ude00\",\"drift\":1.0,\"id\":\"r2\",\"intent_id\":\"\",\"previous_hash\":\"a57b2db9744858429bcc0496314741c606ead724de30975a2a080398c545bf27\",\"state\":\"ok\",\"task_id\":\"\",\"tier\":1,\"time\":\"2026-09-22T00:00:02Z\",\"tool\":\"\",\"tuple_data\":{\"event\":\"\"},\"tuple_type\":\"EVIDENCE\"}",
+      "hash": "0dd30945e2e4aaba4e6a61d33dcb6ca50df946838e7a2271c3f56ff7f84341a6"
+    },
+    {
+      "line": "{\"agent\":\"\",\"drift\":0.0,\"id\":\"r3\",\"intent_id\":\"\",\"previous_hash\":\"0dd30945e2e4aaba4e6a61d33dcb6ca50df946838e7a2271c3f56ff7f84341a6\",\"state\":\"ok\",\"task_id\":\"\",\"tier\":1,\"time\":\"2026-09-22T00:00:03Z\",\"tool\":\"\",\"tuple_data\":{\"event\":\"\",\"evidence_hash\":\"\",\"passed\":false,\"verifier_id\":\"\"},\"tuple_type\":\"ATTEST\"}",
+      "hash": "6de1a297a40f155a8b0ad61d9c2b3c07b150c6bef27841b96998351d5430739d"
+    }
+  ]
+}
