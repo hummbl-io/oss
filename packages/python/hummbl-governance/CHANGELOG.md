@@ -9,6 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **An unused circuit breaker is no longer reported as healthy.** The API server, MCP
+  servers, sandbox and lifecycle status create a breaker, but no call goes through it
+  unless the host sends one, and they reported `CLOSED` either way. They now report
+  `NOT_IN_USE` until a call is recorded, through the new
+  `CircuitBreaker.reported_state`. The API's `/score` gives no points for an unused
+  breaker, so its maximum is 75 until one is used. `/health` still answers `healthy`
+  from the kill switch alone in that case. `CircuitBreaker.state` is unchanged.
+
 ## [1.6.0] — 2026-12-20
 
 First release cut from the current tree. The entries below were merged

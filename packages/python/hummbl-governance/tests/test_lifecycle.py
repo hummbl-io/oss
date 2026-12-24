@@ -205,7 +205,9 @@ class TestStatus:
         )
         status = lifecycle.status()
         assert status.kill_switch_mode == "DISENGAGED"
-        assert status.circuit_breaker_state == "CLOSED"
+        assert status.circuit_breaker_state == "NOT_IN_USE"
+        cb.call(lambda: None)
+        assert lifecycle.status().circuit_breaker_state == "CLOSED"
         assert status.budget_remaining_pct == 100.0
         assert status.health_ok is True
         assert status.agent_count == 1

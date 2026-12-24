@@ -143,6 +143,19 @@ class CircuitBreaker:
         with self._lock:
             return self._last_failure_time
 
+    @property
+    def reported_state(self) -> str:
+        """State name for status reports, or NOT_IN_USE.
+
+        A breaker that has recorded no call since it was created or reset is
+        CLOSED, but that says nothing about the service it was meant to watch.
+        """
+        with self._lock:
+            state = self._effective_state()
+            if state == CircuitBreakerState.CLOSED and not (self._success_count or self._failure_count):
+                return "NOT_IN_USE"
+            return state.name
+
     def call(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         """Execute *fn* through the circuit breaker.
 
