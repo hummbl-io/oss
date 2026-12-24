@@ -74,9 +74,14 @@ def test_governance_status_kill_switch_disengaged():
     assert result["kill_switch"]["engaged"] is False
 
 
-def test_governance_status_circuit_breaker_closed():
-    result = mcp_server.handle_tool("governance_status", {})
-    assert result["circuit_breaker"]["state"] == "CLOSED"
+def test_status_says_when_the_circuit_breaker_is_not_in_use():
+    for tool in ("governance_status", "circuit_breaker_status"):
+        result = mcp_server.handle_tool(tool, {})
+        assert result.get("circuit_breaker", result)["state"] == "NOT_IN_USE"
+    mcp_server.get_circuit_breaker().call(lambda: None)
+    for tool in ("governance_status", "circuit_breaker_status"):
+        result = mcp_server.handle_tool(tool, {})
+        assert result.get("circuit_breaker", result)["state"] == "CLOSED"
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +169,6 @@ def test_circuit_breaker_status():
     result = mcp_server.handle_tool("circuit_breaker_status", {})
     assert "state" in result
     assert "failure_count" in result
-    assert result["state"] == "CLOSED"
 
 
 # ---------------------------------------------------------------------------

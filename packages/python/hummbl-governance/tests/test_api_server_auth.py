@@ -296,3 +296,24 @@ def test_rest_fails_closed_when_cached_disengaged_state_becomes_unverifiable(per
     assert _authenticated_request("POST", "/api/v1/apply", {"model": "P1"})[0] == 503
     engine.generate_system_prompt.assert_not_called()
     assert (state.read_bytes() if state.exists() else None) == before
+
+
+def test_an_unused_circuit_breaker_is_not_reported_as_healthy(persistent_api):
+    def reports():
+        get = {p: _authenticated_request("GET", "/api/v1/" + p)[1] for p in ("status", "circuit-breaker", "health", "score")}
+        states = {get["status"]["circuit_breaker"]["state"], get["circuit-breaker"]["state"], get["health"]["circuit_breaker"]}
+        return states, get["health"]["healthy"], get["score"]["score"]
+
+    states, healthy, unused_score = reports()
+    assert (states, healthy) == ({"NOT_IN_USE"}, True)
+
+    api_server._cb.call(lambda: None)
+    assert reports() == ({"CLOSED"}, True, unused_score + 25)
+
+    def fail():
+        raise RuntimeError("service down")
+
+    for _ in range(5):
+        with pytest.raises(RuntimeError):
+            api_server._cb.call(fail)
+    assert reports() == ({"OPEN"}, False, unused_score)

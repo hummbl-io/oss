@@ -446,3 +446,8 @@ def test_sandbox_protocol_create_and_status(tmp_path):
     status_resp = next(r for r in responses if r.get("id") == 3)
     data = json.loads(status_resp["result"]["content"][0]["text"])
     assert data["active_sandboxes"] == 1
+
+
+def test_sandbox_status_says_the_circuit_breaker_is_not_in_use(basic_sandbox):
+    result = mcp_sandbox.handle_tool("sandbox_status", {"sandbox_id": basic_sandbox})
+    assert result["sandbox"]["circuit_breaker"] == "NOT_IN_USE"

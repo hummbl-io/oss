@@ -104,6 +104,15 @@ def _is_valid_non_negative_number(value: object) -> bool:
     )
 
 
+def breaker_state(cb):
+    """State name, or NOT_IN_USE when no call has gone through the breaker."""
+    name = cb.state.name
+    # Not cb.reported_state: this package supports hummbl-governance versions without it.
+    if name == "CLOSED" and not (getattr(cb, "success_count", 0) or cb.failure_count):
+        return "NOT_IN_USE"
+    return name
+
+
 class Sandbox:
     """An isolated governance context for an agent."""
 
@@ -223,11 +232,7 @@ class Sandbox:
                 if hasattr(self.kill_switch.mode, "name")
                 else str(self.kill_switch.mode)
             ),
-            "circuit_breaker": (
-                self.circuit_breaker.state.name
-                if hasattr(self.circuit_breaker.state, "name")
-                else str(self.circuit_breaker.state)
-            ),
+            "circuit_breaker": breaker_state(self.circuit_breaker),
         }
 
 

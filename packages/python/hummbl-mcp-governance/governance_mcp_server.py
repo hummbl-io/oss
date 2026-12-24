@@ -101,6 +101,15 @@ def get_circuit_breaker():
     return _instances["cb"]
 
 
+def breaker_state(cb):
+    """State name, or NOT_IN_USE when no call has gone through the breaker."""
+    name = cb.state.name
+    # Not cb.reported_state: this package supports hummbl-governance versions without it.
+    if name == "CLOSED" and not (getattr(cb, "success_count", 0) or cb.failure_count):
+        return "NOT_IN_USE"
+    return name
+
+
 def get_cost_governor():
     if "cg" not in _instances:
         _ensure_dirs()
@@ -165,7 +174,10 @@ TOOLS = [
     },
     {
         "name": "circuit_breaker_status",
-        "description": "Get circuit breaker state: CLOSED (healthy), OPEN (tripped), or HALF_OPEN (testing recovery).",
+        "description": (
+            "Get circuit breaker state: CLOSED (recent calls succeeding), OPEN (tripped), HALF_OPEN"
+            " (testing recovery), or NOT_IN_USE (no call has gone through it, so it says nothing about health)."
+        ),
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
     {
@@ -255,7 +267,7 @@ def _handle_governance_status(arguments):
             "engaged": ks.engaged,
         },
         "circuit_breaker": {
-            "state": cb.state.name if hasattr(cb.state, "name") else str(cb.state),
+            "state": breaker_state(cb),
             "failure_count": cb.failure_count,
         },
         "cost_governor": {
@@ -344,7 +356,7 @@ def _handle_kill_switch_disengage(arguments):
 def _handle_circuit_breaker_status(arguments):
     cb = get_circuit_breaker()
     return {
-        "state": cb.state.name if hasattr(cb.state, "name") else str(cb.state),
+        "state": breaker_state(cb),
         "failure_count": cb.failure_count,
         "success_count": getattr(cb, "success_count", 0),
         "last_failure_time": str(getattr(cb, "last_failure_time", None)),

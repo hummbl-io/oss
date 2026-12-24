@@ -121,11 +121,11 @@ def init_services():
 
 
 def _compute_governance_score():
-    """Compute governance posture score (0-100)."""
+    """Compute governance posture score (0-100). An unused circuit breaker earns nothing."""
     score = 0
     if not _ks.engaged:
         score += 25
-    if _cb.state.name == "CLOSED":
+    if _cb.reported_state == "CLOSED":
         score += 25
     budget = _cg.check_budget_status()
     decision = getattr(budget, "decision", None)
@@ -208,7 +208,7 @@ class GovernanceHandler(BaseHTTPRequestHandler):
         self._json_response(
             {
                 "kill_switch": {"mode": status["mode"], "engaged": status["engaged"]},
-                "circuit_breaker": {"state": _cb.state.name, "failure_count": _cb.failure_count},
+                "circuit_breaker": {"state": _cb.reported_state, "failure_count": _cb.failure_count},
                 "cost_governor": {
                     "daily_spend": getattr(budget, "current_spend", 0),
                     "decision": (
@@ -228,7 +228,7 @@ class GovernanceHandler(BaseHTTPRequestHandler):
     def _get_circuit_breaker(self, params):
         self._json_response(
             {
-                "state": _cb.state.name,
+                "state": _cb.reported_state,
                 "failure_count": _cb.failure_count,
                 "success_count": getattr(_cb, "success_count", 0),
             }
@@ -265,9 +265,9 @@ class GovernanceHandler(BaseHTTPRequestHandler):
         status = _ks.get_status()
         self._json_response(
             {
-                "healthy": not status["engaged"] and _cb.state.name == "CLOSED",
+                "healthy": not status["engaged"] and _cb.reported_state in ("CLOSED", "NOT_IN_USE"),
                 "kill_switch": status["mode"],
-                "circuit_breaker": _cb.state.name,
+                "circuit_breaker": _cb.reported_state,
             }
         )
 
