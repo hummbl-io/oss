@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7a31fe7b-7f55-4757-9136-263bc54946d9",
+  "serialNumber": "urn:uuid:0000a57a-ba82-4df9-9e33-de1a38546e8d",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-21T02:14:25Z",
+    "timestamp": "2026-12-24T07:12:42Z",
     "tools": [
       {
         "vendor": "HUMMBL",
@@ -85,7 +85,7 @@
         },
         {
           "name": "hummbl:version_spec",
-          "value": ">=0.2.2"
+          "value": ">=0.3.0"
         }
       ]
     },

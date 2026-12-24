@@ -1,0 +1,26 @@
+{
+  "about": "Tuples written and signed by hummbl-governance 1.6.0. They must keep verifying.",
+  "secret": "test-secret",
+  "records": [
+    {
+      "name": "plain",
+      "line": "{\"agent\":\"claude-code\",\"args_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dct_chain_depth\":0,\"drift\":0.0,\"evidence\":{\"ops_executed\":[\"write\"]},\"id\":\"abc123def456\",\"signature\":\"fe73408e41a5aa48fcc9e82df87448bc9dec7d79518504fe78c2888515b5b2b0\",\"signature_algorithm\":\"hmac-sha256\",\"state\":\"ok\",\"tier\":1,\"time\":\"2026-08-16T12:00:00Z\",\"tool\":\"file.write\"}",
+      "content_hash": "5a07757943e8dd275fde38ed7ec0edf67983cb4acc7e51d89c5e8136aa9ff1fe"
+    },
+    {
+      "name": "whole number drift",
+      "line": "{\"agent\":\"a\",\"args_hash\":\"\",\"dct_chain_depth\":0,\"drift\":1.0,\"evidence\":{},\"id\":\"abc123def456\",\"signature\":\"c4be73c8ef5c62c34c497baebe918026ca8452de15c1d44c0ba64d6507377778\",\"signature_algorithm\":\"hmac-sha256\",\"state\":\"ok\",\"tier\":1,\"time\":\"2026-08-16T12:00:00Z\",\"tool\":\"t\"}",
+      "content_hash": "f45ae05f213b1f5d9c5387335d08015b6fda26317c2a22c25f279d970d0553bd"
+    },
+    {
+      "name": "small number and accents",
+      "line": "{\"agent\":\"Zo\\u00eb\",\"args_hash\":\"\",\"dct_chain_depth\":0,\"drift\":1e-05,\"evidence\":{\"big\":1152921504606846976,\"empty\":null,\"note\":\"caf\\u00e9 \\ud83d\\ude00\"},\"id\":\"abc123def456\",\"signature\":\"24ac90b008448ae32a09aeaf4e574f4a984f2ec99d15bb44ee849af894f7c893\",\"signature_algorithm\":\"hmac-sha256\",\"state\":\"ok\",\"tier\":1,\"time\":\"2026-08-16T12:00:00Z\",\"tool\":\"t\"}",
+      "content_hash": "f9c2a5399ddd8a5afea09d00c25bd75075ef8bdee1631fd026240f34c751fb3f"
+    },
+    {
+      "name": "chained",
+      "line": "{\"agent\":\"a\",\"args_hash\":\"\",\"contract_id\":\"c\",\"dct_chain_depth\":1,\"dct_id\":\"d\",\"drift\":0.0,\"evidence\":{},\"id\":\"abc123def456\",\"previous_hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"signature\":\"04a5474a17af977869afa7d3100f5884bfc415133a5fde83e9de45ef57d95e2a\",\"signature_algorithm\":\"hmac-sha256\",\"state\":\"ok\",\"tier\":3,\"time\":\"2026-08-16T12:00:00Z\",\"tool\":\"t\"}",
+      "content_hash": "ceebd57e7ff59200a083d0cf4bd56131d4ccb59fafcef6a3f050383da643eeb7"
+    }
+  ]
+}

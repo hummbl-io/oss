@@ -81,7 +81,7 @@ class TestSBOMGeneration:
         # A range specifier is a constraint, not a resolved version.
         assert "version" not in runtime[0]
         props = {p["name"]: p["value"] for p in runtime[0].get("properties", [])}
-        assert props.get("hummbl:version_spec") == ">=0.2.2"
+        assert props.get("hummbl:version_spec") == ">=0.3.0"
         depends_on = sbom["dependencies"][0]["dependsOn"]
         assert runtime[0]["bom-ref"] in depends_on
 

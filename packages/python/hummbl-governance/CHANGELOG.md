@@ -9,6 +9,18 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **New governance Tuples hash the same text in every language.** The `create_*` functions now
+  hash and sign RFC 8785 JSON from `hummbl-tuples`, and record `canonicalization="v2"` inside the
+  signed content. Before, they used Python's own JSON text, which other languages write
+  differently (`1.0` against `1`, for example). Records without the mark keep the older form, so
+  everything signed up to 1.6.0 still verifies. Needs `hummbl-tuples>=0.3.0`.
+  - Arguments with no exact JSON form are now refused: `NaN`, infinity, whole numbers a
+    64-bit float cannot hold exactly, raw bytes, and keys that are not text. Pass very large
+    whole numbers as text.
+  - As in every version 2 Tuple, a field set to `None` hashes the same as a missing field.
+  - Versions up to 1.6.0 cannot load a record that has the new field. Update readers first.
+
 ### Fixed
 - **Circuit breaker ignores results from an earlier period:** a slow call that began
   before the breaker tripped could finish during recovery and close the breaker before

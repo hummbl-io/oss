@@ -65,7 +65,7 @@ before selecting a governance layer.
 
 ## Why hummbl-governance?
 
-**Minimal dependency surface.** Runtime code is Python stdlib plus one first-party dependency (`hummbl-tuples>=0.2.2`, published from this monorepo). There are no third-party runtime dependencies and no transitive third-party tree, reducing dependency supply-chain risk for a library that exists to make agents safer. The package itself, build backend, publishing path, CI, and optional/test tooling remain supply-chain surfaces that require normal review.
+**Minimal dependency surface.** Runtime code is Python stdlib plus one first-party dependency (`hummbl-tuples>=0.3.0`, published from this monorepo). There are no third-party runtime dependencies and no transitive third-party tree, reducing dependency supply-chain risk for a library that exists to make agents safer. The package itself, build backend, publishing path, CI, and optional/test tooling remain supply-chain surfaces that require normal review.
 
 **Built for multi-agent systems.** Delegation tokens with HMAC-SHA256 signing and chain-depth limits. Coordination bus with flock-based mutual exclusion. Kill switch with 4 graduated halt modes. Circuit breakers wrapping external adapters. These are primitives that AI orchestration platforms need at runtime.
 
@@ -154,7 +154,7 @@ cost:
 provenance:
   build_system: github-actions
   trusted_publishing: true
-  dependencies: one first-party (hummbl-tuples>=0.2.2); zero third-party
+  dependencies: one first-party (hummbl-tuples>=0.3.0); zero third-party
   tests: 2463  # shipped file still records this older receipt; see the note below
 ```
 
@@ -372,7 +372,7 @@ valid, error = mgr.validate_token(token)
 
 ### Does hummbl-governance work without any third-party packages?
 
-Yes. Every runtime module uses only Python stdlib (3.11+), except the tuple bridge, which imports the first-party `hummbl-tuples` package from this monorepo — the single entry in the `dependencies` list in `pyproject.toml` (`hummbl-tuples>=0.2.2`). There are no third-party runtime dependencies. Test dependencies are isolated under `project.optional-dependencies.test` in `pyproject.toml`. This means no third-party dependency conflicts, a minimal transitive dependency surface, and fast installs.
+Yes. Every runtime module uses only Python stdlib (3.11+), except the tuple bridge, which imports the first-party `hummbl-tuples` package from this monorepo — the single entry in the `dependencies` list in `pyproject.toml` (`hummbl-tuples>=0.3.0`). There are no third-party runtime dependencies. Test dependencies are isolated under `project.optional-dependencies.test` in `pyproject.toml`. This means no third-party dependency conflicts, a minimal transitive dependency surface, and fast installs.
 
 ### How do I generate compliance evidence for SOC2 or GDPR from my AI system?
 

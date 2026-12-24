@@ -12,6 +12,7 @@ Version History:
 - v1.2.0 (2026-08-03): Added READ_EVIDENCE tier (0S), verify_tuple function
 - v1.3.0 (2026-08-15): Added contract_hash, issued_at to DCT; Tier 0S formalized
 - v1.4.0 (2026-08-16): Added REVOCATION tuple type, Ed25519 signing
+- v1.5.0 (2026-12-24): Added canonicalization field ("v2" = RFC 8785 JSON)
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 # Current schema version
-CURRENT_VERSION = "1.4.0"
+CURRENT_VERSION = "1.5.0"
 
 # Supported compatibility modes (per Confluent Schema Registry)
 COMPATIBILITY_MODES = frozenset({"BACKWARD", "FORWARD", "FULL", "NONE"})
@@ -78,6 +79,12 @@ SCHEMA_VERSIONS: dict[str, SchemaVersion] = {
             "effective_immediately in evidence", "propagation_proof in evidence",
         ],
     ),
+    "1.5.0": SchemaVersion(
+        version="1.5.0",
+        release_date="2026-12-24",
+        description='Added canonicalization field; "v2" hashes RFC 8785 JSON, absent means the older form',
+        added_fields=["canonicalization"],
+    ),
 }
 
 
@@ -87,6 +94,7 @@ MIGRATIONS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "1.1.0->1.2.0": lambda d: _migrate_1_1_0_to_1_2_0(d),
     "1.2.0->1.3.0": lambda d: _migrate_1_2_0_to_1_3_0(d),
     "1.3.0->1.4.0": lambda d: _migrate_1_3_0_to_1_4_0(d),
+    "1.4.0->1.5.0": lambda d: _migrate_1_4_0_to_1_5_0(d),
 }
 
 
@@ -109,6 +117,11 @@ def _migrate_1_2_0_to_1_3_0(d: dict[str, Any]) -> dict[str, Any]:
 
 def _migrate_1_3_0_to_1_4_0(d: dict[str, Any]) -> dict[str, Any]:
     """No data migration needed for REVOCATION tuple (new tuple type)."""
+    return d
+
+
+def _migrate_1_4_0_to_1_5_0(d: dict[str, Any]) -> dict[str, Any]:
+    """Leave the record unmarked: adding canonicalization would break its signature."""
     return d
 
 
@@ -286,6 +299,21 @@ GOLDEN_FIXTURES: dict[str, dict[str, Any]] = {
         "signature": "e" * 88,  # Ed25519 base64
         "signature_algorithm": "ed25519",
         "schema_version": "1.4.0",
+    },
+    "1.5.0": {
+        "id": "abc123def456",  # pragma: allowlist secret (test fixture)
+        "time": "2026-12-24T12:00:00Z",
+        "state": "ok",
+        "drift": 0.0,
+        "agent": "claude-code",
+        "tool": "file.write",
+        "args_hash": "f" * 64,
+        "evidence": {"ops_executed": ["write"]},
+        "tier": 1,
+        "signature": "b" * 64,
+        "signature_algorithm": "hmac-sha256",
+        "canonicalization": "v2",
+        "schema_version": "1.5.0",
     },
 }
 

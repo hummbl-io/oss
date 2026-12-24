@@ -21,6 +21,13 @@ Signing:
   Ed25519 (asymmetric, external key custody) — v0.3, tamper-evident against
   the operator holding the shared secret. See sign_tuple_ed25519().
 
+Canonical form (the exact text that is hashed and signed):
+  "v2" - RFC 8785 JSON from hummbl_tuples, the same text in every language.
+         The create_* functions write it and record canonicalization="v2"
+         inside the hashed content, so removing the mark breaks the signature.
+  None - Python's own JSON text, used up to 1.6.0. A record without the mark
+         keeps this form, so records written before the change still verify.
+
 Stdlib-only for core. Ed25519 signing requires the `cryptography` package
 (already an optional dependency in pyproject.toml [bus-authority]).
 
@@ -40,6 +47,10 @@ from typing import Any
 
 from hummbl_governance._file_lock import acquire_file_lock, release_file_lock
 from hummbl_tuples import BaseNTuple as HummblTuplesBaseNTuple
+from hummbl_tuples import canonical_hash, canonical_json
+
+CANONICALIZATION_V2 = "v2"
+_UNSIGNED_FIELDS = frozenset({"signature", "signature_algorithm"})
 
 
 def _utc_now_iso() -> str:
@@ -92,6 +103,17 @@ class BaseNTuple:
     signature: str | None = None
     signature_algorithm: str | None = None  # "hmac-sha256" or "ed25519"
 
+    # Which text is hashed: "v2", or None for records written up to 1.6.0
+    canonicalization: str | None = None
+
+    def _uses_v2(self) -> bool:
+        """True for "v2", False for an unmarked record. Anything else is refused."""
+        if self.canonicalization is None:
+            return False
+        if self.canonicalization == CANONICALIZATION_V2:
+            return True
+        raise ValueError(f"Unknown canonicalization: {self.canonicalization!r}")
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dict, omitting None fields for compactness."""
         d = asdict(self)
@@ -99,10 +121,14 @@ class BaseNTuple:
 
     def to_json(self) -> str:
         """Canonical JSON for hashing and logging."""
+        if self._uses_v2():
+            return canonical_json(self.to_dict())
         return json.dumps(self.to_dict(), separators=(",", ":"), sort_keys=True)
 
     def content_hash(self) -> str:
         """SHA-256 of canonical JSON (excludes signature and signature_algorithm)."""
+        if self._uses_v2():
+            return canonical_hash(self.to_dict(), exclude_fields=_UNSIGNED_FIELDS)
         d = self.to_dict()
         d.pop("signature", None)
         d.pop("signature_algorithm", None)
@@ -180,11 +206,11 @@ def create_evidence_tuple(
     evidence: dict[str, Any] | None = None,
 ) -> BaseNTuple:
     """Create a Tier 1 EVIDENCE tuple for a write operation."""
-    args_json = json.dumps(args, separators=(",", ":"), sort_keys=True)
     return BaseNTuple(
+        canonicalization=CANONICALIZATION_V2,
         agent=agent,
         tool=tool,
-        args_hash=_sha256(args_json),
+        args_hash=canonical_hash(args, exclude_fields=frozenset()),
         state=state,
         drift=drift,
         evidence=evidence or {},
@@ -224,6 +250,7 @@ def create_read_evidence_tuple(
         A Tier 0S BaseNTuple recording the read access event.
     """
     return BaseNTuple(
+        canonicalization=CANONICALIZATION_V2,
         agent=agent,
         tool=tool or f"read:{resource_type}",
         args_hash="",  # reads don't have write args
@@ -250,11 +277,11 @@ def create_governed_tuple(
     evidence: dict[str, Any] | None = None,
 ) -> BaseNTuple:
     """Create a Tier 2 governed tuple (CONTRACT + DCT + EVIDENCE)."""
-    args_json = json.dumps(args, separators=(",", ":"), sort_keys=True)
     return BaseNTuple(
+        canonicalization=CANONICALIZATION_V2,
         agent=agent,
         tool=tool,
-        args_hash=_sha256(args_json),
+        args_hash=canonical_hash(args, exclude_fields=frozenset()),
         state=state,
         drift=drift,
         evidence=evidence or {},
@@ -278,11 +305,11 @@ def create_chain_tuple(
     evidence: dict[str, Any] | None = None,
 ) -> BaseNTuple:
     """Create a Tier 3 chain-linked tuple."""
-    args_json = json.dumps(args, separators=(",", ":"), sort_keys=True)
     return BaseNTuple(
+        canonicalization=CANONICALIZATION_V2,
         agent=agent,
         tool=tool,
-        args_hash=_sha256(args_json),
+        args_hash=canonical_hash(args, exclude_fields=frozenset()),
         state=state,
         drift=drift,
         evidence=evidence or {},
@@ -332,6 +359,7 @@ def create_revocation_tuple(
         evidence["propagation_proof"] = propagation_proof
 
     return BaseNTuple(
+        canonicalization=CANONICALIZATION_V2,
         agent=agent,
         tool="governance.revoke",
         args_hash="",
@@ -366,7 +394,10 @@ def verify_tuple_signature(t: BaseNTuple, secret: bytes) -> bool:
     """Verify the HMAC-SHA256 signature on a tuple."""
     if t.signature is None:
         return False
-    content = t.content_hash()
+    try:
+        content = t.content_hash()
+    except (TypeError, ValueError):
+        return False  # no canonical text exists, so no signature can match it
     expected = hmac.new(secret, content.encode("utf-8"), hashlib.sha256).hexdigest()
     return hmac.compare_digest(t.signature, expected)
 
