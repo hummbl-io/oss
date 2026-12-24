@@ -111,7 +111,7 @@ scopes:
     canonical_repo: hummbl-io/hummbl-cognition  # internal repo — fleet members only
     canonical_ref: main
     edition: sanitized
-    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0; PyPI archives carry MIT (see repo docs/release-scope-0.1.0.md)"
+    license_boundary: "repo LicenseRef-Proprietary -> public MIT OR Apache-2.0; PyPI archives carry MIT (see repo docs/release-scope-0.1.0.md)"
     status: scoped
     surface: [src/, tests/, docs/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
@@ -126,6 +126,8 @@ scopes:
       OWNER RULING 2026-12-15: boundary confirmed — repo source
       proprietary, public editions Apache-2.0. PyPI 0.0.1/0.1.0 MIT
       archives are historical artifacts, not the current license.
+      Later owner decision 2026-12-18 (SF-036): public editions are
+      MIT OR Apache-2.0.
       arsi_checkin.py exists only in the public edition (already
       published — grandfathered). _state//build/ are untracked local
       residue, not committed.
@@ -203,7 +205,7 @@ scopes:
     canonical_repo: null
     canonical_ref: oss-main
     edition: oss-canonical
-    license_boundary: "repo (archived-candidate) Proprietary; public tree Apache-2.0"
+    license_boundary: "repo (archived-candidate) Proprietary; public tree MIT OR Apache-2.0"
     status: oss-canonical
     surface: [hummbl_kernel/, tests/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
