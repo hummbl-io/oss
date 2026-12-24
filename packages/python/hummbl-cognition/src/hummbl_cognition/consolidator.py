@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -35,6 +34,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from hummbl_cognition._kill_switch import is_kill_switch_engaged as _is_kill_switch_engaged
 from hummbl_cognition.indexer import tokenize
 from hummbl_cognition.ledger_writer import post_entry, read_entries
 from hummbl_cognition.models import LedgerEntry
@@ -84,37 +84,6 @@ def _ollama_generate(
     except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as e:
         logger.warning("Ollama call failed: %s", e)
         return None
-
-
-def _is_kill_switch_engaged() -> bool:
-    """Check if the kill switch is engaged (safety gate).
-
-    Fail-closed: unavailable module, missing persisted state, or any
-    check error blocks consolidation. Persisted engage is loaded from
-    HUMMBL_STATE_DIR or KILL_SWITCH_STATE_DIR when set.
-    """
-    try:
-        from hummbl_governance.kill_switch import KillSwitch
-    except ImportError:
-        logger.warning(
-            "Kill switch module unavailable; blocking consolidation as fail-closed"
-        )
-        return True
-    try:
-        raw = os.environ.get("HUMMBL_STATE_DIR") or os.environ.get(
-            "KILL_SWITCH_STATE_DIR"
-        )
-        if raw:
-            ks = KillSwitch.load_from_file(Path(raw), require_hmac=False)
-        else:
-            ks = KillSwitch()
-        return bool(ks.engaged)
-    except Exception as exc:
-        logger.warning(
-            "Kill switch check failed; blocking consolidation as fail-closed: %s",
-            exc,
-        )
-        return True
 
 
 def _get_consolidated_ids(

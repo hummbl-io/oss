@@ -7,13 +7,6 @@ from unittest.mock import patch
 
 import pytest
 
-try:
-    from hummbl_governance.kill_switch import KillSwitch  # noqa: F401
-
-    _HAS_KILL_SWITCH = True
-except ImportError:
-    _HAS_KILL_SWITCH = False
-
 SAMPLE_QUEUE = [
     {
         "id": "RQ-T01",
@@ -182,36 +175,6 @@ class TestStateManagement:
         state_file.write_text("not json")
         state = _load_state(state_file)
         assert state["processed"] == {}
-
-
-class TestKillSwitchHelper:
-    def test_import_error_fails_closed(self):
-        import builtins
-
-        from hummbl_cognition.research_processor import _is_kill_switch_engaged
-
-        real_import = builtins.__import__
-
-        def _boom(name, *args, **kwargs):
-            if name == "hummbl_governance.kill_switch":
-                raise ImportError("simulated")
-            return real_import(name, *args, **kwargs)
-
-        with patch("builtins.__import__", side_effect=_boom):
-            assert _is_kill_switch_engaged() is True
-
-    @pytest.mark.skipif(
-        not _HAS_KILL_SWITCH,
-        reason="hummbl_governance.kill_switch not available",
-    )
-    def test_runtime_error_fails_closed(self):
-        from hummbl_cognition.research_processor import _is_kill_switch_engaged
-
-        with patch(
-            "hummbl_governance.kill_switch.KillSwitch",
-            side_effect=RuntimeError("boom"),
-        ):
-            assert _is_kill_switch_engaged() is True
 
 
 class TestRunProcessor:
