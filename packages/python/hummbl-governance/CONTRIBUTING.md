@@ -120,4 +120,4 @@ If you're proposing a new primitive, verify it meets these criteria:
 
 ---
 
-**License:** Apache 2.0. By contributing, you agree that your contributions will be licensed under the same license.
+**License:** MIT OR Apache-2.0. By contributing, you agree that your contributions will be licensed under both licenses.

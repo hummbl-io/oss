@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7a31fe7b-7f55-4757-9136-263bc54946d9",
+  "serialNumber": "urn:uuid:92a85559-bdc0-43b7-808b-201a62a28ffb",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-21T02:14:25Z",
+    "timestamp": "2026-12-24T08:05:42Z",
     "tools": [
       {
         "vendor": "HUMMBL",
@@ -20,9 +20,7 @@
       "description": "Governance primitives for AI agent orchestration: kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, schema validation, coordination bus, compliance mapper, health probes, BaseNTuple universal governance tuples, TupleSchemaRegistry, AdversarialTupleGenerator, MerkleAnchor, EnvelopeCryptosystem.",
       "licenses": [
         {
-          "license": {
-            "id": "Apache-2.0"
-          }
+          "expression": "MIT OR Apache-2.0"
         }
       ],
       "purl": "pkg:pypi/hummbl-governance@1.6.0",
@@ -33,11 +31,11 @@
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "18b38ea7bb6a00a8e46655380b0431aaa98d4136c49aa6dd76ff61af0581c984"
+          "value": "228ec962255f76c8f04fe0056de08b1e77a62383ebbc5ee85d17df9a74ead50f"
         },
         {
           "name": "hummbl:license_files",
-          "value": "LICENSE,NOTICE"
+          "value": "LICENSE,LICENSE-APACHE,LICENSE-MIT,NOTICE"
         }
       ]
     }
@@ -51,9 +49,7 @@
       "description": "Governance primitives for AI agent orchestration: kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, schema validation, coordination bus, compliance mapper, health probes, BaseNTuple universal governance tuples, TupleSchemaRegistry, AdversarialTupleGenerator, MerkleAnchor, EnvelopeCryptosystem.",
       "licenses": [
         {
-          "license": {
-            "id": "Apache-2.0"
-          }
+          "expression": "MIT OR Apache-2.0"
         }
       ],
       "purl": "pkg:pypi/hummbl-governance@1.6.0",
@@ -64,11 +60,11 @@
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "18b38ea7bb6a00a8e46655380b0431aaa98d4136c49aa6dd76ff61af0581c984"
+          "value": "228ec962255f76c8f04fe0056de08b1e77a62383ebbc5ee85d17df9a74ead50f"
         },
         {
           "name": "hummbl:license_files",
-          "value": "LICENSE,NOTICE"
+          "value": "LICENSE,LICENSE-APACHE,LICENSE-MIT,NOTICE"
         }
       ]
     },

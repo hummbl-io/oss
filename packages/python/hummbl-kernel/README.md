@@ -106,4 +106,4 @@ asyncio.run(main())
 
 ## License
 
-Apache-2.0 — see `LICENSE`.
+MIT OR Apache-2.0, at your option. See `LICENSE`.

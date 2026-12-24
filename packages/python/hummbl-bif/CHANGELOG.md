@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
+
 ## 1.0.1 (2026-08-12)
 
 - Migrated source into hummbl-io/oss monorepo

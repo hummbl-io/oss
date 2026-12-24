@@ -271,7 +271,7 @@ PyPI project `base120` is version 3.1.0, fetched 2026-11-21, and it is not yanke
 
 ## License
 
-Apache 2.0
+MIT OR Apache-2.0
 
 ## Links
 

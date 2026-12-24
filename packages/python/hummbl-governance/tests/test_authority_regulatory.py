@@ -1,5 +1,5 @@
 # Copyright 2024-2026 Reuben Bowlby
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for AuthorityEngine + RegulatoryContext integration."""
 import json
 from pathlib import Path

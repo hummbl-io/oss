@@ -62,4 +62,4 @@ Dependabot, or GitHub secret scanning is claimed.
 
 Run `python -m pytest tests/ -q` from this package directory. Lookup tests use
 mock responses and do not contact OSV. See [NOTICE](NOTICE) for the source
-commit and import changes, and [LICENSE](LICENSE) for Apache-2.0 terms.
+commit and import changes, and [LICENSE](LICENSE) for the terms (MIT OR Apache-2.0).

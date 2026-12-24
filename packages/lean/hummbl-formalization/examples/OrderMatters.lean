@@ -1,4 +1,4 @@
-/- SPDX-License-Identifier: Apache-2.0
+/- SPDX-License-Identifier: MIT OR Apache-2.0
 Selected adaptation of HUMMBL's tree transformation experiment.
 These operations are concrete tree functions, not a general HUMMBL algebra.
 -/

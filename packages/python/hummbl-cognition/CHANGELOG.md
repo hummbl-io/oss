@@ -7,6 +7,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
+
 ### Fixed
 - **Consolidation and research stop when the kill switch cannot be read.** With no
   `HUMMBL_STATE_DIR` or `KILL_SWITCH_STATE_DIR`, or with a missing, damaged, unsigned or

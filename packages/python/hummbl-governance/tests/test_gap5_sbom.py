@@ -1,18 +1,7 @@
 # Copyright 2024-2026 Reuben Bowlby
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """Tests for gap-5 SBOM generation and CI pinning audit."""
 
@@ -178,6 +167,17 @@ class TestSBOMDefectFixes:
         assert main["licenses"] == []
         props = {p["name"]: p["value"] for p in main["properties"]}
         assert props["hummbl:license_undetected"] == "C"
+
+    def test_a_dual_license_is_one_expression_and_nothing_else(self, tmp_path: Path) -> None:
+        """CycloneDX allows one expression or a list of licenses, never both."""
+        (tmp_path / "MIT").write_text("Permission is hereby granted, free of charge\n", encoding="utf-8")
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname="p"\nversion="1.0.0"\nlicense="MIT OR Apache-2.0"\nlicense-files=["MIT"]\n',
+            encoding="utf-8",
+        )
+        main = sbom_mod.generate_sbom(tmp_path)["metadata"]["component"]
+        assert main["licenses"] == [{"expression": "MIT OR Apache-2.0"}]
+        assert {"name": "hummbl:license_files", "value": "MIT"} in main["properties"]
 
     def test_marker_stripped_from_dep_version(self, tmp_path: Path) -> None:
         repo = self._repo(

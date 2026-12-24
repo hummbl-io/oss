@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Deterministic stdlib-only property & boundary-mutation harness for hummbl-governance CI.
 
 Verifies algebraic invariants across core governance primitives in <2 seconds

@@ -411,4 +411,4 @@ Both servers can coexist — they serve different audiences.
 
 ## License
 
-Apache-2.0
+MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).

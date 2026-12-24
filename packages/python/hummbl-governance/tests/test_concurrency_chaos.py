@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Multi-thread chaos engineering and concurrency invariant tests (Track R #54 & DEL-6).
 
 Verifies thread-safety, half-open probe mutual exclusion, fail-closed state transitions,

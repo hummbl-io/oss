@@ -35,7 +35,7 @@ server, MCP stdio servers.
 
 - `api_server.py` — `http.server.HTTPServer` with Bearer-token auth;
   fail-closed when `GOVERNANCE_API_TOKEN` configured-required
-  (`_require_api_auth`, `api_server.py:79-183`).
+  (`_require_api_auth`, `api_server.py:68-172`).
 - MCP stdio servers (`mcp_server.py` + `mcp_*.py`) — JSON-RPC tool
   surface; input crosses into kernel operations.
 - Kernel mutation path — `kernel/mutation_gate.py` mediates state

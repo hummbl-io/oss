@@ -112,7 +112,9 @@ def _resolve_licenses(
             _detect_files(file_keys)
     if license_files:
         _detect_files(license_files)
-    return entries, declared_files, undetected
+    # CycloneDX allows one SPDX expression or a list of licenses, never both.
+    expression = [e for e in entries if "expression" in e][:1]
+    return expression or entries, declared_files, undetected
 
 
 def _parse_dep(dep: str) -> tuple[str, str, str]:
