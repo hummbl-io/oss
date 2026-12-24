@@ -1,6 +1,6 @@
 /-
 SPDX-License-Identifier: Apache-2.0
-Copyright 2024-2026 HUMMBL
+Copyright 2024-2026 Reuben Bowlby
 
 HummblFormalization.GovernanceStateMachines
 Formal verification of HUMMBL governance state machines:
