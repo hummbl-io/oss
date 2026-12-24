@@ -26,6 +26,8 @@ SIGNATURE_ONLY_EXCLUDE: frozenset[str] = frozenset({"signature"})
 CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset(
     {"previous_hash", "previous_hashes", "args_hash", "signature"}
 )
+
+
 def _reject_lone_surrogates(value: str) -> None:
     """Reject unpaired UTF-16 surrogates before UTF-8 encoding."""
     for ch in value:
@@ -40,7 +42,7 @@ def _utf16_sort_key(key: str) -> bytes:
 
 
 def format_jcs_number(value: int | float) -> str:
-    """Format a finite number per RFC 8785 Â§3.2.2.3 (ECMAScript Number::toString).
+    """Format a finite number per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
 
     Integers use the same IEEE-754 binary64 representation as ECMAScript.
     Integers outside the binary64 exact-integer range are rejected rather than
@@ -116,16 +118,19 @@ def _encode_jcs(value: Any) -> str:
         _reject_lone_surrogates(value)
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, Mapping):
-        items: list[str] = []
-        for k in sorted(value.keys(), key=_utf16_sort_key):
+        for k in value:
             if not isinstance(k, str):
                 raise TypeError(f"JSON object keys must be str, got {type(k).__name__}")
+            _reject_lone_surrogates(k)
+        items: list[str] = []
+        for k in sorted(value, key=_utf16_sort_key):
             v = value[k]
             if v is None:
                 continue  # HUMMBL convention: omit null/absent object properties
             items.append(f"{json.dumps(k, ensure_ascii=False)}:{_encode_jcs(v)}")
         return "{" + ",".join(items) + "}"
-    if isinstance(value, Sequence):
+    # Raw bytes are sequences of ints, so they would silently become a list of numbers.
+    if isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray, memoryview)):
         return "[" + ",".join(_encode_jcs(item) for item in value) + "]"
     raise TypeError(f"Unsupported type for JCS canonicalization: {type(value).__name__}")
 
