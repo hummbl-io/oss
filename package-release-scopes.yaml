@@ -177,13 +177,14 @@ scopes:
     canonical_repo: null
     canonical_ref: oss-main
     edition: oss-canonical
-    license_boundary: "repo (archived-candidate) LicenseRef-Proprietary; public tree Apache-2.0"
+    license_boundary: "repo (archived-candidate) LicenseRef-Proprietary; public tree MIT OR Apache-2.0"
     status: oss-canonical
     surface: [hummbl_tuples/, tests/, docs/, examples/, schemas/,
               conformance/, reference_impl/, registry/, adrs/,
               governance/, research_notes/, scripts/, tools/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
-             README.md, CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             README.md, CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, NOTICE, .gitignore,
              .coveragerc, Makefile, SCIENTIFIC_GROUNDING.md,
              requirements-build.lock]
     repo_internal_candidates: []
