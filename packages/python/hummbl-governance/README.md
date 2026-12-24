@@ -526,7 +526,7 @@ This package is part of the [HUMMBL](https://hummbl.io) cognitive AI architectur
 
 ## License
 
-Apache 2.0. Copyright 2026 HUMMBL.
+Apache 2.0. Copyright 2026 Reuben Bowlby.
 
 
 ---

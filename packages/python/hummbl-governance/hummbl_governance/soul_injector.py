@@ -1,4 +1,4 @@
-# Copyright 2024-2026 HUMMBL
+# Copyright 2024-2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 """SOUL Injector — Load SOUL.md, resolve composition, generate system-prompt blocks.
 

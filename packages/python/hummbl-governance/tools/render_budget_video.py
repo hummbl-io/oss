@@ -1,4 +1,4 @@
-# Copyright 2026 HUMMBL
+# Copyright 2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 """Render a captioned playback of a real offline demo run (Pillow + ffmpeg).
 

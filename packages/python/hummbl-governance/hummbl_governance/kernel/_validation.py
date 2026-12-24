@@ -1,4 +1,4 @@
-# Copyright 2024-2026 HUMMBL
+# Copyright 2024-2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 
 """Shared input validation primitives for governance kernel modules (FW-OSS-KERNEL16-01)."""
