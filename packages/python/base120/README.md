@@ -9,7 +9,7 @@
 
 Use them to analyze problems, design systems, and make decisions — whether you are a human, an AI agent, or a fleet of both.
 
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](LICENSE)
 [![Models](https://img.shields.io/badge/models-120-brightgreen)]()
 [![Domains](https://img.shields.io/badge/domains-6-blue)]()
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
@@ -767,10 +767,10 @@ Base120 is part of the [HUMMBL](https://hummbl.io) architecture:
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE) and [NOTICE](NOTICE).
 
 The published Base120 corpus files in this package (`base120/data/operators.json`
-and the in-tree YAML registry) are part of that Apache-2.0 Work. They are not a
+and the in-tree YAML registry) are part of that open-licensed work. They are not a
 trade secret. Trademarks listed in NOTICE are not licensed. See
 [docs/product/base120-corpus-distribution-decision.md](https://github.com/hummbl-io/oss/blob/main/docs/product/base120-corpus-distribution-decision.md)
 (issue #141).

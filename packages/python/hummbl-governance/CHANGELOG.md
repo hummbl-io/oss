@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
+
 ### Fixed
 - **Circuit breaker ignores results from an earlier period:** a slow call that began
   before the breaker tripped could finish during recovery and close the breaker before

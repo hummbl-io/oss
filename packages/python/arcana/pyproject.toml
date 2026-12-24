@@ -7,7 +7,7 @@ name = "arcana"
 version = "0.10.19"
 description = "HUMMBL multi-lens governance and political-philosophy analysis workspace"
 readme = "README.md"
-license = {text = "Apache-2.0"}
+license = {text = "MIT OR Apache-2.0"}
 requires-python = ">=3.11"
 dependencies = []
 

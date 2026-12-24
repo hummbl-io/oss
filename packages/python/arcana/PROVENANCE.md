@@ -7,5 +7,5 @@
 - **Why this package exists:** HUMMBL multi-lens governance and political-philosophy analysis workspace — turns a topic into a structured article family with PAIDEIA-9 reflection scoring
 - **Release history:** Not yet published to PyPI
 - **PII sanitization:** Scripts directory excluded (contained internal network addresses, host references, deploy scripts). Only lenses.json and lens_docs/ imported as package data. No internal hostnames, operator names, or infrastructure details in imported content.
-- **License:** Apache-2.0 (not dual-licensed — original repo license preserved)
+- **License:** MIT OR Apache-2.0 (dual-license, see LICENSE files)
 - **The 42nd package:** Selected as the answer to "life, the universe, and everything" — the question-finder that matches the answer.

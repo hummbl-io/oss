@@ -1,6 +1,6 @@
 # hummbl-cognition
 
-[![License](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](LICENSE)
 
 *Cognitive Ledger Protocol (CLP) and Open Brain server for HUMMBL agent reasoning.*
 
@@ -159,4 +159,4 @@ Learn more at [hummbl.io](https://hummbl.io).
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).

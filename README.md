@@ -181,7 +181,7 @@ maintenance; every external contribution is reviewed before merge.
 ## License
 Dual-licensed at the repo level: MIT OR Apache-2.0. See [LICENSE](LICENSE),
 [LICENSE-MIT](LICENSE-MIT), and [LICENSE-APACHE](LICENSE-APACHE).
-Individual packages ship under Apache-2.0 or `MIT OR Apache-2.0`; see each
+Packages ship under `MIT OR Apache-2.0` unless their own files say otherwise; see each
 package `pyproject.toml` and `LICENSE` file.
 ## Contact
 - Web: [hummbl.io](https://hummbl.io)

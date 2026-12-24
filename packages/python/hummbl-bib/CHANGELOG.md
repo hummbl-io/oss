@@ -2,6 +2,12 @@
 
 All notable changes to `hummbl-bib` will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

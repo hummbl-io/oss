@@ -1,4 +1,4 @@
-/- SPDX-License-Identifier: Apache-2.0
+/- SPDX-License-Identifier: MIT OR Apache-2.0
 Synthetic adaptation of HUMMBL's distinct-partner reachability argument.
 A list's length alone does not establish coverage of distinct cases.
 -/

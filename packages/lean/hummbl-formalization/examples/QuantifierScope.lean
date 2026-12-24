@@ -1,4 +1,4 @@
-/- SPDX-License-Identifier: Apache-2.0
+/- SPDX-License-Identifier: MIT OR Apache-2.0
 Synthetic relation illustrating quantifier scope. No language dataset or parser.
 -/
 set_option warningAsError true

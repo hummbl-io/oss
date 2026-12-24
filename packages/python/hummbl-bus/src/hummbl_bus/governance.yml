@@ -2,7 +2,7 @@
 package:
   name: hummbl-bus
   version: 0.2.1
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
   publisher: HUMMBL
   description: Secure append-only TSV coordination bus for multi-agent systems
 
@@ -13,6 +13,6 @@ provenance:
   source_repo: https://github.com/hummbl-io/oss
   workflow: .github/workflows/publish-pypi.yml
   environment: pypi
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
   supply_chain_risk: none
   dependencies: zero

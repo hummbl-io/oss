@@ -1,5 +1,5 @@
 /-
-SPDX-License-Identifier: Apache-2.0
+SPDX-License-Identifier: MIT OR Apache-2.0
 
 Selected, self-contained adaptation of HUMMBL's tree composition/decomposition
 experiment. Synthetic labels only. Uses Lean Init; no Mathlib or project imports.
