@@ -35,7 +35,7 @@ def _reject_lone_surrogates(value: str) -> None:
 
 
 def _utf16_sort_key(key: str) -> bytes:
-    """Sort key matching RFC 8785 Ã‚Â§3.2.3 (UTF-16BE code-unit order)."""
+    """Sort key matching RFC 8785 §3.2.3 (UTF-16BE code-unit order)."""
     return key.encode("utf-16-be")
 
 
