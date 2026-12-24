@@ -35,7 +35,9 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from hummbl_cognition._kill_switch import is_kill_switch_engaged as _is_kill_switch_engaged
+from hummbl_cognition._kill_switch import (
+    is_kill_switch_engaged as _is_kill_switch_engaged,
+)
 
 logger = logging.getLogger(__name__)
 

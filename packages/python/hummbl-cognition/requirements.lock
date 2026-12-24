@@ -3,9 +3,8 @@
 hummbl-bus==0.1.0
     # via hummbl-cognition (pyproject.toml)
 hummbl-governance==1.6.0
-    # via
-    #   hummbl-cognition (pyproject.toml)
-    #   hummbl-bus
+    # via hummbl-cognition (pyproject.toml)
+    # via hummbl-bus
 hummbl-tuples==0.2.2
     # via hummbl-governance
 # inputs-sha256: 3cdcbe82d0fad24ea1e30a337b0587d8d7fe69657e2e4fe4b98e66fece35a68d

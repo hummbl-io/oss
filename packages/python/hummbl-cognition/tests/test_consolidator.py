@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+
 from hummbl_cognition.consolidator import (
     MAX_GROUP_SIZE,
     MIN_GROUP_SIZE,

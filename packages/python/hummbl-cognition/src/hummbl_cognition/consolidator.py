@@ -34,7 +34,9 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from hummbl_cognition._kill_switch import is_kill_switch_engaged as _is_kill_switch_engaged
+from hummbl_cognition._kill_switch import (
+    is_kill_switch_engaged as _is_kill_switch_engaged,
+)
 from hummbl_cognition.indexer import tokenize
 from hummbl_cognition.ledger_writer import post_entry, read_entries
 from hummbl_cognition.models import LedgerEntry

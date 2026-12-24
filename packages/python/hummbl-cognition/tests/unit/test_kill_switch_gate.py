@@ -5,6 +5,7 @@ import json
 from unittest.mock import patch
 
 import pytest
+
 from hummbl_cognition import consolidator, research_processor
 from hummbl_cognition._kill_switch import is_kill_switch_engaged
 
