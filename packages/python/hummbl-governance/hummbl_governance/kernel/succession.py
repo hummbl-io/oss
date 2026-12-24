@@ -1,4 +1,4 @@
-# Copyright 2024-2026 HUMMBL
+# Copyright 2024-2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 
 """P33 Succession — governed authority transfer primitive for continuity."""

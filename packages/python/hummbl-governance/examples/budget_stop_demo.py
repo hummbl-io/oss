@@ -1,4 +1,4 @@
-# Copyright 2026 HUMMBL
+# Copyright 2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 """Offline example: a cooperative runner obeys CostGovernor's DENY decision.
 

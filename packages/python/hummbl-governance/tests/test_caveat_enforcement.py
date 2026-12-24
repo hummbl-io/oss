@@ -1,4 +1,4 @@
-# Copyright 2024-2026 HUMMBL
+# Copyright 2024-2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 
 """Fail-closed caveat enforcement and rate-limit counting (oss#682 review findings).

@@ -1,4 +1,4 @@
-# Copyright 2024-2026 HUMMBL
+# Copyright 2024-2026 Reuben Bowlby
 #
 # Licensed under the Apache License, Version 2.0 (the "License")
 # SPDX-License-Identifier: Apache-2.0

@@ -1,4 +1,4 @@
-# Copyright 2024-2026 HUMMBL
+# Copyright 2024-2026 Reuben Bowlby
 # SPDX-License-Identifier: Apache-2.0
 
 """Tests for P32/P33/P39/P40 primitives, K9/K11 guard_mutation hooks, and kernel _validation."""
