@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Canonical JSON refuses raw bytes.** `bytes`, `bytearray` and `memoryview` were written as a
+  list of numbers, so `b"ab"` and `[97, 98]` had the same hash. They now raise `TypeError`.
+- **Clear errors for bad object keys.** A key that is not text raised `AttributeError`, and one
+  with half of a UTF-16 pair raised `UnicodeEncodeError`. They now raise `TypeError` and
+  `ValueError`, like bad values.
 - **Spec and reference README now state one set of rules.** The code has followed RFC 8785
   since 0.3.0, but the examples and conformance list in `CANONICAL_SERIALIZATION_v1.md`, and
   the reference README, still required the old ones: numbers as 4-decimal strings, UTF-8 key
