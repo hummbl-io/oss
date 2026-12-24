@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Spec and reference README now state one set of rules.** The code has followed RFC 8785
+  since 0.3.0, but the examples and conformance list in `CANONICAL_SERIALIZATION_v1.md`, and
+  the reference README, still required the old ones: numbers as 4-decimal strings, UTF-8 key
+  order, and a hash without `previous_hash`. Anyone following those would have produced
+  different hashes. No change to behaviour.
+
 ### Added
 - **Deep immutability (`TypedTuple.__post_init__`):** Nested `dict`/`list`/`set` fields are
   recursively frozen (`MappingProxyType`/`tuple`/`frozenset`) so post-construction mutation
