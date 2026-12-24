@@ -136,9 +136,17 @@ class CircuitBreakerOpenError(Exception):
     """Raised when an action is attempted on an open circuit breaker."""
 
 
+# The breaker calls this thread or async task is inside of, oldest first: (breaker, period).
+_breaker_calls: ContextVar[tuple[tuple[CircuitBreaker, int], ...]] = ContextVar("breaker_calls", default=())
+
+
 class CircuitBreaker:
-    """Deterministic circuit breaker for external API adapters."""
-    __slots__ = ["_lock", "failure_count", "failure_threshold", "half_open_probe_active", "is_open", "last_failure_time", "name", "recovery_timeout"]
+    """Deterministic circuit breaker for external API adapters.
+
+    A call can finish after the circuit has tripped, started a probe or recovered. Its
+    result belongs to an earlier period and is ignored.
+    """
+    __slots__ = ["_lock", "_period", "failure_count", "failure_threshold", "half_open_probe_active", "is_open", "last_failure_time", "name", "recovery_timeout"]
 
     def __init__(self, name: str, failure_threshold: int = 3, recovery_timeout: float = 30.0) -> None:
         self.name = name
@@ -148,6 +156,7 @@ class CircuitBreaker:
         self.last_failure_time = 0.0
         self.is_open = False
         self.half_open_probe_active = False
+        self._period = 0  # goes up at every trip, probe and recovery
         self._lock = threading.RLock()
         logger.info(f"CircuitBreaker '{self.name}' initialized (threshold: {failure_threshold}).")
 
@@ -160,11 +169,22 @@ class CircuitBreaker:
                         raise CircuitBreakerOpenError(f"Circuit '{self.name}' is HALF-OPEN. Probe already in flight.")
                     # Allow exactly one probe request
                     self.half_open_probe_active = True
+                    self._period += 1
                     logger.info(f"Circuit '{self.name}' HALF-OPEN. Allowing probe request.")
                 else:
                     logger.warning(f"Circuit '{self.name}' OPEN. Fast failing request.")
                     raise CircuitBreakerOpenError(f"Circuit '{self.name}' is OPEN. Fast failing request.")
+            _breaker_calls.set((*_breaker_calls.get(), (self, self._period)))
             return self
+
+    def _started_earlier(self) -> bool:
+        """Forget this call's newest entry; True if the circuit has changed since then."""
+        calls = _breaker_calls.get()
+        for index in range(len(calls) - 1, -1, -1):
+            if calls[index][0] is self:
+                _breaker_calls.set(calls[:index] + calls[index + 1:])
+                return calls[index][1] != self._period
+        return False  # entered in another context: count the result
 
     def __exit__(
         self,
@@ -173,6 +193,9 @@ class CircuitBreaker:
         _exc_tb: object,
     ) -> bool:
         with self._lock:
+            if self._started_earlier():
+                logger.info(f"Circuit '{self.name}' ignored a result from an earlier period.")
+                return exc_type is None
             if exc_type is not None and issubclass(exc_type, Exception):
                 self.failure_count += 1
                 self.last_failure_time = time.time()
@@ -180,9 +203,12 @@ class CircuitBreaker:
                 logger.error(f"Circuit '{self.name}' failure recorded ({self.failure_count}/{self.failure_threshold}): {exc_type.__name__}")
                 if self.failure_count >= self.failure_threshold and not self.is_open:
                     self.is_open = True
+                    self._period += 1
                     logger.critical(f"Circuit '{self.name}' TRIPPED OPEN.")
                 return False  # Do not suppress exception
             elif exc_type is None:
+                if self.is_open:
+                    self._period += 1
                 if self.is_open or self.failure_count > 0:
                     logger.info(f"Circuit '{self.name}' RECOVERED. Resetting to CLOSED.")
                 self.failure_count = 0
