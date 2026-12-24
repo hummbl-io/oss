@@ -43,6 +43,16 @@ def test_a_changed_record_is_caught(records, index, field):
     assert not verify_sequence_v1(records)
 
 
+def test_the_last_record_needs_its_hash_from_elsewhere(records):
+    known = SAVED[-1]["hash"]
+    assert verify_sequence_v1(records, last_hash=known)
+    assert not verify_sequence_v1(records[:-1], last_hash=known)
+    assert not verify_sequence_v1([], last_hash=known)
+    records[-1]["agent"] = "changed"
+    assert verify_sequence_v1(records)  # nothing in the chain points at the last record
+    assert not verify_sequence_v1(records, last_hash=known)
+
+
 def test_removed_or_reordered_records_are_caught(records):
     assert not verify_sequence_v1([records[0], *records[2:]])
     assert not verify_sequence_v1([records[1], records[0], *records[2:]])

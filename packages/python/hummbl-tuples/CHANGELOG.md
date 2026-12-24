@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Records written before 0.3.0 can still be checked.** 0.3.0 changed how a tuple is hashed, so
   an untouched 0.2.x chain fails `verify_sequence`. `canonical_hash_v1(record)` and
-  `verify_sequence_v1(records)` apply the old rule to saved records.
+  `verify_sequence_v1(records)` apply the old rule to saved records. Pass `last_hash=` to also
+  protect the last record, which nothing in the chain points at.
 - **Deep immutability (`TypedTuple.__post_init__`):** Nested `dict`/`list`/`set` fields are
   recursively frozen (`MappingProxyType`/`tuple`/`frozenset`) so post-construction mutation
   cannot silently alter `.hash`. `to_dict()` returns plain JSON-native `dict`/`list` containers.

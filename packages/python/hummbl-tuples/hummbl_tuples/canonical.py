@@ -208,16 +208,24 @@ def canonical_hash_v1(record: Mapping[str, Any]) -> str:
 
 
 def verify_sequence_v1(
-    records: Sequence[Mapping[str, Any]], *, require_genesis: bool = True
+    records: Sequence[Mapping[str, Any]],
+    *,
+    require_genesis: bool = True,
+    last_hash: str | None = None,
 ) -> bool:
     """Check a chain of saved records written by a release before 0.3.0.
 
     Each ``previous_hash`` must match the record before it. The old hash left
     ``previous_hash`` out, so this proves less than ``verify_sequence``: a
     changed link is caught only by its own neighbour.
+
+    Nothing in the chain points at the last record, so a change to it goes
+    unnoticed unless you pass ``last_hash``, its hash as recorded elsewhere.
     """
     if not records:
-        return True
+        return last_hash is None
+    if last_hash is not None and canonical_hash_v1(records[-1]) != last_hash:
+        return False
     if require_genesis and records[0].get("previous_hash") is not None:
         return False
     return all(
