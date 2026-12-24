@@ -164,11 +164,7 @@ class Sandbox:
             "kill_switch": (
                 self.kill_switch.mode.name if hasattr(self.kill_switch.mode, "name") else str(self.kill_switch.mode)
             ),
-            "circuit_breaker": (
-                self.circuit_breaker.state.name
-                if hasattr(self.circuit_breaker.state, "name")
-                else str(self.circuit_breaker.state)
-            ),
+            "circuit_breaker": self.circuit_breaker.reported_state,
         }
 
 

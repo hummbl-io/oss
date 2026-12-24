@@ -204,3 +204,33 @@ class TestHalfOpenProbeCleanup:
         result = cb.call(lambda: "recovered")
         assert result == "recovered"
         assert cb.state == CircuitBreakerState.CLOSED
+
+
+class TestReportedState:
+    def test_a_breaker_without_calls_is_not_in_use(self):
+        cb = CircuitBreaker()
+        assert cb.reported_state == "NOT_IN_USE"
+        assert cb.state == CircuitBreakerState.CLOSED
+
+    def test_one_success_or_one_failure_puts_it_in_use(self):
+        good, bad = CircuitBreaker(), CircuitBreaker()
+        good.call(lambda: None)
+        with pytest.raises(RuntimeError):
+            bad.call(_failing_fn)
+        assert good.reported_state == bad.reported_state == "CLOSED"
+
+    def test_it_follows_the_real_state_until_reset(self):
+        cb = CircuitBreaker(failure_threshold=1, recovery_timeout=0)
+        with pytest.raises(RuntimeError):
+            cb.call(_failing_fn)
+        assert cb.reported_state == "HALF_OPEN"
+        cb.call(lambda: None)
+        assert cb.reported_state == "CLOSED"
+        cb.reset()
+        assert cb.reported_state == "NOT_IN_USE"
+
+    def test_an_open_breaker_is_open(self):
+        cb = CircuitBreaker(failure_threshold=1, recovery_timeout=60)
+        with pytest.raises(RuntimeError):
+            cb.call(_failing_fn)
+        assert cb.reported_state == "OPEN"

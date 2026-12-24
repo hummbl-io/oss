@@ -210,9 +210,9 @@ class GovernanceLifecycle:
         """Check circuit breaker state. Returns denial or None."""
         if self._cb is None:
             return None
-        cb_state = self._cb.state
-        checks["circuit_breaker"] = cb_state.name
-        if cb_state == CircuitBreakerState.OPEN:
+        cb_state = self._cb.reported_state
+        checks["circuit_breaker"] = cb_state
+        if cb_state == CircuitBreakerState.OPEN.name:
             return AuthorizationDecision(False, "circuit_breaker:OPEN", checks)
         return None
 
@@ -344,9 +344,9 @@ class GovernanceLifecycle:
             checks["health_duration_ms"] = report.duration_ms
 
         # Manage
-        cb_state = "CLOSED"
+        cb_state = "NOT_IN_USE"
         if self._cb is not None:
-            cb_state = self._cb.state.name
+            cb_state = self._cb.reported_state
             checks["circuit_breaker_failure_count"] = self._cb.failure_count
 
         return GovernanceStatus(

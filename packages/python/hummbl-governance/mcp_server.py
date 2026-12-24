@@ -165,7 +165,10 @@ TOOLS = [
     },
     {
         "name": "circuit_breaker_status",
-        "description": "Get circuit breaker state: CLOSED (healthy), OPEN (tripped), or HALF_OPEN (testing recovery).",
+        "description": (
+            "Get circuit breaker state: CLOSED (recent calls succeeding), OPEN (tripped), HALF_OPEN"
+            " (testing recovery), or NOT_IN_USE (no call has gone through it, so it says nothing about health)."
+        ),
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
     {
@@ -243,7 +246,7 @@ def _handle_governance_status(arguments):
             "engaged": ks.engaged,
         },
         "circuit_breaker": {
-            "state": cb.state.name if hasattr(cb.state, "name") else str(cb.state),
+            "state": cb.reported_state,
             "failure_count": cb.failure_count,
         },
         "cost_governor": {
@@ -311,7 +314,7 @@ def _handle_kill_switch_disengage(arguments):
 def _handle_circuit_breaker_status(arguments):
     cb = get_circuit_breaker()
     return {
-        "state": cb.state.name if hasattr(cb.state, "name") else str(cb.state),
+        "state": cb.reported_state,
         "failure_count": cb.failure_count,
         "success_count": getattr(cb, "success_count", 0),
         "last_failure_time": str(getattr(cb, "last_failure_time", None)),
