@@ -21,6 +21,9 @@ Three states:
     OPEN: Failure threshold exceeded. All calls rejected immediately.
     HALF_OPEN: Recovery timeout elapsed. One probe call allowed.
 
+A call that finishes after the breaker has changed state, or been reset, is ignored:
+its result says nothing about the service now.
+
 Usage:
     from hummbl_governance import CircuitBreaker, CircuitBreakerState
 
@@ -117,6 +120,7 @@ class CircuitBreaker:
         self._success_count = 0
         self._last_failure_time: float | None = None
         self._half_open_probe_in_flight = False
+        self._period = 0  # goes up at every state change and reset
         self._lock = threading.RLock()
 
     @property
@@ -133,7 +137,7 @@ class CircuitBreaker:
 
     @property
     def success_count(self) -> int:
-        """Total successful calls since last reset."""
+        """Successful calls counted since last reset."""
         with self._lock:
             return self._success_count
 
@@ -175,22 +179,26 @@ class CircuitBreaker:
                         recovery_timeout=self._recovery_timeout,
                     )
                 self._half_open_probe_in_flight = True
+            period = self._period
 
         try:
             result = fn(*args, **kwargs)
         except Exception:
             with self._lock:
-                self._record_failure()
+                if period == self._period:
+                    self._record_failure()
             raise
         except BaseException:
             # ponytail: KeyboardInterrupt/SystemExit are not failures, but the
             # half-open probe flag must be cleared so the breaker is not stuck.
             with self._lock:
-                self._half_open_probe_in_flight = False
+                if period == self._period:
+                    self._half_open_probe_in_flight = False
             raise
 
         with self._lock:
-            self._record_success()
+            if period == self._period:
+                self._record_success()
 
         return result
 
@@ -198,6 +206,7 @@ class CircuitBreaker:
         """Manually reset the breaker to CLOSED state."""
         with self._lock:
             old_state = self._effective_state()
+            self._period += 1
             self._failure_count = 0
             self._success_count = 0
             self._last_failure_time = None
@@ -246,6 +255,7 @@ class CircuitBreaker:
         if old_state == new_state:
             return
         self._state = new_state
+        self._period += 1
         self._fire_callback(old_state, new_state)
 
     def _fire_callback(

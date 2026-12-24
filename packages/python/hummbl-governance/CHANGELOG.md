@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **Circuit breaker ignores results from an earlier period:** a slow call that began
+  before the breaker tripped could finish during recovery and close the breaker before
+  the probe had answered, or push recovery later. Such results no longer count.
+
 ## [1.6.0] — 2026-12-20
 
 First release cut from the current tree. The entries below were merged
