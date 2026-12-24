@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """MCP Server for hummbl-governance.
 
@@ -101,6 +90,15 @@ def get_circuit_breaker():
     return _instances["cb"]
 
 
+def breaker_state(cb):
+    """State name, or NOT_IN_USE when no call has gone through the breaker."""
+    name = cb.state.name
+    # Not cb.reported_state: this package supports hummbl-governance versions without it.
+    if name == "CLOSED" and not (getattr(cb, "success_count", 0) or cb.failure_count):
+        return "NOT_IN_USE"
+    return name
+
+
 def get_cost_governor():
     if "cg" not in _instances:
         _ensure_dirs()
@@ -165,7 +163,10 @@ TOOLS = [
     },
     {
         "name": "circuit_breaker_status",
-        "description": "Get circuit breaker state: CLOSED (healthy), OPEN (tripped), or HALF_OPEN (testing recovery).",
+        "description": (
+            "Get circuit breaker state: CLOSED (recent calls succeeding), OPEN (tripped), HALF_OPEN"
+            " (testing recovery), or NOT_IN_USE (no call has gone through it, so it says nothing about health)."
+        ),
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
     {
@@ -255,7 +256,7 @@ def _handle_governance_status(arguments):
             "engaged": ks.engaged,
         },
         "circuit_breaker": {
-            "state": cb.state.name if hasattr(cb.state, "name") else str(cb.state),
+            "state": breaker_state(cb),
             "failure_count": cb.failure_count,
         },
         "cost_governor": {
@@ -344,7 +345,7 @@ def _handle_kill_switch_disengage(arguments):
 def _handle_circuit_breaker_status(arguments):
     cb = get_circuit_breaker()
     return {
-        "state": cb.state.name if hasattr(cb.state, "name") else str(cb.state),
+        "state": breaker_state(cb),
         "failure_count": cb.failure_count,
         "success_count": getattr(cb, "success_count", 0),
         "last_failure_time": str(getattr(cb, "last_failure_time", None)),

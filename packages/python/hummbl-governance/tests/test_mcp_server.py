@@ -1,18 +1,7 @@
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """Tests for mcp_server.py — governance MCP server (stdio JSON-RPC).
 
@@ -74,9 +63,14 @@ def test_governance_status_kill_switch_disengaged():
     assert result["kill_switch"]["engaged"] is False
 
 
-def test_governance_status_circuit_breaker_closed():
-    result = mcp_server.handle_tool("governance_status", {})
-    assert result["circuit_breaker"]["state"] == "CLOSED"
+def test_status_says_when_the_circuit_breaker_is_not_in_use():
+    for tool in ("governance_status", "circuit_breaker_status"):
+        result = mcp_server.handle_tool(tool, {})
+        assert result.get("circuit_breaker", result)["state"] == "NOT_IN_USE"
+    mcp_server.get_circuit_breaker().call(lambda: None)
+    for tool in ("governance_status", "circuit_breaker_status"):
+        result = mcp_server.handle_tool(tool, {})
+        assert result.get("circuit_breaker", result)["state"] == "CLOSED"
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +158,6 @@ def test_circuit_breaker_status():
     result = mcp_server.handle_tool("circuit_breaker_status", {})
     assert "state" in result
     assert "failure_count" in result
-    assert result["state"] == "CLOSED"
 
 
 # ---------------------------------------------------------------------------

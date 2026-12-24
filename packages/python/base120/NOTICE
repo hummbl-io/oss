@@ -5,19 +5,12 @@ NOTICE file for base120
 This product includes software developed by HUMMBL
 (https://hummbl.io).
 
-Copyright 2024-2026 HUMMBL. All rights reserved.
+Copyright 2024-2026 Reuben Bowlby. All rights reserved.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+Licensed under either of these, at your option:
 
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+- MIT License (see LICENSE-MIT)
+- Apache License, Version 2.0 (see LICENSE-APACHE)
 
 ------------------------------------------------------------------------------
 Third-Party Components
@@ -49,7 +42,7 @@ Base120 corpus (names, codes, definitions, transformation families)
 ------------------------------------------------------------------------------
 
 The Base120 corpus files shipped in this package and in the public
-hummbl-io/oss tree are part of the Apache-2.0 Work. That includes:
+hummbl-io/oss tree are part of the work under the licenses above. That includes:
 
 - base120/data/operators.json (bundled in the PyPI wheel)
 - Base120_Canonical_Model_Registry.yaml (in the public source tree)
@@ -59,10 +52,10 @@ hummbl-io/oss tree are part of the Apache-2.0 Work. That includes:
 Those files are published. They are not a trade secret. They are on
 public GitHub (hummbl-io/oss) and on PyPI as base120==3.0.0.
 
-Copyright in those files remains with HUMMBL and is licensed under
-the Apache License 2.0, same as the rest of this package. Apache-2.0
-already permits use of the Work, including commercial use, subject to
-the License. No separate commercial license is required to use the
+Copyright in those files belongs to Reuben Bowlby and is licensed under
+the same licenses as the rest of this package (MIT OR Apache-2.0). Both
+already permit use of the work, including commercial use, subject to
+their terms. No separate commercial license is required to use the
 published corpus files as distributed here.
 
 This NOTICE does not license trademarks (see below). It does not

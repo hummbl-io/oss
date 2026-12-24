@@ -1,7 +1,7 @@
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License")
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for Ed25519 asymmetric ledger signing (ed25519_signing module).
 
 Skipped when the optional 'cryptography' dependency is absent — signing is

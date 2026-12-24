@@ -1,0 +1,918 @@
+{
+  "schema": "hummbl.lean-conformance-traces.v0.1",
+  "reference_repo": "hummbl-io/hummbl-formalization",
+  "lean_toolchain": "leanprover/lean4:v4.34.1",
+  "emitter": "tests/conformance/emit_traces.lean",
+  "modules": [
+    "HummblFormalization.KillSwitchExhibit",
+    "HummblFormalization.CostGovernorExhibit"
+  ],
+  "module_sha256": {
+    "HummblFormalization/KillSwitchExhibit.lean": "441598c00d78c392d187162d6907bfbf70438606af312cc2f37e5f55da058678",
+    "HummblFormalization/CostGovernorExhibit.lean": "1a457c4cfb303398a3fba73156cdf00bbc1f418e8fece5480bb0a021eb22baa3"
+  },
+  "epistemic_scope": "Deterministic reference traces generated directly by executing Lean 4.34.1 over the admitted KillSwitchExhibit and CostGovernorExhibit definitions. Passing downstream runtime conformance tests establishes agreement on tested cases, not proof of runtime equivalence. Spec-to-runtime deltas listed below were identified by manual comparison.",
+  "manual_comparison_deltas": [
+    {
+      "id": "kill_switch_tier_granularity",
+      "module": "KillSwitchExhibit vs hummbl_governance.KillSwitch",
+      "summary": "KillSwitchExhibit models three action tiers (safetyCritical, readOnly, mutating) and allows readOnly in haltNoncritical. Python KillSwitch models two tiers (critical_tasks vs non-critical, matching oss GovernanceStateMachines.taskAllowed) and denies non-critical tasks in HALT_NONCRITICAL; disengage() also releases only to DISENGAGED rather than an arbitrary target mode. SafetyLatch/HMAC/persistence coupling is modeled in oss GovernanceStateMachines.lean."
+    },
+    {
+      "id": "cost_governor_prespend_admission",
+      "module": "CostGovernorExhibit vs hummbl_governance.CostGovernor",
+      "summary": "CostGovernorExhibit enforces a pre-spend admission gate (spent + cost <= budget) that rejects over-cap requests without mutating spent. Python CostGovernor currently records usage post-hoc via record_usage() without rejecting over-cap spend before committing. Tested as a strict xfail in oss until a separate try_admit_spend design (whole-number units, DB-level locking, reserve-then-settle, and callers) is reviewed and implemented."
+    },
+    {
+      "id": "cost_governor_decimal_vs_nat",
+      "module": "CostGovernorExhibit vs hummbl_governance.CostGovernor",
+      "summary": "CostGovernorExhibit operates on exact whole-number Nat units. Python CostGovernor stores floating-point currency values in SQLite REAL columns (subject to IEEE-754 representation error such as 0.1 + 0.2 != 0.3)."
+    },
+    {
+      "id": "cost_governor_daily_utc_reset",
+      "module": "CostGovernorExhibit vs hummbl_governance.CostGovernor",
+      "summary": "CostGovernorExhibit models a single non-resetting cumulative spent accumulator. Python CostGovernor aggregates spend per UTC calendar day via get_daily_spend(target_date), resetting daily totals across UTC midnight."
+    },
+    {
+      "id": "circuit_breaker_single_probe_mutex",
+      "module": "CircuitBreakerExhibit vs hummbl_governance.CircuitBreaker",
+      "summary": "Python CircuitBreaker enforces a HALF_OPEN single-probe mutex (_half_open_probe_in_flight, modeled in oss GovernanceStateMachines.cbAdmits) and wall-clock monotonic recovery_timeout, whereas CircuitBreakerExhibit models discrete cooldown ticks without an in-flight probe mutex."
+    },
+    {
+      "id": "lamport_clock_max_delta_guard",
+      "module": "CausalClockExhibit vs hummbl_governance.LamportClock",
+      "summary": "Python LamportClock enforces a max_delta forward-jump DoS guard on receive(), intentionally diverging from CausalClockExhibit.lamportReceive_gt_remote when remote > local + max_delta."
+    },
+    {
+      "id": "capability_fence_empty_default",
+      "module": "CapabilityLatticeExhibit vs hummbl_governance.CapabilityFence",
+      "summary": "Bare CapabilityFence() defaults to allow_all_if_empty=True for backward compatibility, whereas CapabilityLatticeExhibit.emptyCap is default-deny (matched by allow_all_if_empty=False and from_delegation_token)."
+    }
+  ],
+  "kill_switch": {
+    "mode_action_matrix": {
+      "normal": {
+        "safetyCritical": true,
+        "readOnly": true,
+        "mutating": true
+      },
+      "haltNoncritical": {
+        "safetyCritical": true,
+        "readOnly": true,
+        "mutating": false
+      },
+      "haltAll": {
+        "safetyCritical": true,
+        "readOnly": false,
+        "mutating": false
+      },
+      "emergency": {
+        "safetyCritical": false,
+        "readOnly": false,
+        "mutating": false
+      }
+    },
+    "traces": [
+      {
+        "id": "ks_monotone_escalation_ladder",
+        "description": "Stepwise monotone escalation across all four modes",
+        "initial_mode": "normal",
+        "has_dual_auth_disengage": false,
+        "final_mode": "emergency",
+        "steps": [
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltNoncritical"
+            },
+            "mode_after": "haltNoncritical",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": true,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltAll"
+            },
+            "mode_after": "haltAll",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "emergency"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "ks_sticky_non_downgrade_engage",
+        "description": "engage with weaker targets never lowers active mode",
+        "initial_mode": "normal",
+        "has_dual_auth_disengage": false,
+        "final_mode": "emergency",
+        "steps": [
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltAll"
+            },
+            "mode_after": "haltAll",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltNoncritical"
+            },
+            "mode_after": "haltAll",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "normal"
+            },
+            "mode_after": "haltAll",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "emergency"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltAll"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "normal"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "ks_unauth_and_single_ack_disengage_noop",
+        "description": "Disengage missing authorized or dualAck is a no-op; emergency remains absorbing",
+        "initial_mode": "normal",
+        "has_dual_auth_disengage": false,
+        "final_mode": "emergency",
+        "steps": [
+          {
+            "command": {
+              "kind": "engage",
+              "target": "emergency"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": false,
+              "dualAck": false
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": true,
+              "dualAck": false
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": false,
+              "dualAck": true
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltNoncritical"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "ks_dual_auth_recovery_and_reengage",
+        "description": "Dual-authorized disengage returns to normal and allows subsequent re-engagement",
+        "initial_mode": "normal",
+        "has_dual_auth_disengage": true,
+        "final_mode": "normal",
+        "steps": [
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltAll"
+            },
+            "mode_after": "haltAll",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": false,
+              "dualAck": true
+            },
+            "mode_after": "haltAll",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": true,
+              "dualAck": true
+            },
+            "mode_after": "normal",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": true,
+              "mutating": true
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltNoncritical"
+            },
+            "mode_after": "haltNoncritical",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": true,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "emergency"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": true,
+              "dualAck": false
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": true,
+              "dualAck": true
+            },
+            "mode_after": "normal",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": true,
+              "mutating": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "ks_idempotent_same_mode_engage",
+        "description": "Repeated engage at the active mode is idempotent",
+        "initial_mode": "normal",
+        "has_dual_auth_disengage": false,
+        "final_mode": "emergency",
+        "steps": [
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltNoncritical"
+            },
+            "mode_after": "haltNoncritical",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": true,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltNoncritical"
+            },
+            "mode_after": "haltNoncritical",
+            "action_allowed": {
+              "safetyCritical": true,
+              "readOnly": true,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "emergency"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "emergency"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "ks_emergency_absorbing_multi_step",
+        "description": "Starting in emergency with no dual-auth disengage keeps emergency locked",
+        "initial_mode": "emergency",
+        "has_dual_auth_disengage": false,
+        "final_mode": "emergency",
+        "steps": [
+          {
+            "command": {
+              "kind": "engage",
+              "target": "normal"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "haltNoncritical",
+              "authorized": false,
+              "dualAck": false
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "normal",
+              "authorized": true,
+              "dualAck": false
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "disengage",
+              "target": "haltAll",
+              "authorized": false,
+              "dualAck": true
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          },
+          {
+            "command": {
+              "kind": "engage",
+              "target": "haltAll"
+            },
+            "mode_after": "emergency",
+            "action_allowed": {
+              "safetyCritical": false,
+              "readOnly": false,
+              "mutating": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "cost_governor": {
+    "traces": [
+      {
+        "id": "cg_within_budget_exact_exhaustion",
+        "description": "Sequential affordable requests exhausting budget exactly",
+        "budget": 100,
+        "accepted_cost": 100,
+        "final_state": {
+          "budget": 100,
+          "spent": 100,
+          "remaining": 0,
+          "accepted_count": 3,
+          "rejected_count": 0
+        },
+        "steps": [
+          {
+            "cost": 25,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 25,
+              "remaining": 75,
+              "accepted_count": 1,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 30,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 55,
+              "remaining": 45,
+              "accepted_count": 2,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 45,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 100,
+              "remaining": 0,
+              "accepted_count": 3,
+              "rejected_count": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "cg_within_budget_with_zero_cost",
+        "description": "Zero-cost requests accepted without altering cumulative spend",
+        "budget": 100,
+        "accepted_cost": 50,
+        "final_state": {
+          "budget": 100,
+          "spent": 50,
+          "remaining": 50,
+          "accepted_count": 5,
+          "rejected_count": 0
+        },
+        "steps": [
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 0,
+              "remaining": 100,
+              "accepted_count": 1,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 20,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 20,
+              "remaining": 80,
+              "accepted_count": 2,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 20,
+              "remaining": 80,
+              "accepted_count": 3,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 30,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 50,
+              "remaining": 50,
+              "accepted_count": 4,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 50,
+              "remaining": 50,
+              "accepted_count": 5,
+              "rejected_count": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "cg_exhausted_zero_and_positive_boundary",
+        "description": "Exhausted budget allows zero-cost requests and rejects positive-cost requests",
+        "budget": 50,
+        "accepted_cost": 50,
+        "final_state": {
+          "budget": 50,
+          "spent": 50,
+          "remaining": 0,
+          "accepted_count": 3,
+          "rejected_count": 1
+        },
+        "steps": [
+          {
+            "cost": 50,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 50,
+              "spent": 50,
+              "remaining": 0,
+              "accepted_count": 1,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 50,
+              "spent": 50,
+              "remaining": 0,
+              "accepted_count": 2,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 1,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 50,
+              "spent": 50,
+              "remaining": 0,
+              "accepted_count": 2,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 50,
+              "spent": 50,
+              "remaining": 0,
+              "accepted_count": 3,
+              "rejected_count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "cg_prespend_rejection_preserves_spent",
+        "description": "Over-cap request rejected before committing spend so subsequent affordable request succeeds",
+        "budget": 100,
+        "accepted_cost": 100,
+        "final_state": {
+          "budget": 100,
+          "spent": 100,
+          "remaining": 0,
+          "accepted_count": 2,
+          "rejected_count": 2
+        },
+        "steps": [
+          {
+            "cost": 60,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 60,
+              "remaining": 40,
+              "accepted_count": 1,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 50,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 100,
+              "spent": 60,
+              "remaining": 40,
+              "accepted_count": 1,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 40,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 100,
+              "remaining": 0,
+              "accepted_count": 2,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 1,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 100,
+              "spent": 100,
+              "remaining": 0,
+              "accepted_count": 2,
+              "rejected_count": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "cg_zero_budget_cap",
+        "description": "Zero budget admits zero-cost requests and rejects any positive cost",
+        "budget": 0,
+        "accepted_cost": 0,
+        "final_state": {
+          "budget": 0,
+          "spent": 0,
+          "remaining": 0,
+          "accepted_count": 2,
+          "rejected_count": 1
+        },
+        "steps": [
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 0,
+              "spent": 0,
+              "remaining": 0,
+              "accepted_count": 1,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 1,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 0,
+              "spent": 0,
+              "remaining": 0,
+              "accepted_count": 1,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 0,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 0,
+              "spent": 0,
+              "remaining": 0,
+              "accepted_count": 2,
+              "rejected_count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "cg_oversize_single_then_fit",
+        "description": "Single request exceeding entire budget is rejected without preventing an exact-fit request",
+        "budget": 100,
+        "accepted_cost": 100,
+        "final_state": {
+          "budget": 100,
+          "spent": 100,
+          "remaining": 0,
+          "accepted_count": 1,
+          "rejected_count": 1
+        },
+        "steps": [
+          {
+            "cost": 101,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 100,
+              "spent": 0,
+              "remaining": 100,
+              "accepted_count": 0,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 100,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 100,
+              "spent": 100,
+              "remaining": 0,
+              "accepted_count": 1,
+              "rejected_count": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "cg_alternating_fits_and_overflows",
+        "description": "Interleaved affordable and overflowing requests reconcile spent and accepted_cost",
+        "budget": 10,
+        "accepted_cost": 10,
+        "final_state": {
+          "budget": 10,
+          "spent": 10,
+          "remaining": 0,
+          "accepted_count": 3,
+          "rejected_count": 3
+        },
+        "steps": [
+          {
+            "cost": 4,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 10,
+              "spent": 4,
+              "remaining": 6,
+              "accepted_count": 1,
+              "rejected_count": 0
+            }
+          },
+          {
+            "cost": 7,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 10,
+              "spent": 4,
+              "remaining": 6,
+              "accepted_count": 1,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 3,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 10,
+              "spent": 7,
+              "remaining": 3,
+              "accepted_count": 2,
+              "rejected_count": 1
+            }
+          },
+          {
+            "cost": 4,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 10,
+              "spent": 7,
+              "remaining": 3,
+              "accepted_count": 2,
+              "rejected_count": 2
+            }
+          },
+          {
+            "cost": 3,
+            "decision": "accepted",
+            "state_after": {
+              "budget": 10,
+              "spent": 10,
+              "remaining": 0,
+              "accepted_count": 3,
+              "rejected_count": 2
+            }
+          },
+          {
+            "cost": 1,
+            "decision": "rejected",
+            "state_after": {
+              "budget": 10,
+              "spent": 10,
+              "remaining": 0,
+              "accepted_count": 3,
+              "rejected_count": 3
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

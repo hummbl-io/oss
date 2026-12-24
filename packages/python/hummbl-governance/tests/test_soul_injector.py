@@ -1,5 +1,5 @@
-# Copyright 2024-2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for hummbl_governance.soul_injector.
 
 These are integration tests that require fleet SOUL.md files at

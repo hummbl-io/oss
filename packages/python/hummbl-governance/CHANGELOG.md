@@ -9,6 +9,25 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
+
+### Fixed
+- **Circuit breaker ignores results from an earlier period:** a slow call that began
+  before the breaker tripped could finish during recovery and close the breaker before
+  the probe had answered, or push recovery later. Such results no longer count.
+- **Circuit breaker state-change callback may use the breaker:** calling `reset()` from the
+  callback for the move to HALF_OPEN could block every later recovery probe. A probe that
+  failed inside that callback did not stop the call that was waiting.
+- **An unused circuit breaker is no longer reported as healthy.** The API server, MCP
+  servers, sandbox and lifecycle status create a breaker, but no call goes through it
+  unless the host sends one, and they reported `CLOSED` either way. They now report
+  `NOT_IN_USE` until a call is recorded, through the new
+  `CircuitBreaker.reported_state`. The API's `/score` gives no points for an unused
+  breaker, so its maximum is 75 until one is used. `/health` still answers `healthy`
+  from the kill switch alone in that case. `CircuitBreaker.state` is unchanged.
+
 ## [1.6.0] — 2026-12-20
 
 First release cut from the current tree. The entries below were merged

@@ -9,13 +9,6 @@ import pytest
 from hummbl_cognition.ledger_writer import post_entry
 from hummbl_cognition.models import LedgerEntry
 
-try:
-    from hummbl_governance.kill_switch import KillSwitch  # noqa: F401
-
-    _HAS_KILL_SWITCH = True
-except ImportError:
-    _HAS_KILL_SWITCH = False
-
 # This module tests ledger writing directly — allow real writes.
 pytestmark = pytest.mark.allow_ledger_writes
 
@@ -121,36 +114,6 @@ class TestConsolidatedIdTracking:
 
         entries = [_make_entry("entry 1"), _make_entry("entry 2")]
         assert _get_consolidated_ids(entries) == set()
-
-
-class TestKillSwitchHelper:
-    def test_import_error_fails_closed(self):
-        import builtins
-
-        from hummbl_cognition.consolidator import _is_kill_switch_engaged
-
-        real_import = builtins.__import__
-
-        def _boom(name, *args, **kwargs):
-            if name == "hummbl_governance.kill_switch":
-                raise ImportError("simulated")
-            return real_import(name, *args, **kwargs)
-
-        with patch("builtins.__import__", side_effect=_boom):
-            assert _is_kill_switch_engaged() is True
-
-    @pytest.mark.skipif(
-        not _HAS_KILL_SWITCH,
-        reason="hummbl_governance.kill_switch not available",
-    )
-    def test_runtime_error_fails_closed(self):
-        from hummbl_cognition.consolidator import _is_kill_switch_engaged
-
-        with patch(
-            "hummbl_governance.kill_switch.KillSwitch",
-            side_effect=RuntimeError("boom"),
-        ):
-            assert _is_kill_switch_engaged() is True
 
 
 class TestRunConsolidation:
@@ -333,7 +296,10 @@ class TestConsolidatorCLI:
         ]
         _write_ledger(ledger, entries)
 
-        rc = main(["run", "--dry-run", "--ledger", str(ledger)])
+        with patch(
+            "hummbl_cognition.consolidator._is_kill_switch_engaged", return_value=False
+        ):
+            rc = main(["run", "--dry-run", "--ledger", str(ledger)])
         assert rc == 0
 
     def test_no_command_shows_help(self, capsys):

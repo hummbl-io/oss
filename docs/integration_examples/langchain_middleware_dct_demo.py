@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Copyright 2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Public LangChain-shaped middleware demo: DCT + KillSwitch + JSONL evidence.
 
 Minimal dependencies:

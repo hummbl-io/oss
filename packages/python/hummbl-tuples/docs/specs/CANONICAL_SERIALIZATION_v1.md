@@ -20,7 +20,7 @@ produce byte-identical output for the same logical tuple.
 2. **Simple enough to implement in any language** — no exotic algorithms
 3. **Stable** — the canonical form does not change between versions
 4. **Forward-compatible** — new fields can be added without breaking existing hashes
-5. **Hash-excludes-integrity** — integrity-layer fields excluded from content hash (per HASH_CHAINING_DESIGN.md)
+5. **Two hashes** — `.hash` covers everything except the signature; `.content_hash` also leaves out the chain fields (§5)
 
 ## 3. Canonical Serialization Rules
 
@@ -30,7 +30,7 @@ produce byte-identical output for the same logical tuple.
 - JSON object (not array, not bare value)
 - Compact form: no whitespace between tokens, no trailing whitespace
 - No trailing newline (the changelog appends `\n` as record separator)
-- Field order: keys sorted lexicographically by UTF-8 code point order (see §4)
+- Field order: keys sorted by UTF-16 code units (see §4)
 
 ### 3.2 String Escaping
 
@@ -63,6 +63,8 @@ produce byte-identical output for the same logical tuple.
 - `null` values are **omitted** (absent key = null, present key = explicit value)
 - This is the existing convention in both Python implementations
 - An explicit `null` in input is treated the same as an absent key
+- This applies to object keys only. A `null` inside an array is kept, because removing it
+  would change the position of the other elements
 
 ### 3.5 Arrays
 
@@ -98,17 +100,21 @@ canonical JSON (UTF-8 bytes, lowercase 64-char hex):
      ancestor changes its hash, propagating through every downstream `previous_hash` to
      the tip hash.
 2. **Content hash (`.content_hash` / `canonical_content_hash`) — chain-independent identity:**
-   - Excludes `previous_hash`, `args_hash`, and `signature`.
+   - Excludes `previous_hash`, `previous_hashes`, `args_hash`, and `signature`.
    - Stable across chain positions for content deduplication.
    - For unchained tuples (`previous_hash` absent/null and `args_hash` absent),
      `tuple.hash == tuple.content_hash`.
 
+### 5.1 Records written before 0.3.0
+
+Releases up to 0.2.2 hashed Python's own JSON text and left out `previous_hash`, `args_hash` and
+`signature`. Those hashes differ from `.hash`, so an untouched old chain fails `verify_sequence`.
+Check it with `verify_sequence_v1(records)`, passing the records as loaded from JSON. New records
+MUST NOT use this rule: it depends on Python's number format, and it does not cover the chain link.
+
 ## 6. Separator Standard
 
 **Canonical:** compact separators — `","` and `":"` (no spaces)
-
-This matches `basen_tuple.py` (the runtime implementation). The `base.py` (spec
-implementation) must be updated to use compact separators.
 
 **Rationale:** compact form is smaller, produces consistent bytes, and is the
 convention in hash-chain systems (Bitcoin, IPFS, etc.).
@@ -123,90 +129,49 @@ All tuple field names are:
 
 This ensures key ordering is unambiguous across all implementations.
 
-## 8. Language Implementation Notes
+## 8. Reference Implementations
 
-### Python
-```python
-import json
+Follow these, not a one-line call to a JSON library. Default JSON output differs
+between languages in number format, escaping and key order.
 
-
-def canonical_json(obj: dict) -> str:
-    return json.dumps(obj, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
-```
-
-### TypeScript
-```typescript
-function canonicalJson(obj: Record<string, unknown>): string {
-  return JSON.stringify(sortKeysByUtf8(obj));
-}
-function sortKeysByUtf8(obj: Record<string, unknown>): Record<string, unknown> {
-  const sorted: Record<string, unknown> = {};
-  const keys = Object.keys(obj).sort((a, b) =>
-    Buffer.compare(Buffer.from(a, 'utf-8'), Buffer.from(b, 'utf-8'))
-  );
-  for (const key of keys) {
-    const val = obj[key];
-    if (val === null || val === undefined) continue;
-    if (typeof val === 'number' && !Number.isInteger(val)) {
-      sorted[key] = val.toFixed(4);
-    } else {
-      sorted[key] = val;
-    }
-  }
-  return sorted;
-}
-```
-
-### Rust
-```rust
-// Use serde_json with BTreeMap (auto-sorts keys by byte order)
-// Floats must be string-serialized before serde_json::to_string
-// See reference_impl/rust/src/lib.rs for full implementation
-```
-
-### Go
-```go
-// Use sort.Strings(keys) for key ordering (byte order = UTF-8 code point order)
-// Custom encoder for compact JSON with raw UTF-8 and float string-serialization
-// See reference_impl/go/tuple.go for full implementation
-```
+| Language | File |
+|---|---|
+| Python | `hummbl_tuples/canonical.py` |
+| TypeScript | `reference_impl/typescript/tuple.ts` |
+| Go | `reference_impl/go/tuple.go` |
+| Rust | `reference_impl/rust/src/lib.rs` |
 
 ## 9. Conformance
 
 A conformant implementation MUST:
-1. Produce byte-identical output to the Python reference for all test vectors
-2. Sort keys by UTF-8 code point order
-3. Use compact separators (no whitespace)
-4. String-serialize floats with 4 decimal places
-5. Omit null/absent values
-6. Exclude integrity-layer fields from hash computation
+1. Produce the exact bytes in `reference_impl/conformance_vectors.jsonl` for every vector
+2. Sort keys by UTF-16 code units (§4)
+3. Use compact separators, with no whitespace between tokens
+4. Write numbers as JSON numbers in the shortest form of §3.3
+5. Omit object keys whose value is null, at every depth. A null inside an array stays `null`
+6. Compute `.hash` without `signature`, and `.content_hash` without `signature`,
+   `args_hash`, `previous_hash` and `previous_hashes` (§5)
 7. Compute SHA-256 over the UTF-8 bytes of the canonical form
+
+A conformant implementation MUST reject:
+1. `NaN` and infinities
+2. Integers that a 64-bit float cannot hold exactly
+3. Strings and keys with an unpaired UTF-16 surrogate
 
 A conformant implementation MUST NOT:
 1. Use locale-dependent string comparison for key sorting
-2. Use default JSON.stringify without key sorting
-3. Include whitespace in the output
-4. Serialize floats as JSON numbers (must be strings)
-5. Include integrity-layer fields in the hash payload
+2. Write a number as a string, or round it to a fixed number of decimals
+3. Escape characters that JSON does not require to be escaped, such as `<`, `&` or `é`
+4. Leave `previous_hash` out of `.hash`: that breaks the link to earlier tuples
 
 ## 10. Test Vectors
 
-The existing `conformance/test_vectors.jsonl` has 8 vectors. This spec requires
-expanding to at least 20 vectors covering:
-- Tuples with only Layer 1 fields
-- Tuples with Layer 2 governance fields
-- Tuples with Layer 3 domain fields
-- Tuples with Layer 4 integrity fields (hash excludes these)
-- Tuples with float values (verify string serialization)
-- Tuples with non-ASCII string values (verify raw UTF-8)
-- Tuples with nested objects (verify recursive key sorting)
-- Tuples with arrays (verify insertion order preserved)
-- Tuples with empty arrays
-- Tuples with null values (verify omission)
-- Tuples with boolean values
-- Tuples with mixed types
+`reference_impl/conformance_vectors.jsonl` holds the vectors. Each has the input
+tuple, its canonical JSON, its `.hash` and its `.content_hash`. Check all four
+reference implementations with `python reference_impl/cross_lang_verify.py`.
 
-Each vector includes the expected canonical JSON bytes and the expected SHA-256 hash.
+`conformance/test_vectors.jsonl` is a different set: it tests schema validation,
+not serialization.
 
 ## 11. Non-Goals
 

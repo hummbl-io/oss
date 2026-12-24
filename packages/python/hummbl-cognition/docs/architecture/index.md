@@ -248,9 +248,9 @@ strictly append-only and idempotent (`consolidator.py:11-16`):
 5. **Post** a new `convention` entry with `tags: ["consolidated", ...]` and
    `links` pointing at the source entry IDs (`consolidator.py:345-356`).
 
-A kill-switch gate (`_is_kill_switch_engaged`, `consolidator.py:88-101`) is
-checked before the run and before each LLM call; if engaged, consolidation
-aborts safely. The run is capped at `MAX_CONSOLIDATIONS_PER_RUN = 20`
+A kill-switch gate (`_kill_switch.py`) is checked before the run and before each
+LLM call; if engaged, consolidation aborts safely. It needs a signed state in
+`HUMMBL_STATE_DIR`: a state that is missing or cannot be verified counts as engaged. The run is capped at `MAX_CONSOLIDATIONS_PER_RUN = 20`
 (`consolidator.py:48`).
 
 ## Module dependency graph

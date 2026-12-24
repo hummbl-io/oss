@@ -5,7 +5,7 @@ system designed for multi-agent AI coordination. It gives independent agents a
 durable, shared, queryable record of what they have learned, decided, and
 corrected — without requiring a central server or a mutable database.
 
-This package (`hummbl-cognition`, v0.1.0, Python ≥ 3.11, Apache-2.0) implements
+This package (`hummbl-cognition`, v0.1.0, Python ≥ 3.11, MIT OR Apache-2.0) implements
 the protocol with a stdlib-only core: no third-party runtime dependencies are
 required for reading, writing, indexing, or validating the ledger.
 

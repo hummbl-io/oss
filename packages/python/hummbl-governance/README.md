@@ -11,7 +11,7 @@
 [![PyPI](https://img.shields.io/pypi/v/hummbl-governance)](https://pypi.org/project/hummbl-governance/)
 [![Python](https://img.shields.io/pypi/pyversions/hummbl-governance)](https://pypi.org/project/hummbl-governance/)
 [![Tests](https://img.shields.io/badge/public%20oss%20CI%20receipt-see%20public--claims.md-blue)](docs/public-claims.md)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](LICENSE)
 [![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)]()
 [![Last commit](https://img.shields.io/github/last-commit/hummbl-io/oss/main)](https://github.com/hummbl-io/oss/commits/main)
 
@@ -137,7 +137,7 @@ Every HUMMBL package ships a `governance.yml` file declaring its governance post
 package:
   name: hummbl-governance
   version: 1.6.0
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
 
 safety:
   kill_switch:
@@ -526,7 +526,7 @@ This package is part of the [HUMMBL](https://hummbl.io) cognitive AI architectur
 
 ## License
 
-Apache 2.0. Copyright 2026 HUMMBL.
+MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE). Copyright 2026 Reuben Bowlby.
 
 
 ---

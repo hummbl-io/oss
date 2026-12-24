@@ -1,18 +1,7 @@
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """Tests for mcp_sandbox.py — agent sandboxing MCP server."""
 
@@ -446,3 +435,8 @@ def test_sandbox_protocol_create_and_status(tmp_path):
     status_resp = next(r for r in responses if r.get("id") == 3)
     data = json.loads(status_resp["result"]["content"][0]["text"])
     assert data["active_sandboxes"] == 1
+
+
+def test_sandbox_status_says_the_circuit_breaker_is_not_in_use(basic_sandbox):
+    result = mcp_sandbox.handle_tool("sandbox_status", {"sandbox_id": basic_sandbox})
+    assert result["sandbox"]["circuit_breaker"] == "NOT_IN_USE"

@@ -387,6 +387,9 @@ def verify_sequence(
     - If ``require_genesis`` is True (default), ``tuples[0].previous_hash`` is None.
     - For every ``i >= 1``, ``tuples[i].verify_chain(tuples[i - 1].hash)`` is True.
 
+    Nothing in the sequence points at the last tuple, so a change to it goes
+    unnoticed here. Compare ``tuples[-1].hash`` with a copy kept elsewhere.
+
     Returns True for an empty sequence.
     Raises TypeError if any tuple in the sequence does not support chaining.
     """

@@ -1,5 +1,5 @@
-# Copyright 2024-2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """P40 DraftSweeper — tracks draft age and flags stale drafts for mandatory review."""
 

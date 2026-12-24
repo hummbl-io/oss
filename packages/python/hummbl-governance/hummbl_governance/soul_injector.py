@@ -1,5 +1,5 @@
-# Copyright 2024-2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """SOUL Injector — Load SOUL.md, resolve composition, generate system-prompt blocks.
 
 Given a SOUL.md file path, this module:

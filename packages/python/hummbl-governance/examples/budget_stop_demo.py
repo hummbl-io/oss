@@ -1,5 +1,5 @@
-# Copyright 2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Offline example: a cooperative runner obeys CostGovernor's DENY decision.
 
 Run from the package directory: python -m examples.budget_stop_demo

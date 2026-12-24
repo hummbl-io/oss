@@ -1,5 +1,5 @@
-# Copyright 2024-2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """Tests for verifier-only Ed25519 DelegationTokenManager, caveats/selectors/revocation,
 signing_method binding, and AuthProvider wiring in MutationGate (FW-GOV-DELEG-AUTH-01).

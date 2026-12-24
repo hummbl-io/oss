@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """hummbl-governance REST API server.
 
@@ -121,11 +110,11 @@ def init_services():
 
 
 def _compute_governance_score():
-    """Compute governance posture score (0-100)."""
+    """Compute governance posture score (0-100). An unused circuit breaker earns nothing."""
     score = 0
     if not _ks.engaged:
         score += 25
-    if _cb.state.name == "CLOSED":
+    if _cb.reported_state == "CLOSED":
         score += 25
     budget = _cg.check_budget_status()
     decision = getattr(budget, "decision", None)
@@ -208,7 +197,7 @@ class GovernanceHandler(BaseHTTPRequestHandler):
         self._json_response(
             {
                 "kill_switch": {"mode": status["mode"], "engaged": status["engaged"]},
-                "circuit_breaker": {"state": _cb.state.name, "failure_count": _cb.failure_count},
+                "circuit_breaker": {"state": _cb.reported_state, "failure_count": _cb.failure_count},
                 "cost_governor": {
                     "daily_spend": getattr(budget, "current_spend", 0),
                     "decision": (
@@ -228,7 +217,7 @@ class GovernanceHandler(BaseHTTPRequestHandler):
     def _get_circuit_breaker(self, params):
         self._json_response(
             {
-                "state": _cb.state.name,
+                "state": _cb.reported_state,
                 "failure_count": _cb.failure_count,
                 "success_count": getattr(_cb, "success_count", 0),
             }
@@ -265,9 +254,9 @@ class GovernanceHandler(BaseHTTPRequestHandler):
         status = _ks.get_status()
         self._json_response(
             {
-                "healthy": not status["engaged"] and _cb.state.name == "CLOSED",
+                "healthy": not status["engaged"] and _cb.reported_state in ("CLOSED", "NOT_IN_USE"),
                 "kill_switch": status["mode"],
-                "circuit_breaker": _cb.state.name,
+                "circuit_breaker": _cb.reported_state,
             }
         )
 

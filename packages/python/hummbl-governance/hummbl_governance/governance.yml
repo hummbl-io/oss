@@ -11,7 +11,7 @@
 package:
   name: hummbl-governance
   version: 1.6.0
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
   publisher: HUMMBL
   description: Governance primitives for AI agent orchestration
 
@@ -76,7 +76,7 @@ provenance:
   trusted_publishing: true
   testpypi_staging: true
   source_repo: https://github.com/hummbl-io/oss
-  license: Apache-2.0
+  license: MIT OR Apache-2.0
   supply_chain_risk: none
   dependencies: one first-party (hummbl-tuples>=0.2.2); zero third-party
   tests: 2463  # public oss CI passed on Python 3.13 (3 skipped); not a production-use count; not a 3.11–3.13 matrix

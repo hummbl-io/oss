@@ -12,6 +12,8 @@ hash chaining:
   transitively to the full ancestry).
 - ``canonical_content_hash(obj)``: Chain-independent SHA-256 excluding
   ``previous_hash``, ``args_hash``, and ``signature``.
+- ``canonical_hash_v1(record)`` and ``verify_sequence_v1(records)``: check records
+  written before 0.3.0, which used a different hash.
 """
 
 from __future__ import annotations
@@ -20,12 +22,16 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
+from itertools import pairwise
 from typing import Any
 
 SIGNATURE_ONLY_EXCLUDE: frozenset[str] = frozenset({"signature"})
 CONTENT_HASH_EXCLUDE: frozenset[str] = frozenset(
     {"previous_hash", "previous_hashes", "args_hash", "signature"}
 )
+CONTENT_HASH_V1_EXCLUDE: frozenset[str] = frozenset({"previous_hash", "args_hash", "signature"})
+
+
 def _reject_lone_surrogates(value: str) -> None:
     """Reject unpaired UTF-16 surrogates before UTF-8 encoding."""
     for ch in value:
@@ -35,12 +41,12 @@ def _reject_lone_surrogates(value: str) -> None:
 
 
 def _utf16_sort_key(key: str) -> bytes:
-    """Sort key matching RFC 8785 Ã‚Â§3.2.3 (UTF-16BE code-unit order)."""
+    """Sort key matching RFC 8785 §3.2.3 (UTF-16BE code-unit order)."""
     return key.encode("utf-16-be")
 
 
 def format_jcs_number(value: int | float) -> str:
-    """Format a finite number per RFC 8785 Â§3.2.2.3 (ECMAScript Number::toString).
+    """Format a finite number per RFC 8785 §3.2.2.3 (ECMAScript Number::toString).
 
     Integers use the same IEEE-754 binary64 representation as ECMAScript.
     Integers outside the binary64 exact-integer range are rejected rather than
@@ -116,16 +122,19 @@ def _encode_jcs(value: Any) -> str:
         _reject_lone_surrogates(value)
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, Mapping):
-        items: list[str] = []
-        for k in sorted(value.keys(), key=_utf16_sort_key):
+        for k in value:
             if not isinstance(k, str):
                 raise TypeError(f"JSON object keys must be str, got {type(k).__name__}")
+            _reject_lone_surrogates(k)
+        items: list[str] = []
+        for k in sorted(value, key=_utf16_sort_key):
             v = value[k]
             if v is None:
                 continue  # HUMMBL convention: omit null/absent object properties
             items.append(f"{json.dumps(k, ensure_ascii=False)}:{_encode_jcs(v)}")
         return "{" + ",".join(items) + "}"
-    if isinstance(value, Sequence):
+    # Raw bytes are sequences of ints, so they would silently become a list of numbers.
+    if isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray, memoryview)):
         return "[" + ",".join(_encode_jcs(item) for item in value) + "]"
     raise TypeError(f"Unsupported type for JCS canonicalization: {type(value).__name__}")
 
@@ -184,3 +193,42 @@ def canonical_content_hash(
     exclude = CONTENT_HASH_EXCLUDE if exclude_fields is None else exclude_fields
     cleaned = _strip_fields(obj, exclude)
     return sha256_hex(canonical_json(cleaned))
+
+
+def canonical_hash_v1(record: Mapping[str, Any]) -> str:
+    """Hash a saved record the way releases before 0.3.0 did. Only for checking old records.
+
+    Pass the record as it was loaded from JSON, not a rebuilt tuple: the old
+    rule hashed Python's own JSON text, where ``0.0`` and ``0`` differ.
+    """
+    kept = {k: v for k, v in record.items() if k not in CONTENT_HASH_V1_EXCLUDE}
+    return sha256_hex(
+        json.dumps(kept, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    )
+
+
+def verify_sequence_v1(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    require_genesis: bool = True,
+    last_hash: str | None = None,
+) -> bool:
+    """Check a chain of saved records written by a release before 0.3.0.
+
+    Each ``previous_hash`` must match the record before it. The old hash left
+    ``previous_hash`` out, so this proves less than ``verify_sequence``: a
+    changed link is caught only by its own neighbour.
+
+    Nothing in the chain points at the last record, so a change to it goes
+    unnoticed unless you pass ``last_hash``, its hash as recorded elsewhere.
+    """
+    if not records:
+        return last_hash is None
+    if last_hash is not None and canonical_hash_v1(records[-1]) != last_hash:
+        return False
+    if require_genesis and records[0].get("previous_hash") is not None:
+        return False
+    return all(
+        curr.get("previous_hash") == canonical_hash_v1(prev)
+        for prev, curr in pairwise(records)
+    )

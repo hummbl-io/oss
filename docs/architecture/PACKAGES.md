@@ -39,7 +39,7 @@ Tree versions and the nine listed live PyPI versions checked 2026-10-02 UTC. Mat
 | `hummbl-bif` | 1.0.1 | 1.0.1 | Batch Ingestion Framework. |
 | `hummbl-tuples` | 0.2.2 | 0.2.2 | Typed tuples. Empty `project_urls` on live metadata as of 2026-08-31. `0.2.2` renames VERUM→Krineia in README/spec; includes the 0.2.1 wheel-contents fix. |
 | `hummbl-bus` | 0.2.1 | 0.2.1 | TSV coordination bus. Published 0.2.1 has the canonical `python/hummbl-bus/v0.2.1` tag. The historical 0.2.0 missing-tag gap remains documented in `docs/operations/RELEASE.md`; future releases must follow its tag contract. |
-| `hummbl-cognition` | 0.2.0 | 0.2.0 | CLP + Open Brain. Live license field may still say MIT vs tree Apache-2.0. |
+| `hummbl-cognition` | 0.2.0 | 0.2.0 | CLP + Open Brain. PyPI archives may still say MIT; the tree is MIT OR Apache-2.0. |
 | `governed-compression` | 0.1.0 | 0.1.0 | Compression experiments. Live summary may still say "Private research surface". |
 | `hummbl` | 0.1.0 | 0.1.0 | Shipped 2026-08-25. |
 | `hummbl-kernel` | 0.1.0 | 0.1.0 | Shipped 2026-08-25. |

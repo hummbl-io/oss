@@ -1,5 +1,5 @@
-# Copyright 2026 HUMMBL
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Reuben Bowlby
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Render a captioned playback of a real offline demo run (Pillow + ffmpeg).
 
 Run python tools/render_budget_video.py --output NEW_DIRECTORY from the package root.

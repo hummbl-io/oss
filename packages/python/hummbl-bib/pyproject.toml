@@ -7,7 +7,7 @@ name = "hummbl-bib"
 version = "0.1.0"
 description = "Local-first federated epistemic bibliography resolver: WAL SQLite FTS5 L1 index, offline Retraction Watch, and swarm-safe open-API L2 fallback"
 readme = "README.md"
-license = {text = "Apache-2.0"}
+license = {text = "MIT OR Apache-2.0"}
 requires-python = ">=3.11"
 authors = [{ name = "HUMMBL", email = "dev@hummbl.io" }]
 keywords = [
@@ -28,6 +28,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

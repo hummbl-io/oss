@@ -1,18 +1,7 @@
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """Circuit Breaker -- Automatic failure detection and recovery.
 
@@ -20,6 +9,9 @@ Three states:
     CLOSED: Normal operation. Failures are counted.
     OPEN: Failure threshold exceeded. All calls rejected immediately.
     HALF_OPEN: Recovery timeout elapsed. One probe call allowed.
+
+A call that finishes after the breaker has changed state, or been reset, is ignored:
+its result says nothing about the service now.
 
 Usage:
     from hummbl_governance import CircuitBreaker, CircuitBreakerState
@@ -117,6 +109,7 @@ class CircuitBreaker:
         self._success_count = 0
         self._last_failure_time: float | None = None
         self._half_open_probe_in_flight = False
+        self._period = 0  # goes up at every state change and reset
         self._lock = threading.RLock()
 
     @property
@@ -133,7 +126,7 @@ class CircuitBreaker:
 
     @property
     def success_count(self) -> int:
-        """Total successful calls since last reset."""
+        """Successful calls counted since last reset."""
         with self._lock:
             return self._success_count
 
@@ -142,6 +135,19 @@ class CircuitBreaker:
         """Monotonic timestamp of the most recent failure, or None."""
         with self._lock:
             return self._last_failure_time
+
+    @property
+    def reported_state(self) -> str:
+        """State name for status reports, or NOT_IN_USE.
+
+        A breaker that has recorded no call since it was created or reset is
+        CLOSED, but that says nothing about the service it was meant to watch.
+        """
+        with self._lock:
+            state = self._effective_state()
+            if state == CircuitBreakerState.CLOSED and not (self._success_count or self._failure_count):
+                return "NOT_IN_USE"
+            return state.name
 
     def call(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         """Execute *fn* through the circuit breaker.
@@ -153,9 +159,12 @@ class CircuitBreaker:
             Exception: Any exception raised by *fn*.
         """
         with self._lock:
-            effective = self._effective_state()
+            if self._effective_state() == CircuitBreakerState.HALF_OPEN:
+                self._transition(CircuitBreakerState.HALF_OPEN)
 
-            if effective == CircuitBreakerState.OPEN:
+            # The callback of that change may have reset the breaker or used it, so
+            # decide from the state it left behind.
+            if self._state == CircuitBreakerState.OPEN:
                 raise CircuitBreakerOpen(
                     f"Circuit breaker is open (failures={self._failure_count}, "
                     f"recovery_timeout={self._recovery_timeout}s)",
@@ -164,9 +173,7 @@ class CircuitBreaker:
                     recovery_timeout=self._recovery_timeout,
                 )
 
-            if effective == CircuitBreakerState.HALF_OPEN:
-                if self._state == CircuitBreakerState.OPEN:
-                    self._transition(CircuitBreakerState.HALF_OPEN)
+            if self._state == CircuitBreakerState.HALF_OPEN:
                 if self._half_open_probe_in_flight:
                     raise CircuitBreakerOpen(
                         "Circuit breaker half-open probe already in progress",
@@ -175,22 +182,26 @@ class CircuitBreaker:
                         recovery_timeout=self._recovery_timeout,
                     )
                 self._half_open_probe_in_flight = True
+            period = self._period
 
         try:
             result = fn(*args, **kwargs)
         except Exception:
             with self._lock:
-                self._record_failure()
+                if period == self._period:
+                    self._record_failure()
             raise
         except BaseException:
             # ponytail: KeyboardInterrupt/SystemExit are not failures, but the
             # half-open probe flag must be cleared so the breaker is not stuck.
             with self._lock:
-                self._half_open_probe_in_flight = False
+                if period == self._period:
+                    self._half_open_probe_in_flight = False
             raise
 
         with self._lock:
-            self._record_success()
+            if period == self._period:
+                self._record_success()
 
         return result
 
@@ -198,6 +209,7 @@ class CircuitBreaker:
         """Manually reset the breaker to CLOSED state."""
         with self._lock:
             old_state = self._effective_state()
+            self._period += 1
             self._failure_count = 0
             self._success_count = 0
             self._last_failure_time = None
@@ -246,6 +258,7 @@ class CircuitBreaker:
         if old_state == new_state:
             return
         self._state = new_state
+        self._period += 1
         self._fire_callback(old_state, new_state)
 
     def _fire_callback(

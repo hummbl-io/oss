@@ -32,12 +32,13 @@ scopes:
     canonical_repo: hummbl-io/bif  # internal repo — fleet members only
     canonical_ref: main
     edition: sanitized
-    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0"
+    license_boundary: "repo LicenseRef-Proprietary -> public MIT OR Apache-2.0"
     status: scoped
     surface: [bif_cli.py, mcp_server.py, governance.yml, tests/, examples/,
               templates/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md, README.md,
-             CHANGELOG.md, LICENSE, .gitignore, MANIFEST.in,
+             CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, .gitignore, MANIFEST.in,
              requirements-build.lock, FRAMEWORK.md, USE_CASES.md,
              MOBILE_USE_CASES.md]
     repo_internal_candidates: []
@@ -51,12 +52,13 @@ scopes:
     canonical_repo: hummbl-io/base120  # internal repo — fleet members only
     canonical_ref: main
     edition: sanitized
-    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0"
+    license_boundary: "repo LicenseRef-Proprietary -> public MIT OR Apache-2.0"
     status: scoped
     surface: [base120/, artifacts/, docs/, examples/, registries/,
               schemas/, scripts/, tests/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md, README.md,
-             CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, NOTICE, .gitignore,
              .pre-commit-config.yaml, Makefile, DOCTRINE.md,
              CODE_OF_CONDUCT.md, CONTRIBUTING.md, llms.txt,
              Base120_Canonical_Model_Registry.yaml,
@@ -80,11 +82,12 @@ scopes:
     canonical_repo: hummbl-io/hummbl-bus  # internal repo — fleet members only
     canonical_ref: main
     edition: sanitized
-    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0"
+    license_boundary: "repo LicenseRef-Proprietary -> public MIT OR Apache-2.0"
     status: scoped
     surface: [src/, tests/, docs/, examples/, scripts/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
-             README.md, CHANGELOG.md, LICENSE, .gitignore, .gitattributes,
+             README.md, CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, .gitignore, .gitattributes,
              requirements-build.lock, requirements.lock]
     never_publish:
       - src/hummbl_bus/operator_console.py
@@ -108,11 +111,12 @@ scopes:
     canonical_repo: hummbl-io/hummbl-cognition  # internal repo — fleet members only
     canonical_ref: main
     edition: sanitized
-    license_boundary: "repo LicenseRef-Proprietary -> public Apache-2.0; PyPI archives carry MIT (see repo docs/release-scope-0.1.0.md)"
+    license_boundary: "repo LicenseRef-Proprietary -> public MIT OR Apache-2.0; PyPI archives carry MIT (see repo docs/release-scope-0.1.0.md)"
     status: scoped
     surface: [src/, tests/, docs/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
-             README.md, CHANGELOG.md, LICENSE, .gitignore,
+             README.md, CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, .gitignore,
              .pre-commit-config.yaml, requirements-build.lock,
              requirements.lock]
     never_publish:
@@ -122,6 +126,8 @@ scopes:
       OWNER RULING 2026-12-15: boundary confirmed — repo source
       proprietary, public editions Apache-2.0. PyPI 0.0.1/0.1.0 MIT
       archives are historical artifacts, not the current license.
+      Later owner decision 2026-12-18 (SF-036): public editions are
+      MIT OR Apache-2.0.
       arsi_checkin.py exists only in the public edition (already
       published — grandfathered). _state//build/ are untracked local
       residue, not committed.
@@ -177,13 +183,14 @@ scopes:
     canonical_repo: null
     canonical_ref: oss-main
     edition: oss-canonical
-    license_boundary: "repo (archived-candidate) LicenseRef-Proprietary; public tree Apache-2.0"
+    license_boundary: "repo (archived-candidate) LicenseRef-Proprietary; public tree MIT OR Apache-2.0"
     status: oss-canonical
     surface: [hummbl_tuples/, tests/, docs/, examples/, schemas/,
               conformance/, reference_impl/, registry/, adrs/,
               governance/, research_notes/, scripts/, tools/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
-             README.md, CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             README.md, CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, NOTICE, .gitignore,
              .coveragerc, Makefile, SCIENTIFIC_GROUNDING.md,
              requirements-build.lock]
     repo_internal_candidates: []
@@ -198,11 +205,12 @@ scopes:
     canonical_repo: null
     canonical_ref: oss-main
     edition: oss-canonical
-    license_boundary: "repo (archived-candidate) Proprietary; public tree Apache-2.0"
+    license_boundary: "repo (archived-candidate) Proprietary; public tree MIT OR Apache-2.0"
     status: oss-canonical
     surface: [hummbl_kernel/, tests/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,
-             README.md, CHANGELOG.md, LICENSE, NOTICE, .gitignore,
+             README.md, CHANGELOG.md, LICENSE, LICENSE-APACHE,
+             LICENSE-MIT, NOTICE, .gitignore,
              CONTRIBUTING.md, requirements-build.lock]
     repo_internal_candidates: []
     hygiene: []

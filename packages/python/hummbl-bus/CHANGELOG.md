@@ -20,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (Restored at HEAD after server rewrite; closes #475).
 
 ### Changed
+- **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 - `lane_classifier`: triadic LLL routing (`classify_triadic` returns -1 LOOP,
   0 LATTICE, +1 LADDER). Binary `classify_message` stays as the wrapper
   (LOOP and LADDER map to foreground, LATTICE to background). Harvested from

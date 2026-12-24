@@ -9,7 +9,7 @@ on the last, produces layered understanding that unordered reading does not.
 Work proceeds in four phases (Foundation, then progressively deeper batches),
 with each batch validated before the next begins.
 
-- Apache-2.0
+- MIT OR Apache-2.0
 - Python >= 3.11, stdlib only
 
 ## Install

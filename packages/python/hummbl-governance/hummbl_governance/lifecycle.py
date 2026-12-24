@@ -1,18 +1,7 @@
-# Copyright 2024-2026 HUMMBL
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2024-2026 Reuben Bowlby
+# Licensed under the MIT License or the Apache License 2.0, at your option.
+# See LICENSE-MIT and LICENSE-APACHE.
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 """Governance Lifecycle -- NIST AI RMF orchestrator composing existing modules.
 
@@ -210,9 +199,9 @@ class GovernanceLifecycle:
         """Check circuit breaker state. Returns denial or None."""
         if self._cb is None:
             return None
-        cb_state = self._cb.state
-        checks["circuit_breaker"] = cb_state.name
-        if cb_state == CircuitBreakerState.OPEN:
+        cb_state = self._cb.reported_state
+        checks["circuit_breaker"] = cb_state
+        if cb_state == CircuitBreakerState.OPEN.name:
             return AuthorizationDecision(False, "circuit_breaker:OPEN", checks)
         return None
 
@@ -344,9 +333,9 @@ class GovernanceLifecycle:
             checks["health_duration_ms"] = report.duration_ms
 
         # Manage
-        cb_state = "CLOSED"
+        cb_state = "NOT_IN_USE"
         if self._cb is not None:
-            cb_state = self._cb.state.name
+            cb_state = self._cb.reported_state
             checks["circuit_breaker_failure_count"] = self._cb.failure_count
 
         return GovernanceStatus(
