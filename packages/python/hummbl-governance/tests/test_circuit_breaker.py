@@ -283,3 +283,40 @@ class TestResultsFromAnEarlierPeriod:
         self.cb._recovery_timeout = 60.0
         end()
         assert self.cb.state == CircuitBreakerState.OPEN
+
+
+class TestCallbackUsesTheBreaker:
+    """The callback for the move to HALF_OPEN runs before the probe, on the same thread."""
+
+    def _breaker(self, action):
+        """A tripped breaker whose callback runs *action* once, on the move to HALF_OPEN."""
+        pending = [action]
+
+        def on_change(_old, new):
+            if new == CircuitBreakerState.HALF_OPEN and pending:
+                pending.pop()(cb)
+
+        cb = CircuitBreaker(failure_threshold=1, recovery_timeout=0.0, on_state_change=on_change)
+        with pytest.raises(RuntimeError):
+            cb.call(_failing_fn)
+        return cb
+
+    def test_reset_in_callback_does_not_block_later_probes(self):
+        cb = self._breaker(lambda breaker: breaker.reset())
+        assert cb.call(lambda: "first") == "first"
+        with pytest.raises(RuntimeError):
+            cb.call(_failing_fn)
+        assert cb.call(lambda: "probe") == "probe"
+        assert cb.state == CircuitBreakerState.CLOSED
+
+    def test_failed_probe_in_callback_keeps_the_breaker_open(self):
+        def probe(breaker):
+            with pytest.raises(RuntimeError):
+                breaker.call(_failing_fn)
+
+        cb = self._breaker(probe)
+        ran = []
+        with pytest.raises(CircuitBreakerOpen):
+            cb.call(ran.append, 1)
+        assert not ran
+        assert cb.call(lambda: "next probe") == "next probe"

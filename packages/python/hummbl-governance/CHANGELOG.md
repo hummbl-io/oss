@@ -13,6 +13,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Circuit breaker ignores results from an earlier period:** a slow call that began
   before the breaker tripped could finish during recovery and close the breaker before
   the probe had answered, or push recovery later. Such results no longer count.
+- **Circuit breaker state-change callback may use the breaker:** calling `reset()` from the
+  callback for the move to HALF_OPEN could block every later recovery probe. A probe that
+  failed inside that callback did not stop the call that was waiting.
 
 ## [1.6.0] — 2026-12-20
 

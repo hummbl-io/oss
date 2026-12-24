@@ -157,9 +157,12 @@ class CircuitBreaker:
             Exception: Any exception raised by *fn*.
         """
         with self._lock:
-            effective = self._effective_state()
+            if self._effective_state() == CircuitBreakerState.HALF_OPEN:
+                self._transition(CircuitBreakerState.HALF_OPEN)
 
-            if effective == CircuitBreakerState.OPEN:
+            # The callback of that change may have reset the breaker or used it, so
+            # decide from the state it left behind.
+            if self._state == CircuitBreakerState.OPEN:
                 raise CircuitBreakerOpen(
                     f"Circuit breaker is open (failures={self._failure_count}, "
                     f"recovery_timeout={self._recovery_timeout}s)",
@@ -168,9 +171,7 @@ class CircuitBreaker:
                     recovery_timeout=self._recovery_timeout,
                 )
 
-            if effective == CircuitBreakerState.HALF_OPEN:
-                if self._state == CircuitBreakerState.OPEN:
-                    self._transition(CircuitBreakerState.HALF_OPEN)
+            if self._state == CircuitBreakerState.HALF_OPEN:
                 if self._half_open_probe_in_flight:
                     raise CircuitBreakerOpen(
                         "Circuit breaker half-open probe already in progress",
