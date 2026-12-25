@@ -81,9 +81,17 @@ class OpenBrainState:
         self.index = BM25Index()
         self.retriever = OpenBrainRetriever(state_dir=state_dir, index=self.index)
         self.ledger_path = ledger_path
+        if state_dir is not None:
+            self._index_path: Path | None = self.retriever._cognition_dir() / "index.json"
+        elif ledger_path is not None:
+            self._index_path = Path(ledger_path).parent / "index.json"
+        else:
+            self._index_path = None
         resolved_state_dir = Path(state_dir) if state_dir else None
         if resolved_state_dir is None:
             self.bus_path = None
+        elif resolved_state_dir.name.casefold() == "_state":
+            self.bus_path = str(resolved_state_dir / "coordination" / "messages.tsv")
         else:
             self.bus_path = str(
                 resolved_state_dir / "_state" / "coordination" / "messages.tsv"
@@ -91,6 +99,7 @@ class OpenBrainState:
         self.started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.request_count = 0
         self.lock = threading.Lock()
+        self._reindex_lock = threading.Lock()
         self._ledger_sig: tuple[int, int] | None = None
 
         # Build index on startup
@@ -107,26 +116,36 @@ class OpenBrainState:
     def _reindex(self) -> int:
         """Rebuild the index from the ledger and swap it in atomically.
 
-        Builds a replacement BM25Index off to the side so in-flight searches
-        keep serving the previous index until the swap completes.
+        Serializes concurrent rebuilds via ``_reindex_lock`` while building a
+        replacement BM25Index off to the side so in-flight searches keep
+        serving the previous index until the swap completes.
         """
-        new_index = BM25Index()
-        count = new_index.build(ledger_path=self.ledger_path)
-        # build() does not clear stigmergic counters; carry them over so a
-        # replacement index does not reset retrieval history.
-        new_index.retrieval_counts = dict(self.index.retrieval_counts)
-        new_index.retrieval_last_at = dict(self.index.retrieval_last_at)
-        # Try to save index
-        try:
-            new_index.save()
-        except (OSError, RuntimeError) as e:
-            logger.warning("Could not save index: %s", e)
-        with self.lock:
-            self.index = new_index
-            self.retriever.index = new_index
-            self.retriever._index_loaded = True
-            self._ledger_sig = self._ledger_signature()
-        return count
+        with self._reindex_lock:
+            new_index = BM25Index(self._index_path)
+            count = new_index.build(ledger_path=self.ledger_path)
+            # build() does not clear stigmergic counters; carry them over so a
+            # replacement index does not reset retrieval history.
+            with self.lock:
+                new_index.retrieval_counts = dict(self.index.retrieval_counts)
+                new_index.retrieval_last_at = dict(self.index.retrieval_last_at)
+            # Try to save index
+            try:
+                new_index.save(self._index_path)
+            except (OSError, RuntimeError) as e:
+                logger.warning("Could not save index: %s", e)
+            with self.lock:
+                # Merge any retrieval counts recorded while the rebuild ran.
+                for eid, cnt in self.index.retrieval_counts.items():
+                    if cnt > new_index.retrieval_counts.get(eid, 0):
+                        new_index.retrieval_counts[eid] = cnt
+                for eid, ts in self.index.retrieval_last_at.items():
+                    if ts > new_index.retrieval_last_at.get(eid, ""):
+                        new_index.retrieval_last_at[eid] = ts
+                self.index = new_index
+                self.retriever.index = new_index
+                self.retriever._index_loaded = True
+                self._ledger_sig = self._ledger_signature()
+            return count
 
     def search(self, params: dict[str, Any]) -> list[dict[str, Any]]:
         """Execute a search."""

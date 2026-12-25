@@ -342,7 +342,7 @@ class LedgerEntry:
         if self.assurance_level is not None:
             if self.assurance_level not in {e.value for e in AssuranceLevel}:
                 raise ValueError(f"Invalid assurance_level: {self.assurance_level!r}")
-        if self.supersedes is not None and not self.supersedes.startswith("clp-"):
+        if self.supersedes is not None and not _is_valid_id(self.supersedes):
             raise ValueError(f"supersedes must be a valid CLP ID: {self.supersedes!r}")
         if len(self.links) > 20:
             raise ValueError(f"Maximum 20 links, got {len(self.links)}")

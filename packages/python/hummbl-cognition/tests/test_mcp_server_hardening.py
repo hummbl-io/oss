@@ -38,7 +38,10 @@ def test_ledger_stats_and_reindex_skip_non_object_jsonl_lines(
     index = tmp_path / "index.json"
     ledger.write_text(
         '[]\nnull\n"bad"\n123\n{corrupt\n'
-        '{"agent": "agy", "entry_type": "lesson", "title": "ok", "content": "body", "tags": ["a"]}\n',
+        '{"id": "clp-0123456789ab", "timestamp": "2026-07-13T10:00:00Z", '
+        '"agent": "agy", "vendor": "google", "model": "test-model", '
+        '"type": "lesson", "scope": "project", "content": "body", '
+        '"content_hash": "0", "tags": ["a"]}\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(mcp_server, "LEDGER_DIR", tmp_path)
@@ -52,6 +55,11 @@ def test_ledger_stats_and_reindex_skip_non_object_jsonl_lines(
     reidx = mcp_server.handle_tool("reindex", {})
     assert reidx["reindexed"] is True
     assert reidx["entries_indexed"] == 1
+    assert reidx["built_at"]
+
+    search = mcp_server.handle_tool("ledger_search", {"query": "body"})
+    assert search["count"] == 1
+    assert search["results"][0]["doc_id"] == "clp-0123456789ab"
 
 
 def test_ledger_query_passes_bounded_limit_to_reader(tmp_path: Path, monkeypatch) -> None:

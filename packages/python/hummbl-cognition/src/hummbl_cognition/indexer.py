@@ -167,6 +167,55 @@ def _resolve_index_path(override: str | Path | None = None) -> Path:
     return DEFAULT_INDEX_PATH
 
 
+_INDEX_HEADER_FAST_PATH_MIN_BYTES = 65_536
+_INDEX_HEADER_PEEK_BYTES = 4096
+_STATS_PREFIX = '{"stats":'
+
+
+def _peek_existing_index_header(index_path: Path) -> tuple[bool, int] | None:
+    """Fast-path header inspection for large BM25Index files.
+
+    Avoids parsing multi-megabyte JSON files on every save when the existing
+    file starts with the exact envelope emitted by ``BM25Index.save()``
+    (``{"stats":{...},"inverted_index":{...``). Returns ``(True, entry_count)``
+    when the header matches cleanly, or ``None`` to fall back to a full
+    ``json.loads()`` check.
+    """
+    try:
+        file_size = index_path.stat().st_size
+        if file_size < _INDEX_HEADER_FAST_PATH_MIN_BYTES:
+            return None
+        with open(index_path, "rb") as handle:
+            prefix = handle.read(_INDEX_HEADER_PEEK_BYTES).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+    if not prefix.startswith(_STATS_PREFIX):
+        return None
+    try:
+        stats, end = json.JSONDecoder().raw_decode(prefix, len(_STATS_PREFIX))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(stats, dict):
+        return None
+    tail = prefix[end:].lstrip()
+    if not tail.startswith(","):
+        return None
+    after_comma = tail[1:].lstrip()
+    if not after_comma.startswith('"inverted_index"'):
+        return None
+    after_key = after_comma[len('"inverted_index"') :].lstrip()
+    if not after_key.startswith(":"):
+        return None
+    if not after_key[1:].lstrip().startswith("{"):
+        return None
+    try:
+        existing_count = int(stats.get("entry_count", 0))
+    except (TypeError, ValueError):
+        existing_count = 0
+    return (True, existing_count)
+
+
 class BM25Index:
     """BM25 inverted term index over ledger entries.
 
@@ -491,35 +540,44 @@ class BM25Index:
         index_path = _resolve_index_path(path or self.index_path)
 
         if not allow_shrink and index_path.exists():
-            try:
-                existing = json.loads(index_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError, ValueError):
+            fast_header = _peek_existing_index_header(index_path)
+            if fast_header is not None and fast_header[1] <= self.entry_count:
+                # Header confirms our own BM25Index envelope and non-shrinking
+                # count; skip full multi-MB JSON deserialization.
                 existing = None
-            if existing is not None and (
-                not isinstance(existing, dict)
-                or not isinstance(existing.get("inverted_index"), dict)
-            ):
-                raise RuntimeError(
-                    f"refusing to overwrite index at {index_path}: file has "
-                    "an unrecognized schema (no 'inverted_index'), likely "
-                    "written by another tool; pass allow_shrink=True to "
-                    "force the replacement"
-                )
-            if isinstance(existing, dict):
-                try:
-                    existing_count = int(
-                        existing.get("stats", {}).get("entry_count", 0)
-                    )
-                except (TypeError, ValueError):
-                    existing_count = 0
+                skip_full_check = True
             else:
-                existing_count = 0
-            if existing_count > self.entry_count:
-                raise RuntimeError(
-                    f"refusing to shrink index at {index_path}: existing "
-                    f"entry_count={existing_count} > new entry_count="
-                    f"{self.entry_count} (pass allow_shrink=True to force)"
-                )
+                skip_full_check = False
+            if not skip_full_check:
+                try:
+                    existing = json.loads(index_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError, ValueError):
+                    existing = None
+                if existing is not None and (
+                    not isinstance(existing, dict)
+                    or not isinstance(existing.get("inverted_index"), dict)
+                ):
+                    raise RuntimeError(
+                        f"refusing to overwrite index at {index_path}: file has "
+                        "an unrecognized schema (no 'inverted_index'), likely "
+                        "written by another tool; pass allow_shrink=True to "
+                        "force the replacement"
+                    )
+                if isinstance(existing, dict):
+                    try:
+                        existing_count = int(
+                            existing.get("stats", {}).get("entry_count", 0)
+                        )
+                    except (TypeError, ValueError):
+                        existing_count = 0
+                else:
+                    existing_count = 0
+                if existing_count > self.entry_count:
+                    raise RuntimeError(
+                        f"refusing to shrink index at {index_path}: existing "
+                        f"entry_count={existing_count} > new entry_count="
+                        f"{self.entry_count} (pass allow_shrink=True to force)"
+                    )
 
         index_path.parent.mkdir(parents=True, exist_ok=True)
 

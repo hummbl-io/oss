@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import stat
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,57 @@ MEMORY_MD_STORES: tuple[tuple[str, str, str], ...] = (
 _GROK_EXCLUDED_DIRS: frozenset[str] = frozenset({"observations", "_inbox", "archive"})
 _GROK_EXCLUDED_DIR_PREFIXES: tuple[str, ...] = ("batch_dream_",)
 
+_FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+
+# Thread-safe bounded mtime/size-keyed cache for MEMORY.md file text & tokens.
+# Keyed by (resolved_path_str, st_mtime_ns, st_size) so any edit immediately
+# invalidates the entry while avoiding repeated disk reads and tokenization.
+_MEMORY_MD_CACHE_MAX = 4096
+_MEMORY_MD_CACHE_LOCK = threading.Lock()
+_MEMORY_MD_FILE_CACHE: dict[tuple[str, int, int], tuple[str, frozenset[str]]] = {}
+
+
+def clear_memory_md_cache() -> None:
+    """Clear the in-memory MEMORY.md file text and token cache."""
+    with _MEMORY_MD_CACHE_LOCK:
+        _MEMORY_MD_FILE_CACHE.clear()
+
+
+def _is_reparse_or_symlink(st: os.stat_result) -> bool:
+    """Return True if *st* (from lstat) is a symlink or platform reparse point."""
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    if _FILE_ATTRIBUTE_REPARSE_POINT and (
+        getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        return True
+    return False
+
+
+def _read_cached_memory_file(
+    memory_file: Path,
+    resolved: Path,
+    mtime_ns: int,
+    size: int,
+) -> tuple[str, frozenset[str]] | None:
+    """Read and tokenize a memory note with (resolved_path, mtime_ns, size) caching."""
+    cache_key = (str(resolved), mtime_ns, size)
+    with _MEMORY_MD_CACHE_LOCK:
+        cached = _MEMORY_MD_FILE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        text = memory_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    tokens = frozenset(tokenize(text[:3000]))
+    value = (text, tokens)
+    with _MEMORY_MD_CACHE_LOCK:
+        if len(_MEMORY_MD_FILE_CACHE) >= _MEMORY_MD_CACHE_MAX:
+            _MEMORY_MD_FILE_CACHE.pop(next(iter(_MEMORY_MD_FILE_CACHE)))
+        _MEMORY_MD_FILE_CACHE[cache_key] = value
+    return value
+
 
 def _matches_recursive_pattern(rel_parts: tuple[str, ...], pattern: str) -> bool:
     """Match a relative path's parts against a POSIX glob pattern containing ``**``."""
@@ -78,7 +130,7 @@ def _matches_recursive_pattern(rel_parts: tuple[str, ...], pattern: str) -> bool
     return True
 
 
-def _iter_store_memory_files(
+def _iter_store_memory_entries(
     root: Path,
     pattern: str,
     *,
@@ -86,11 +138,13 @@ def _iter_store_memory_files(
     exclude_dirs: frozenset[str] = frozenset(),
     exclude_prefixes: tuple[str, ...] = (),
     seen_resolved: set[Path] | None = None,
-) -> list[Path]:
-    """Enumerate regular files under *root* matching *pattern* within the root boundary.
+) -> list[tuple[Path, Path, int, int]]:
+    """Enumerate regular files under *root* matching *pattern* with stat metadata.
 
-    Uses ``os.walk(..., followlinks=False)`` for recursive patterns so symlinked
-    directories and excluded raw intermediate subtrees are pruned before descent.
+    Returns ``(candidate_path, resolved_path, mtime_ns, size)`` tuples.
+    Uses ``os.scandir`` with ``follow_symlinks=False`` so symlinked/junctioned
+    directories and excluded raw intermediate subtrees are pruned before descent,
+    and regular non-reparse files avoid per-file handle opens for ``resolve()``.
     Every candidate's resolved path must remain within *root* (and *boundary*
     when provided, blocking symlinked store roots that escape the home directory).
     """
@@ -108,52 +162,134 @@ def _iter_store_memory_files(
             return []
 
     seen = seen_resolved if seen_resolved is not None else set()
-    candidates: list[Path] = []
+    matched: list[tuple[Path, Path, int, int]] = []
+
+    def _record_symlink_file(candidate: Path) -> None:
+        try:
+            if not candidate.is_file():
+                return
+            resolved = candidate.resolve(strict=True)
+            st = resolved.stat()
+        except (OSError, RuntimeError):
+            return
+        if not stat.S_ISREG(st.st_mode):
+            return
+        if not resolved.is_relative_to(root_resolved):
+            return
+        if resolved in seen:
+            return
+        seen.add(resolved)
+        matched.append((candidate, resolved, st.st_mtime_ns, st.st_size))
 
     if "**" in pattern:
-        try:
-            for dirpath, dirnames, filenames in os.walk(
-                root, followlinks=False, onerror=lambda _exc: None
-            ):
-                current = Path(dirpath)
-                dirnames[:] = sorted(
-                    d
-                    for d in dirnames
-                    if d not in exclude_dirs
-                    and not any(d.startswith(p) for p in exclude_prefixes)
-                    and not (current / d).is_symlink()
-                )
-                for fname in sorted(filenames):
-                    candidate = current / fname
-                    try:
-                        rel_parts = candidate.relative_to(root).parts
-                    except ValueError:
+
+        def _walk_dir(current: Path, rel_prefix: tuple[str, ...]) -> None:
+            try:
+                with os.scandir(current) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except OSError:
+                return
+            for entry in entries:
+                try:
+                    lst = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if _is_reparse_or_symlink(lst):
+                    if stat.S_ISDIR(lst.st_mode):
                         continue
+                    rel_parts = rel_prefix + (entry.name,)
                     if _matches_recursive_pattern(rel_parts, pattern):
-                        candidates.append(candidate)
+                        _record_symlink_file(Path(entry.path))
+                elif stat.S_ISDIR(lst.st_mode):
+                    name = entry.name
+                    if name in exclude_dirs or any(
+                        name.startswith(p) for p in exclude_prefixes
+                    ):
+                        continue
+                    _walk_dir(Path(entry.path), rel_prefix + (name,))
+                elif stat.S_ISREG(lst.st_mode):
+                    rel_parts = rel_prefix + (entry.name,)
+                    if _matches_recursive_pattern(rel_parts, pattern):
+                        resolved = root_resolved.joinpath(*rel_parts)
+                        if resolved not in seen:
+                            seen.add(resolved)
+                            matched.append(
+                                (Path(entry.path), resolved, lst.st_mtime_ns, lst.st_size)
+                            )
+
+        _walk_dir(root, ())
+    elif "/" not in pattern and "\\" not in pattern:
+        try:
+            with os.scandir(root) as it:
+                entries = sorted(it, key=lambda e: e.name)
         except OSError:
             return []
+        for entry in entries:
+            if not fnmatch.fnmatch(entry.name, pattern):
+                continue
+            try:
+                lst = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            candidate = Path(entry.path)
+            if _is_reparse_or_symlink(lst):
+                if stat.S_ISDIR(lst.st_mode):
+                    continue
+                _record_symlink_file(candidate)
+            elif stat.S_ISREG(lst.st_mode):
+                resolved = root_resolved / entry.name
+                if resolved not in seen:
+                    seen.add(resolved)
+                    matched.append((candidate, resolved, lst.st_mtime_ns, lst.st_size))
     else:
         try:
             candidates = sorted(root.glob(pattern))
         except OSError:
             return []
-
-    matched: list[Path] = []
-    for candidate in candidates:
-        try:
-            if not candidate.is_file():
+        for candidate in candidates:
+            try:
+                lst = os.lstat(candidate)
+            except OSError:
                 continue
-            resolved = candidate.resolve(strict=True)
-        except (OSError, RuntimeError):
-            continue
-        if not resolved.is_relative_to(root_resolved):
-            continue
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        matched.append(candidate)
+            if _is_reparse_or_symlink(lst):
+                if stat.S_ISDIR(lst.st_mode):
+                    continue
+                _record_symlink_file(candidate)
+            elif stat.S_ISREG(lst.st_mode):
+                try:
+                    resolved = candidate.resolve(strict=True)
+                except (OSError, RuntimeError):
+                    continue
+                if not resolved.is_relative_to(root_resolved):
+                    continue
+                if resolved not in seen:
+                    seen.add(resolved)
+                    matched.append((candidate, resolved, lst.st_mtime_ns, lst.st_size))
+
     return matched
+
+
+def _iter_store_memory_files(
+    root: Path,
+    pattern: str,
+    *,
+    boundary: Path | None = None,
+    exclude_dirs: frozenset[str] = frozenset(),
+    exclude_prefixes: tuple[str, ...] = (),
+    seen_resolved: set[Path] | None = None,
+) -> list[Path]:
+    """Enumerate regular files under *root* matching *pattern* within the root boundary."""
+    return [
+        candidate
+        for candidate, _resolved, _mtime_ns, _size in _iter_store_memory_entries(
+            root,
+            pattern,
+            boundary=boundary,
+            exclude_dirs=exclude_dirs,
+            exclude_prefixes=exclude_prefixes,
+            seen_resolved=seen_resolved,
+        )
+    ]
 # The bus pool is a bounded view of cached evidence, never a live bus query.
 _BUS_CACHE_MAX_BYTES = 1024 * 1024
 _BUS_CACHE_MAX_LINES = 200
@@ -175,14 +311,14 @@ def _estimate_tokens(text: str) -> int:
 
 
 def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
-    """Resolve all valid state directories."""
-    dirs = []
+    """Resolve all valid state directories (deduplicated, preserving order)."""
+    candidates: list[Path] = []
     if override:
-        dirs.append(Path(override))
+        candidates.append(Path(override))
 
     env_path = os.environ.get("HUMMBL_COGNITION_STATE")
     if env_path:
-        dirs.append(Path(env_path))
+        candidates.append(Path(env_path))
 
     try:
         import subprocess
@@ -198,12 +334,12 @@ def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
             # 1. Project-level root state
             root_state = root_path / "_state"
             if root_state.exists():
-                dirs.append(root_state)
+                candidates.append(root_state)
 
             # 2. Package-level internal state
             internal_state = root_path / "src" / "hummbl_cognition" / "_state"
-            if internal_state.exists() and internal_state not in dirs:
-                dirs.append(internal_state)
+            if internal_state.exists():
+                candidates.append(internal_state)
     except (
         subprocess.CalledProcessError,
         FileNotFoundError,
@@ -212,8 +348,19 @@ def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
         pass
 
     # Fallback
-    if not dirs:
-        dirs.append(Path("_state"))
+    if not candidates:
+        candidates.append(Path("_state"))
+
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    for path in candidates:
+        try:
+            key = os.path.normcase(str(path.resolve()))
+        except OSError:
+            key = os.path.normcase(os.path.abspath(str(path)))
+        if key not in seen:
+            seen.add(key)
+            dirs.append(path)
 
     return dirs
 
@@ -381,14 +528,18 @@ class OpenBrainRetriever:
         # Diagnostics for the most recent search, including pools with no hits.
         self.source_diagnostics: dict[str, dict[str, Any]] = {}
 
+    def _cognition_dir(self) -> Path:
+        """Return the cognition subdirectory under primary_state_dir without double-nesting."""
+        cognition_dir = self.primary_state_dir
+        if cognition_dir.name.casefold() != "cognition":
+            cognition_dir = cognition_dir / "cognition"
+        return cognition_dir
+
     def ensure_index(self, ledger_path: str | Path | None = None) -> None:
         """Load or build the index."""
         if self._index_loaded:
             return
-        cognition_dir = self.primary_state_dir
-        if cognition_dir.name.casefold() != "cognition":
-            cognition_dir = cognition_dir / "cognition"
-        index_path = cognition_dir / "index.json"
+        index_path = self._cognition_dir() / "index.json"
         if not self.index.load(index_path):
             if index_path.exists():
                 # An existing-but-unloadable index is corrupted or transiently
@@ -627,9 +778,7 @@ class OpenBrainRetriever:
                     query=query,
                     entry_ids=retrieved_ids,
                     agent=agent,
-                    log_path=self.primary_state_dir
-                    / "cognition"
-                    / "retrieval_log.jsonl",
+                    log_path=self._cognition_dir() / "retrieval_log.jsonl",
                 )
                 # Update index retrieval counts
                 for eid in retrieved_ids:
@@ -1231,7 +1380,7 @@ class OpenBrainRetriever:
                     continue
                 exclude_dirs = _GROK_EXCLUDED_DIRS if runtime == "grok" else frozenset()
                 exclude_prefixes = _GROK_EXCLUDED_DIR_PREFIXES if runtime == "grok" else ()
-                files = _iter_store_memory_files(
+                entries = _iter_store_memory_entries(
                     root,
                     pattern,
                     boundary=home,
@@ -1241,19 +1390,25 @@ class OpenBrainRetriever:
                 )
             except OSError:
                 continue
-            for memory_file in files:
+            for memory_file, resolved, mtime_ns, size in entries:
                 try:
                     if not memory_file.is_file():
                         continue
-                    text = memory_file.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
 
-                file_tokens = set(tokenize(text[:3000]))
+                cached = _read_cached_memory_file(
+                    memory_file, resolved, mtime_ns, size
+                )
+                if cached is None:
+                    continue
+                text, file_tokens = cached
                 overlap = query_tokens & file_tokens
                 if not overlap:
                     continue
-                scored.append((len(overlap) / len(query_tokens) * 0.6, runtime, memory_file, text))
+                scored.append(
+                    (len(overlap) / len(query_tokens) * 0.6, runtime, memory_file, text)
+                )
 
         scored.sort(key=lambda item: item[0], reverse=True)
         results = []
