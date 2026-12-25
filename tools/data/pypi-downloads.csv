@@ -773,3 +773,12 @@ date,package,downloads_7day,downloads_30day,downloads_total
 2026-12-24,governed-compression,7,17,103
 2026-12-24,hummbl,4,15,200
 2026-12-24,hummbl-kernel,3,18,200
+2026-12-25,hummbl-governance,2434,4477,18013
+2026-12-25,hummbl-bus,1325,2854,12992
+2026-12-25,hummbl-cognition,684,1576,5597
+2026-12-25,hummbl-tuples,1186,1202,1545
+2026-12-25,hummbl-bif,6,16,252
+2026-12-25,base120,244,472,3542
+2026-12-25,governed-compression,7,15,103
+2026-12-25,hummbl,5,14,201
+2026-12-25,hummbl-kernel,3,14,200
