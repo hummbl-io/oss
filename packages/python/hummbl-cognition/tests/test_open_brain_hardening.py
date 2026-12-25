@@ -12,12 +12,13 @@ from unittest.mock import patch
 import pytest
 
 from hummbl_cognition import client as client_mod
-from hummbl_cognition import indexer as indexer_mod
 from hummbl_cognition import mcp_server
+from hummbl_cognition import retriever as retriever_mod
 from hummbl_cognition.indexer import BM25Index
-from hummbl_cognition.models import VALID_VENDORS, LedgerEntry
+from hummbl_cognition.models import VALID_VENDORS, LedgerEntry, _is_valid_id
 from hummbl_cognition.retriever import (
     OpenBrainRetriever,
+    _iter_store_memory_entries,
     _resolve_state_dirs,
     clear_memory_md_cache,
 )
@@ -86,6 +87,61 @@ class TestMCPReindexAndPost:
         assert hits["results"][0]["doc_id"] == e1.id
         assert hits["results"][0]["meta"]["tags"] == ["physics"]
 
+    def test_mcp_first_call_reindex_preserves_disk_counters_and_repairs_corrupt(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        ledger = tmp_path / "ledger.jsonl"
+        index = tmp_path / "index.json"
+        e1 = _entry("first call reindex persisted history")
+        _write_entries(ledger, [e1])
+
+        seed = BM25Index(str(index))
+        seed.build(ledger_path=str(ledger))
+        seed.record_retrieval(e1.id, timestamp="2026-10-01T12:00:00Z")
+        seed.record_retrieval(e1.id, timestamp="2026-10-02T12:00:00Z")
+        seed.save(str(index))
+
+        monkeypatch.setattr(mcp_server, "LEDGER_DIR", tmp_path)
+        monkeypatch.setattr(mcp_server, "LEDGER_FILE", ledger)
+        monkeypatch.setattr(mcp_server, "INDEX_FILE", index)
+        monkeypatch.setattr(mcp_server, "_indexer", None)
+
+        res = mcp_server.handle_tool("reindex", {})
+        assert res["reindexed"] is True
+        reloaded = BM25Index(str(index))
+        assert reloaded.load(index) is True
+        assert reloaded.retrieval_counts.get(e1.id) == 2
+        assert reloaded.retrieval_last_at.get(e1.id) == "2026-10-02T12:00:00Z"
+
+        # Corrupt index on disk must still rebuild cleanly when _indexer is None
+        index.write_text("{not valid json", encoding="utf-8")
+        monkeypatch.setattr(mcp_server, "_indexer", None)
+        repaired = mcp_server.handle_tool("reindex", {})
+        assert repaired["reindexed"] is True
+        assert repaired["entries_indexed"] == 1
+
+    def test_mcp_reindex_skips_non_string_content_record(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        ledger = tmp_path / "ledger.jsonl"
+        index = tmp_path / "index.json"
+        good = _entry("healthy record survives malformed sibling")
+        bad = good.to_dict()
+        bad["id"] = "clp-deadbeef0001"
+        bad["content"] = 123
+        with open(ledger, "w", encoding="utf-8") as fh:
+            fh.write(good.to_jsonl() + "\n")
+            fh.write(json.dumps(bad) + "\n")
+
+        monkeypatch.setattr(mcp_server, "LEDGER_DIR", tmp_path)
+        monkeypatch.setattr(mcp_server, "LEDGER_FILE", ledger)
+        monkeypatch.setattr(mcp_server, "INDEX_FILE", index)
+        monkeypatch.setattr(mcp_server, "_indexer", None)
+
+        res = mcp_server.handle_tool("reindex", {})
+        assert res["reindexed"] is True
+        assert res["entries_indexed"] == 1
+
     def test_mcp_ledger_post_optional_fields_and_dynamic_vendors(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -148,15 +204,15 @@ class TestRetrieverCachingAndPaths:
         retriever = OpenBrainRetriever(state_dir=tmp_path / "state")
 
         read_calls = 0
-        real_read_text = Path.read_text
+        real_reader = retriever_mod._read_verified_memory_text
 
-        def counting_read_text(self: Path, *args, **kwargs) -> str:
+        def counting_reader(resolved: Path, root_resolved: Path, stat_sig) -> str | None:
             nonlocal read_calls
-            if self == note:
+            if resolved == note.resolve():
                 read_calls += 1
-            return real_read_text(self, *args, **kwargs)
+            return real_reader(resolved, root_resolved, stat_sig)
 
-        with patch.object(Path, "read_text", counting_read_text):
+        with patch.object(retriever_mod, "_read_verified_memory_text", counting_reader):
             r1 = retriever._search_memory_md("alpha cached", limit=5)
             assert len(r1) == 1
             assert read_calls == 1
@@ -166,7 +222,7 @@ class TestRetrieverCachingAndPaths:
             assert len(r2) == 1
             assert read_calls == 1
 
-            # Mutate content + bump mtime -> cache invalidates immediately
+            # Mutate content + bump mtime -> cache invalidates and supersedes prior entry
             note.write_text("beta refreshed updated phrase", encoding="utf-8")
             st = note.stat()
             os.utime(note, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
@@ -174,10 +230,158 @@ class TestRetrieverCachingAndPaths:
             r3 = retriever._search_memory_md("beta refreshed", limit=5)
             assert len(r3) == 1
             assert read_calls == 2
+            assert len(retriever_mod._MEMORY_MD_FILE_CACHE) == 1
 
-            r4 = retriever._search_memory_md("alpha cached", limit=5)
-            assert r4 == []
-            assert read_calls == 2
+            # Atomic replacement preserving exact mtime and size still invalidates
+            # via inode/ctime identity change
+            orig_st = note.stat()
+            tmp_replace = note.with_suffix(".tmp")
+            replacement_text = "gamma atomically swapped text"
+            assert len(replacement_text) == len("beta refreshed updated phrase")
+            tmp_replace.write_text(replacement_text, encoding="utf-8")
+            os.utime(tmp_replace, ns=(orig_st.st_atime_ns, orig_st.st_mtime_ns))
+            os.replace(tmp_replace, note)
+
+            r4 = retriever._search_memory_md("gamma atomically", limit=5)
+            assert len(r4) == 1
+            assert read_calls == 3
+            assert len(retriever_mod._MEMORY_MD_FILE_CACHE) == 1
+
+            r5 = retriever._search_memory_md("alpha cached", limit=5)
+            assert r5 == []
+            assert read_calls == 3
+
+    def test_memory_md_cache_respects_byte_budget(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        clear_memory_md_cache()
+        monkeypatch.setattr(retriever_mod, "_MEMORY_MD_CACHE_MAX_BYTES", 120)
+        root = tmp_path / "notes"
+        root.mkdir()
+        root_resolved = root.resolve()
+
+        for i in range(4):
+            f = root / f"note_{i}.md"
+            f.write_text(f"token_{i} " + ("x" * 50), encoding="utf-8")
+            st = f.stat()
+            res = retriever_mod._read_cached_memory_file(
+                f, f.resolve(), retriever_mod._stat_signature(st), root_resolved
+            )
+            assert res is not None
+
+        assert retriever_mod._MEMORY_MD_CACHE_BYTES <= 120
+        assert len(retriever_mod._MEMORY_MD_FILE_CACHE) <= 2
+
+    def test_store_memory_entries_blocks_symlink_swap_toctou(
+        self, tmp_path: Path
+    ) -> None:
+        home = tmp_path / "home"
+        store = home / ".codex" / "memories"
+        sub = store / "nested"
+        sub.mkdir(parents=True)
+        in_root = sub / "ok.md"
+        in_root.write_text("in root secret safe", encoding="utf-8")
+        flat_ok = store / "flat.md"
+        flat_ok.write_text("flat safe note", encoding="utf-8")
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "nested").mkdir()
+        (outside / "nested" / "leak.md").write_text("leaked recursive", encoding="utf-8")
+        (outside / "leak.md").write_text("leaked flat", encoding="utf-8")
+
+        # Verify in-root notes remain discoverable
+        rec_entries = _iter_store_memory_entries(store, "**/*.md", boundary=home)
+        assert {r for _, r, _, _ in rec_entries} == {in_root.resolve(), flat_ok.resolve()}
+
+        # Simulate TOCTOU: os.scandir yields entries pointing outside root_resolved
+        real_scandir = os.scandir
+
+        def swapped_scandir(path):
+            p = Path(path)
+            if p == store.resolve():
+                return real_scandir(outside)
+            return real_scandir(path)
+
+        with patch.object(retriever_mod.os, "scandir", side_effect=swapped_scandir):
+            assert _iter_store_memory_entries(store, "**/*.md", boundary=home) == []
+            assert _iter_store_memory_entries(store, "*.md", boundary=home) == []
+
+    def test_resolve_state_dirs_tolerates_symlink_loop_runtime_error(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        valid_state = tmp_path / "_state"
+        valid_state.mkdir()
+        loop_state = tmp_path / "loop_state"
+        monkeypatch.setenv("HUMMBL_COGNITION_STATE", str(loop_state))
+
+        real_resolve = Path.resolve
+
+        def looping_resolve(self: Path, *args, **kwargs) -> Path:
+            if self == loop_state:
+                raise RuntimeError("Symlink loop from loop_state")
+            return real_resolve(self, *args, **kwargs)
+
+        with patch.object(Path, "resolve", looping_resolve), patch(
+            "subprocess.check_output", return_value=""
+        ):
+            resolved = _resolve_state_dirs(valid_state)
+        assert valid_state in resolved
+        assert loop_state in resolved
+
+    def test_aliased_state_dirs_preserve_distinct_sibling_pools(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        proj_root = tmp_path / "project"
+        proj_state = proj_root / "_state"
+        proj_state.mkdir(parents=True)
+        proj_brief = proj_root / "state" / "briefings"
+        proj_brief.mkdir(parents=True)
+        (proj_brief / "2026-12-25.md").write_text(
+            "project sibling briefing sentinel", encoding="utf-8"
+        )
+        proj_sess = proj_root / "state" / "cognition" / "session-claims"
+        proj_sess.mkdir(parents=True)
+        (proj_sess / "claim.md").write_text(
+            "project sibling session sentinel", encoding="utf-8"
+        )
+
+        alias_root = tmp_path / "alias"
+        alias_state = alias_root / "_state"
+        alias_root.mkdir(parents=True)
+        alias_brief = alias_root / "state" / "briefings"
+        alias_brief.mkdir(parents=True)
+        (alias_brief / "2026-12-25.md").write_text(
+            "alias sibling briefing sentinel", encoding="utf-8"
+        )
+
+        real_resolve = Path.resolve
+
+        def alias_resolve(self: Path, *args, **kwargs) -> Path:
+            if self == alias_state:
+                return real_resolve(proj_state, *args, **kwargs)
+            return real_resolve(self, *args, **kwargs)
+
+        monkeypatch.delenv("HUMMBL_BRIEFINGS_DIRS", raising=False)
+        monkeypatch.setenv("HUMMBL_COGNITION_STATE", str(proj_state))
+        with patch.object(Path, "resolve", alias_resolve), patch(
+            "subprocess.check_output", return_value=""
+        ):
+            retriever = OpenBrainRetriever(state_dir=alias_state)
+            assert len(retriever.state_dirs) == 1
+            assert len(retriever._state_dir_aliases) == 2
+
+            brief_hits = retriever.search(
+                "sibling briefing sentinel", sources=["briefings"], limit=10
+            )
+            brief_contents = " ".join(r.content for r in brief_hits)
+            assert "project sibling briefing" in brief_contents
+            assert "alias sibling briefing" in brief_contents
+
+            sess_hits = retriever.search(
+                "project sibling session sentinel", sources=["session"], limit=10
+            )
+            assert any("project sibling session" in r.content for r in sess_hits)
 
     def test_retrieval_log_does_not_double_nest_cognition_dir(
         self, tmp_path: Path
@@ -272,8 +476,81 @@ class TestServerConcurrencyAndPaths:
         assert len(results) == 3
         assert max_active == 1
 
+    def test_state_dir_only_aligns_ledger_and_index(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        other_ledger = _write_entries(
+            tmp_path / "other" / "ledger.jsonl",
+            [_entry("unrelated default ledger entry one"), _entry("unrelated two")],
+        )
+        monkeypatch.setenv("COGNITION_LEDGER", str(other_ledger))
 
-class TestIndexerSaveFastPath:
+        state_dir = tmp_path / "isolated_state"
+        expected_ledger = _write_entries(
+            state_dir / "cognition" / "ledger.jsonl",
+            [_entry("isolated state ledger entry")],
+        )
+        state = OpenBrainState(state_dir=state_dir)
+        assert Path(state.ledger_path or "") == expected_ledger
+        assert state._index_path == state_dir / "cognition" / "index.json"
+        assert state.index.total_docs == 1
+
+    def test_ledger_only_honors_cognition_index_env_before_sibling(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        ledger = _write_entries(
+            tmp_path / "ro_ledger" / "ledger.jsonl",
+            [_entry("ledger only index env test")],
+        )
+        custom_index = tmp_path / "writable_idx" / "custom_index.json"
+        monkeypatch.setenv("COGNITION_INDEX", str(custom_index))
+        state = OpenBrainState(ledger_path=ledger)
+        assert state._index_path == custom_index
+        assert custom_index.exists()
+
+        monkeypatch.delenv("COGNITION_INDEX", raising=False)
+        state2 = OpenBrainState(ledger_path=ledger)
+        assert state2._index_path == ledger.parent / "index.json"
+
+    def test_concurrent_retrieval_updates_do_not_abort_reindex(
+        self, tmp_path: Path
+    ) -> None:
+        cog_dir = tmp_path / "cognition"
+        entries = [_entry(f"concurrent retrieval doc {i}") for i in range(5)]
+        _write_entries(cog_dir / "ledger.jsonl", entries)
+        state = OpenBrainState(
+            state_dir=tmp_path,
+            ledger_path=cog_dir / "ledger.jsonl",
+        )
+
+        stop = threading.Event()
+        errors: list[Exception] = []
+
+        def writer() -> None:
+            counter = 0
+            while not stop.is_set() and counter < 2000:
+                try:
+                    state.index.record_retrieval(f"clp-{counter:012x}")
+                    counter += 1
+                    time.sleep(0.0002)
+                except Exception as exc:  # pragma: no cover
+                    errors.append(exc)
+                    return
+
+        t = threading.Thread(target=writer)
+        t.start()
+        try:
+            for _ in range(5):
+                state.reindex()
+        finally:
+            stop.set()
+            t.join(timeout=5)
+
+        assert errors == []
+        assert len(state.index.retrieval_counts) > 0
+
+
+class TestIndexerSaveIntegrity:
     def _build_large_index(self, n_docs: int) -> BM25Index:
         idx = BM25Index()
         for i in range(n_docs):
@@ -284,28 +561,25 @@ class TestIndexerSaveFastPath:
             )
         return idx
 
-    def test_large_index_growth_skips_full_json_parse(
-        self, tmp_path: Path, monkeypatch
+    def test_duplicate_top_level_stats_key_does_not_bypass_anti_shrink(
+        self, tmp_path: Path
     ) -> None:
-        monkeypatch.setattr(indexer_mod, "_INDEX_HEADER_FAST_PATH_MIN_BYTES", 1024)
         path = tmp_path / "index.json"
-        self._build_large_index(40).save(path)
-        assert path.stat().st_size >= 1024
+        padding = "x" * 70_000
+        raw = (
+            '{"stats":{"entry_count":1},"inverted_index":{},'
+            f'"pad":"{padding}",'
+            '"stats":{"entry_count":100}}'
+        )
+        path.write_text(raw, encoding="utf-8")
+        assert path.stat().st_size > 65_536
 
-        larger = self._build_large_index(45)
-        with patch.object(
-            indexer_mod.json, "loads", side_effect=AssertionError("should not full-parse")
-        ):
-            larger.save(path)
+        with pytest.raises(RuntimeError, match="refusing to shrink"):
+            self._build_large_index(2).save(path)
 
-        reloaded = BM25Index()
-        assert reloaded.load(path) is True
-        assert reloaded.entry_count == 45
-
-    def test_large_index_shrink_still_refused_and_truncated_repaired(
-        self, tmp_path: Path, monkeypatch
+    def test_large_index_shrink_refused_and_truncated_repaired(
+        self, tmp_path: Path
     ) -> None:
-        monkeypatch.setattr(indexer_mod, "_INDEX_HEADER_FAST_PATH_MIN_BYTES", 1024)
         path = tmp_path / "index.json"
         self._build_large_index(40).save(path)
 
@@ -313,7 +587,7 @@ class TestIndexerSaveFastPath:
         with pytest.raises(RuntimeError, match="refusing to shrink"):
             self._build_large_index(10).save(path)
 
-        # Truncated large file (corrupt tail) falls back to full check and allows repair
+        # Truncated large file (corrupt tail) allows repair
         raw = path.read_bytes()
         path.write_bytes(raw[: len(raw) // 2])
         self._build_large_index(10).save(path)
@@ -321,14 +595,10 @@ class TestIndexerSaveFastPath:
         assert reloaded.load(path) is True
         assert reloaded.entry_count == 10
 
-    def test_large_foreign_schema_still_refused(
-        self, tmp_path: Path, monkeypatch
-    ) -> None:
-        monkeypatch.setattr(indexer_mod, "_INDEX_HEADER_FAST_PATH_MIN_BYTES", 1024)
+    def test_large_foreign_schema_refused(self, tmp_path: Path) -> None:
         path = tmp_path / "index.json"
         foreign = {"docs": {f"k{i}": "x" * 40 for i in range(40)}, "n_docs": 40}
         path.write_text(json.dumps(foreign), encoding="utf-8")
-        assert path.stat().st_size >= 1024
 
         with pytest.raises(RuntimeError, match="unrecognized schema"):
             self._build_large_index(50).save(path)
@@ -364,3 +634,16 @@ class TestClientAndModelsParity:
 
         with pytest.raises(ValueError, match="supersedes"):
             _entry("invalid supersede target", supersedes="not-a-valid-id")
+
+        # Malformed UUID-shaped supersedes (non-hex 'g') must be rejected while
+        # preserving legacy _is_valid_id compatibility for historical entries.
+        bad_uuid = "ae2cf62b-10a9-479d-85fc-fd651b1ad30g"
+        assert _is_valid_id(bad_uuid) is True
+        with pytest.raises(ValueError, match="supersedes"):
+            _entry("invalid uuid supersede target", supersedes=bad_uuid)
+
+        # Malformed field types raise ValueError rather than TypeError
+        bad_payload = _entry("good").to_dict()
+        bad_payload["content"] = 123
+        with pytest.raises(ValueError, match="Content must be a string"):
+            LedgerEntry.from_dict(bad_payload)

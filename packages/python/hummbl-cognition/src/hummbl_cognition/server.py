@@ -80,12 +80,24 @@ class OpenBrainState:
     ) -> None:
         self.index = BM25Index()
         self.retriever = OpenBrainRetriever(state_dir=state_dir, index=self.index)
-        self.ledger_path = ledger_path
         if state_dir is not None:
-            self._index_path: Path | None = self.retriever._cognition_dir() / "index.json"
+            cognition_dir = self.retriever._cognition_dir()
+            self._index_path: Path | None = cognition_dir / "index.json"
+            self.ledger_path: str | Path | None = (
+                ledger_path
+                if ledger_path is not None
+                else cognition_dir / "ledger.jsonl"
+            )
         elif ledger_path is not None:
-            self._index_path = Path(ledger_path).parent / "index.json"
+            self.ledger_path = ledger_path
+            env_index = os.environ.get("COGNITION_INDEX")
+            self._index_path = (
+                Path(env_index)
+                if env_index
+                else Path(ledger_path).parent / "index.json"
+            )
         else:
+            self.ledger_path = None
             self._index_path = None
         resolved_state_dir = Path(state_dir) if state_dir else None
         if resolved_state_dir is None:
@@ -126,24 +138,29 @@ class OpenBrainState:
             # build() does not clear stigmergic counters; carry them over so a
             # replacement index does not reset retrieval history.
             with self.lock:
-                new_index.retrieval_counts = dict(self.index.retrieval_counts)
-                new_index.retrieval_last_at = dict(self.index.retrieval_last_at)
+                old_counts, old_last_at = self.index.snapshot_retrieval_stats()
+            new_index.retrieval_counts = old_counts
+            new_index.retrieval_last_at = old_last_at
             # Try to save index
             try:
                 new_index.save(self._index_path)
             except (OSError, RuntimeError) as e:
                 logger.warning("Could not save index: %s", e)
             with self.lock:
-                # Merge any retrieval counts recorded while the rebuild ran.
-                for eid, cnt in self.index.retrieval_counts.items():
-                    if cnt > new_index.retrieval_counts.get(eid, 0):
-                        new_index.retrieval_counts[eid] = cnt
-                for eid, ts in self.index.retrieval_last_at.items():
-                    if ts > new_index.retrieval_last_at.get(eid, ""):
-                        new_index.retrieval_last_at[eid] = ts
-                self.index = new_index
-                self.retriever.index = new_index
-                self.retriever._index_loaded = True
+                # Merge any retrieval counts recorded while the rebuild ran
+                # under the previous index's retrieval lock so concurrent
+                # record_retrieval() calls cannot mutate the dicts mid-loop.
+                old_index = self.index
+                with old_index._retrieval_lock:
+                    for eid, cnt in old_index.retrieval_counts.items():
+                        if cnt > new_index.retrieval_counts.get(eid, 0):
+                            new_index.retrieval_counts[eid] = cnt
+                    for eid, ts in old_index.retrieval_last_at.items():
+                        if ts > new_index.retrieval_last_at.get(eid, ""):
+                            new_index.retrieval_last_at[eid] = ts
+                    self.index = new_index
+                    self.retriever.index = new_index
+                    self.retriever._index_loaded = True
                 self._ledger_sig = self._ledger_signature()
             return count
 

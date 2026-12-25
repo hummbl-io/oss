@@ -616,8 +616,15 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             global _indexer
             idx = BM25Index(str(INDEX_FILE))
             if _indexer is not None:
-                idx.retrieval_counts = dict(_indexer.retrieval_counts)
-                idx.retrieval_last_at = dict(_indexer.retrieval_last_at)
+                idx.retrieval_counts, idx.retrieval_last_at = (
+                    _indexer.snapshot_retrieval_stats()
+                )
+            elif INDEX_FILE.exists():
+                prev = BM25Index(str(INDEX_FILE))
+                if prev.load(str(INDEX_FILE)):
+                    idx.retrieval_counts, idx.retrieval_last_at = (
+                        prev.snapshot_retrieval_stats()
+                    )
             count = idx.build(ledger_path=str(LEDGER_FILE))
             idx.save(str(INDEX_FILE))
             _indexer = idx
