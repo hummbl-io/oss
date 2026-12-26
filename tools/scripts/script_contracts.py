@@ -9,7 +9,8 @@ source-of-truth, test/smoke path, and lifecycle class
 ``--check`` regenerates the document in memory and fails when:
   - the committed document has drifted from generated output, or
   - a script file exists on disk with no contract row, or
-  - a contract row names a file that no longer exists.
+  - a contract row names a file that no longer exists, or
+  - two packages install the same top-level module or console command.
 
 Stdlib-only, matching the repository convention.
 """
@@ -229,6 +230,20 @@ def collect_entrypoints() -> list[tuple[str, str, str]]:
     return out
 
 
+def shared_modules(root: Path = ROOT) -> dict[str, list[str]]:
+    """Top-level ``py-modules`` names that more than one package installs.
+
+    pip lets the later install overwrite the earlier one without a warning.
+    """
+    owners: dict[str, list[str]] = {}
+    for pp in sorted(root.glob("packages/python/*/pyproject.toml")):
+        data = tomllib.loads(pp.read_text(encoding="utf-8"))
+        pkg = data.get("project", {}).get("name", pp.parent.name)
+        for mod in data.get("tool", {}).get("setuptools", {}).get("py-modules", []):
+            owners.setdefault(mod, []).append(pkg)
+    return {mod: pkgs for mod, pkgs in sorted(owners.items()) if len(pkgs) > 1}
+
+
 def build_contracts() -> list[Contract]:
     contracts = []
     for rel in collect_scripts():
@@ -360,6 +375,9 @@ def check() -> int:
             problems.append(
                 f"duplicate console entrypoint '{script_name}' across packages: {', '.join(pkgs)}"
             )
+
+    for mod, pkgs in shared_modules().items():
+        problems.append(f"top-level module '{mod}' installed by several packages: {', '.join(pkgs)}")
 
     expected = render(contracts, entrypoints)
     if not DOC.exists():

@@ -29,8 +29,8 @@ The 2026-07-28 page names these as the selected subset: OAuth 2.1 (draft-ietf-oa
 
 Shipped MCP servers in this monorepo are **STDIO JSON-RPC**, not HTTP resource servers:
 
-- `packages/python/hummbl-governance/mcp_server.py` — STDIO (`sys.stdin` JSON-RPC). `PROTOCOL_VERSION = "2024-11-05"`. Env paths (`GOVERNANCE_STATE_DIR`, `GOVERNANCE_DB_PATH`, `GOVERNANCE_AUDIT_DIR`). No Bearer / PRM / CIMD.
-- `packages/python/hummbl-bif/mcp_server.py` — STDIO JSON-RPC; env / local state; no HTTP OAuth profile.
+- `packages/python/hummbl-governance/hummbl_governance/mcp_server.py` — STDIO (`sys.stdin` JSON-RPC). `PROTOCOL_VERSION = "2024-11-05"`. Env paths (`GOVERNANCE_STATE_DIR`, `GOVERNANCE_DB_PATH`, `GOVERNANCE_AUDIT_DIR`). No Bearer / PRM / CIMD.
+- `packages/python/hummbl-bif/bif_server.py` — STDIO JSON-RPC; env / local state; no HTTP OAuth profile.
 - `packages/python/hummbl-cognition/src/hummbl_cognition/mcp_server.py` — STDIO JSON-RPC; env / local ledger; no HTTP OAuth profile.
 - `packages/python/hummbl-bus/src/hummbl_bus/mcp_server.py` — STDIO JSON-RPC; env `BUS_FILE`; no HTTP OAuth profile.
 - `base120-mcp` (base120 package README) — STDIO command for Claude Code / Cursor; process spawn, not an HTTP RS.
@@ -81,7 +81,7 @@ Completeness for this first matrix = the grain requested for 2026-07-28: **RS / 
 
 | ID | Requirement (2026-07-28) | HUMMBL coverage | Evidence |
 |---|---|---|---|
-| STDIO vs HTTP | HTTP implementations SHOULD conform. STDIO implementations SHOULD NOT follow this specification and instead retrieve credentials from the environment | 🟡 Partial: shipped entry points are STDIO and take state/credentials from the environment (the STDIO half of the split). They do **not** implement the HTTP SHOULD. Protocol string on the governance server is still `2024-11-05`, not a 2026-07-28 HTTP RS. | `packages/python/hummbl-governance/mcp_server.py` (stdio loop + env vars); sibling STDIO servers in bif / cognition / bus |
+| STDIO vs HTTP | HTTP implementations SHOULD conform. STDIO implementations SHOULD NOT follow this specification and instead retrieve credentials from the environment | 🟡 Partial: shipped entry points are STDIO and take state/credentials from the environment (the STDIO half of the split). They do **not** implement the HTTP SHOULD. Protocol string on the governance server is still `2024-11-05`, not a 2026-07-28 HTTP RS. | `packages/python/hummbl-governance/hummbl_governance/mcp_server.py` (stdio loop + env vars); sibling STDIO servers in bif / cognition / bus |
 
 ## Surfaces named so they are not silent (not extra completeness rows)
 
