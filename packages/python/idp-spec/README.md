@@ -159,7 +159,7 @@ The IDP specification defines six invariants for multi-agent delegation. The tab
 
 ## Installation
 
-Not on PyPI as of 2026-11-01. From the monorepo root, install the source:
+Not on PyPI as of 2026-12-26, so do not run `pip install idp-spec`: that name is not registered to this project. From the monorepo root, install the source:
 
 ```bash
 pip install -e packages/python/idp-spec
@@ -167,10 +167,10 @@ pip install -e packages/python/idp-spec
 
 **Requires Python 3.11+.** No external runtime dependencies.
 
-For optional `hummbl-governance` identity kernel integration:
+For optional `hummbl-governance` identity kernel integration, also from the monorepo root:
 
 ```bash
-pip install "idp-spec[governance]"
+pip install -e "./packages/python/idp-spec[governance]"
 ```
 
 ---

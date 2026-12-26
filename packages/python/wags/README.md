@@ -26,9 +26,16 @@ or external platforms.
 
 ## Install
 
+`wags` is not on PyPI as of 2026-12-26, so do not run `pip install wags`: that
+name is not registered to this project. Install it from the source instead:
+
 ```bash
-pip install wags
+git clone https://github.com/hummbl-io/oss.git
+cd oss
+python -m pip install ./packages/python/wags
 ```
+
+Requires Python 3.11 or later.
 
 ## Quick Start
 
