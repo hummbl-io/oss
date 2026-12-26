@@ -346,13 +346,16 @@ ks.engage(KillSwitchMode.HALT_NONCRITICAL, reason="High error rate", triggered_b
 
 ### How do I track AI API costs and enforce budget limits?
 
-Use `CostGovernor` with soft and hard caps. Record each API call with `record_usage()`, then call `check_budget_status()` to get an ALLOW, WARN, or DENY decision. The soft cap triggers warnings; the hard cap blocks further spending.
+Use `CostGovernor` with soft and hard caps. Record each API call with `record_usage()`, then call `check_budget_status()` to get an ALLOW, WARN, or DENY decision. The soft cap triggers warnings. When you know the cost in advance, ask first with `try_spend()`: it refuses an amount that would take the day over the hard cap. Your code has to ask; the library cannot stop a payment made without it.
 
 ```python
 from hummbl_governance import CostGovernor
 
 gov = CostGovernor(":memory:", soft_cap=50.0, hard_cap=100.0)
 gov.record_usage(provider="openai", model="gpt-4", tokens_in=500, tokens_out=200, cost=0.02)
+
+if gov.try_spend(12.00, "lunch order"):
+    ...  # make the payment; call gov.release_spend(...) if it fails
 ```
 
 ### How do I implement delegation tokens for multi-agent AI systems?
