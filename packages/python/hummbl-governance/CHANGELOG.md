@@ -9,6 +9,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Ask before spending:** `CostGovernor.try_spend(amount, purpose)` refuses an amount that
+  would take the day's total over the hard cap, before the money moves. Until now the
+  governor could only report an overspend after it had been recorded. The check and the
+  record are one transaction, so callers sharing a database file cannot both take the last
+  of the budget. `release_spend(record_id)` returns the amount if the payment fails.
+  Existing methods and the database layout are unchanged.
+
 ### Changed
 
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.

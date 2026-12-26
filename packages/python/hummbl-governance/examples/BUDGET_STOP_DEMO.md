@@ -45,6 +45,8 @@ The governor accounts for reported usage after execution. This fixed-cost,
 sequential scenario reaches the cap exactly. It does **not** reserve the next
 task's cost, prevent an expensive task from overshooting, coordinate concurrent
 reservations, or reconcile provider billing. Those require additional controls.
+`CostGovernor.try_spend()` covers the first three when the cost is known in advance;
+this example does not use it.
 
 The JSON is an **unsigned local run summary**. It is not a cryptographically
 authenticated receipt, a standard receipt format, or evidence of real spending.

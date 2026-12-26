@@ -16,6 +16,10 @@ Usage:
     status = gov.check_budget_status()
     # status.decision in ("ALLOW", "WARN", "DENY")
 
+    # Ask before the money moves. A denied request is falsy and records nothing.
+    if gov.try_spend(40.00, "room booking"):
+        ...  # make the payment
+
 Stdlib-only. Zero third-party dependencies.
 """
 
@@ -25,12 +29,13 @@ import json
 import math
 import sqlite3
 import threading
+import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from hummbl_governance._types import BudgetStatus, UsageRecord
+from hummbl_governance._types import BudgetStatus, SpendDecision, UsageRecord
 
 
 def _validate_nonneg_finite(name: str, value: Any) -> float:
@@ -55,6 +60,9 @@ def _validate_nonneg_int(name: str, value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a finite non-negative integer, got {value!r}")
     return value
+
+
+_SPEND_PREFIX = "spend-"
 
 
 class CostGovernor:
@@ -208,6 +216,113 @@ class CostGovernor:
 
         self._check_and_alert()
         return record
+
+    def try_spend(
+        self,
+        amount: float,
+        purpose: str,
+        meta: dict[str, Any] | None = None,
+    ) -> SpendDecision:
+        """Ask to spend an amount, before spending it.
+
+        Allowed only if the amount fits under today's (UTC) hard cap. The check
+        and the record are one database transaction, so threads or processes
+        sharing a database file cannot both take the last of the budget. An
+        allowed amount counts against the budget straight away; if the payment
+        then fails, return it with ``release_spend(decision.record_id)``. A
+        denied amount is not recorded.
+
+        This does not move money, and it cannot stop code that pays without
+        asking. With ``hard_cap=None`` there is no limit to enforce.
+
+        Args:
+            amount: Amount in the governor's currency. Must be above zero.
+            purpose: What the money is for, such as "room booking".
+            meta: Optional JSON-serializable details to keep with the record.
+
+        Raises:
+            ValueError: If amount is not a finite number above zero, or purpose
+                is empty.
+        """
+        amount = _validate_nonneg_finite("amount", amount)
+        if amount == 0:
+            raise ValueError("amount must be above zero")
+        if not isinstance(purpose, str) or not purpose.strip():
+            raise ValueError("purpose must be a non-empty string")
+        meta_json = json.dumps(meta or {})
+        record_id: str | None = None
+
+        with self._conn() as conn:
+            # Take the write lock before reading, or two processes could both
+            # see room for the same money.
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                now = datetime.now(timezone.utc)
+                date_str = now.date().isoformat()
+                row = conn.execute(
+                    "SELECT COALESCE(SUM(cost), 0) as total FROM usage WHERE date = ?",
+                    (date_str,),
+                ).fetchone()
+                current_spend = float(row["total"])
+                total = current_spend + amount
+                # Rounding keeps float noise from refusing an exact fit, such
+                # as three spends of 0.10 under a 0.30 cap.
+                allowed = self.hard_cap is None or round(total, 9) <= round(
+                    self.hard_cap, 9
+                )
+                if allowed:
+                    record_id = f"{_SPEND_PREFIX}{uuid.uuid4().hex}"
+                    conn.execute(
+                        """INSERT INTO usage
+                        (record_id, timestamp, date, provider, model, tokens_in, tokens_out, cost, meta)
+                        VALUES (?, ?, ?, 'spend', ?, 0, 0, ?, ?)""",
+                        (
+                            record_id,
+                            now.isoformat().replace("+00:00", "Z"),
+                            date_str,
+                            purpose,
+                            amount,
+                            meta_json,
+                        ),
+                    )
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+
+        if self.hard_cap is None:
+            rationale = "No hard cap is set"
+        else:
+            rationale = (
+                f"{self.currency} {amount:.2f} would bring today's spend to "
+                f"{total:.2f}, {'within' if allowed else 'over'} the daily hard "
+                f"cap of {self.hard_cap:.2f}"
+            )
+        if allowed:
+            self._check_and_alert()
+        return SpendDecision(
+            allowed=allowed,
+            amount=amount,
+            current_spend=current_spend,
+            hard_cap=self.hard_cap,
+            currency=self.currency,
+            rationale=rationale,
+            record_id=record_id,
+        )
+
+    def release_spend(self, record_id: str) -> bool:
+        """Return an allowed spend to the budget because it never happened.
+
+        Call this only when the payment failed. It deletes the record made by
+        ``try_spend``; records made by ``record_usage`` are never touched.
+        Returns True if a record was removed.
+        """
+        if not isinstance(record_id, str) or not record_id.startswith(_SPEND_PREFIX):
+            return False
+        with self._conn() as conn:
+            cursor = conn.execute("DELETE FROM usage WHERE record_id = ?", (record_id,))
+            conn.commit()
+            return cursor.rowcount > 0
 
     def get_daily_spend(self, target_date: date | None = None) -> float:
         """Get total spend for a specific day."""
