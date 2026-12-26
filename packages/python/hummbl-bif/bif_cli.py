@@ -17,12 +17,12 @@ import sys
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Import tool functions from mcp_server at repo root
+# Import tool functions from bif_server at repo root
 # ---------------------------------------------------------------------------
 _REPO_ROOT = Path(__file__).parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from mcp_server import (  # noqa: E402
+from bif_server import (  # noqa: E402
     tool_bif_get_template,
     tool_bif_list_templates,
     tool_bif_session_status,
@@ -219,12 +219,12 @@ def build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 def main() -> None:
     # Support BIF_SESSIONS_DIR override for test isolation (applied before any
-    # tool function is called so SESSIONS_DIR in mcp_server reflects it).
+    # tool function is called so SESSIONS_DIR in bif_server reflects it).
     import os
 
     _env_sessions = os.environ.get("BIF_SESSIONS_DIR")
     if _env_sessions:
-        import mcp_server as _mcp
+        import bif_server as _mcp
 
         _mcp.SESSIONS_DIR = Path(_env_sessions)
 

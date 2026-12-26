@@ -30,7 +30,7 @@ _Batch flex:_ Follow the Certification Adaptation checklist in FRAMEWORK.md Part
 These use cases can run on desktop too, but mobile removes the friction of needing to be at a workstation to keep a session moving.
 
 **Session Status Dashboard.** Quick check on all in-flight ingestion projects: which batches are complete, which are blocked, what's queued next. Run `bif status` via Claude Code, ask Sonnet to summarize progress across all open sessions, and decide whether to push a batch forward or flag a blocker for the next desktop session.
-_Batch flex:_ No batch changes needed. Maps directly to `tool_bif_session_status()` in `mcp_server.py` and the `bif status` CLI subcommand.
+_Batch flex:_ No batch changes needed. Maps directly to `tool_bif_session_status()` in `bif_server.py` and the `bif status` CLI subcommand.
 
 **Batch Validation on the Go.** Have a draft knowledge file or a pasted excerpt? Run it through the six-point quality checklist: metadata header, structured headers, code blocks, currency check, site map, token budget. Sonnet flags gaps using the same logic as `tool_bif_validate_batch()`. Good for reviewing a collaborator's batch output before a desktop merge.
 _Batch flex:_ Quality checklist is in FRAMEWORK.md Part 3. Token budget target is ≤50K tokens per file; see FRAMEWORK.md Part 4B for split strategies.

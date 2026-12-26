@@ -109,7 +109,7 @@ def test_legacy_signed_state_has_stable_release_challenge(tmp_path):
 
 
 def test_mcp_surface_denies_hidden_tool_and_handler(tmp_path, monkeypatch):
-    path = Path(__file__).resolve().parents[1] / "mcp_server.py"
+    path = Path(__file__).resolve().parents[1] / "hummbl_governance" / "mcp_server.py"
     spec = importlib.util.spec_from_file_location("release_attack_server", path)
     server = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server)
@@ -193,7 +193,7 @@ def test_operator_cli_authenticates_and_confirms_exact_halt(tmp_path, monkeypatc
 
 
 def test_mcp_wrapper_refuses_engagement_with_vulnerable_legacy_core(monkeypatch):
-    path = Path(__file__).resolve().parents[1] / "mcp_server.py"
+    path = Path(__file__).resolve().parents[1] / "hummbl_governance" / "mcp_server.py"
     spec = importlib.util.spec_from_file_location("legacy_core_server", path)
     server = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server)

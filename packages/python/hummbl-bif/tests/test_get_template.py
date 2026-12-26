@@ -1,6 +1,6 @@
 """Tests for bif_get_template tool."""
 
-from mcp_server import tool_bif_get_template
+from bif_server import tool_bif_get_template
 
 
 class TestGetTemplate:

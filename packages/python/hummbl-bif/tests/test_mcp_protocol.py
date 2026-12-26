@@ -4,7 +4,7 @@ import io
 import json
 from unittest.mock import patch
 
-from mcp_server import (
+from bif_server import (
     PROTOCOL_VERSION,
     SERVER_NAME,
     SERVER_VERSION,

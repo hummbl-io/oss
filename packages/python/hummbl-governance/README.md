@@ -428,8 +428,7 @@ hummbl-governance ships three [Model Context Protocol](https://modelcontextproto
 {
   "mcpServers": {
     "hummbl-governance": {
-      "command": "python",
-      "args": ["/path/to/hummbl-governance/mcp_server.py"],
+      "command": "hummbl-governance-mcp",
       "env": {
         "GOVERNANCE_STATE_DIR": "/path/to/state"
       }

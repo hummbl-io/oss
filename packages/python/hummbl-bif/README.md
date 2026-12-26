@@ -35,7 +35,7 @@ source assets, install from the monorepo root with
 
 ## MCP server
 
-`mcp_server.py` exposes the same operations to an MCP-capable assistant:
+`python -m bif_server` exposes the same operations to an MCP-capable assistant:
 `bif_start_session`, `bif_get_template`, `bif_validate_batch`,
 `bif_session_status`, `bif_list_templates`.
 

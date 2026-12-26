@@ -42,7 +42,7 @@ test = ["pytest>=9.1.0"]
 bif = "bif_cli:main"
 
 [tool.setuptools]
-py-modules = ["bif_cli", "mcp_server"]
+py-modules = ["bif_cli", "bif_server"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

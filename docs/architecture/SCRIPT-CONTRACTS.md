@@ -148,7 +148,7 @@ the package version at `packages/*/pyproject.toml`.
 | hummbl-gitops | `hummbl-gitops-mcp` | `hummbl_gitops.mcp_server:main` |
 | hummbl-governance | `hummbl-agent-monitor-mcp` | `mcp_agent_monitor:main` |
 | hummbl-governance | `hummbl-compliance-mcp` | `mcp_compliance:main` |
-| hummbl-governance | `hummbl-governance-mcp` | `mcp_server:main` |
+| hummbl-governance | `hummbl-governance-mcp` | `hummbl_governance.mcp_server:main` |
 | hummbl-governance | `hummbl-identity-mcp` | `mcp_identity:main` |
 | hummbl-governance | `hummbl-physical-mcp` | `mcp_physical:main` |
 | hummbl-governance | `hummbl-reasoning-mcp` | `mcp_reasoning:main` |

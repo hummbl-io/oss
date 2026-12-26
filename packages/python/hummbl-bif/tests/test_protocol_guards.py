@@ -3,7 +3,7 @@
 import io
 import json
 
-import mcp_server as srv
+import bif_server as srv
 
 
 def test_non_dict_payloads_get_invalid_request(monkeypatch, capsys):

@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The core MCP server is now `hummbl_governance.mcp_server`.** It used to install as a top-level `mcp_server`, a name `hummbl-bif` also installed. With both present, `hummbl-governance-mcp` could start the BIF server, or the `bif` command could fail to start. The `hummbl-governance-mcp` command and source-checkout paths are unchanged. `import mcp_server` from an installed copy no longer works; use `from hummbl_governance import mcp_server`. If you have both installed, upgrade both, then run `pip install --force-reinstall --no-deps hummbl-bif` if its server or command is missing: older versions share one file, and upgrading one can remove it.
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
