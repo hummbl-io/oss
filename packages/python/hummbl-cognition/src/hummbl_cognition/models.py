@@ -199,6 +199,8 @@ def _generate_entry_id() -> str:
 
 def _is_valid_id(entry_id: str) -> bool:
     """Check if an entry ID is valid (standard or known legacy format)."""
+    if not isinstance(entry_id, str):
+        return False
     # Standard format: clp-<12 hex chars> (16 chars total)
     if entry_id.startswith("clp-") and len(entry_id) == 16:
         return True
@@ -211,6 +213,22 @@ def _is_valid_id(entry_id: str) -> bool:
     # Legacy shortened clp format (e.g. clp-c86ca7a0)
     if entry_id.startswith("clp-"):
         return True
+    return False
+
+
+def _is_valid_supersedes_id(entry_id: str) -> bool:
+    """Check if a supersedes target is a valid CLP, legacy thoth, or UUID ID."""
+    if not isinstance(entry_id, str):
+        return False
+    if entry_id.startswith("clp-") and len(entry_id) > 4:
+        return True
+    if entry_id.startswith("thoth-") and len(entry_id) > 6:
+        return True
+    if len(entry_id) == 36 and entry_id.count("-") == 4:
+        try:
+            return str(uuid.UUID(entry_id)).lower() == entry_id.lower()
+        except ValueError:
+            return False
     return False
 
 
@@ -314,60 +332,104 @@ class LedgerEntry:
 
     def __post_init__(self) -> None:
         """Validate entry fields."""
-        if not _is_valid_id(self.id):
+        if not isinstance(self.id, str) or not _is_valid_id(self.id):
             raise ValueError(
                 f"Invalid entry ID format: {self.id!r} (expected clp-<12 hex chars>)"
             )
-        if self.vendor not in VALID_VENDORS:
+        if not isinstance(self.timestamp, str):
+            raise ValueError(f"Invalid timestamp type: {type(self.timestamp).__name__}")
+        if not isinstance(self.agent, str):
+            raise ValueError(f"Invalid agent type: {type(self.agent).__name__}")
+        if not isinstance(self.model, str):
+            raise ValueError(f"Invalid model type: {type(self.model).__name__}")
+        if not isinstance(self.content_hash, str):
+            raise ValueError(
+                f"Invalid content_hash type: {type(self.content_hash).__name__}"
+            )
+        if not isinstance(self.vendor, str) or self.vendor not in VALID_VENDORS:
             raise ValueError(
                 f"Invalid vendor: {self.vendor!r} "
                 f"(expected one of {sorted(VALID_VENDORS)})"
             )
-        if self.type not in {e.value for e in LedgerEntryType}:
+        if not isinstance(self.type, str) or self.type not in {
+            e.value for e in LedgerEntryType
+        }:
             raise ValueError(
                 f"Invalid type: {self.type!r} "
                 f"(expected one of {[e.value for e in LedgerEntryType]})"
             )
-        if self.scope not in {e.value for e in LedgerScope}:
+        if not isinstance(self.scope, str) or self.scope not in {
+            e.value for e in LedgerScope
+        }:
             raise ValueError(
                 f"Invalid scope: {self.scope!r} "
                 f"(expected one of {[e.value for e in LedgerScope]})"
             )
+        if not isinstance(self.content, str):
+            raise ValueError(
+                f"Content must be a string, got {type(self.content).__name__}"
+            )
         if not self.content or len(self.content) > 4096:
             raise ValueError(f"Content must be 1-4096 chars, got {len(self.content)}")
-        if not 0.0 <= self.confidence <= 1.0:
-            raise ValueError(f"Confidence must be 0.0-1.0, got {self.confidence}")
+        if (
+            isinstance(self.confidence, bool)
+            or not isinstance(self.confidence, (int, float))
+            or not 0.0 <= self.confidence <= 1.0
+        ):
+            raise ValueError(f"Confidence must be 0.0-1.0, got {self.confidence!r}")
+        if not isinstance(self.tags, (tuple, list)) or not all(
+            isinstance(tag, str) for tag in self.tags
+        ):
+            raise ValueError(f"Tags must be a sequence of strings, got {self.tags!r}")
         if len(self.tags) > 10:
             raise ValueError(f"Maximum 10 tags, got {len(self.tags)}")
         if self.assurance_level is not None:
-            if self.assurance_level not in {e.value for e in AssuranceLevel}:
+            if not isinstance(
+                self.assurance_level, str
+            ) or self.assurance_level not in {e.value for e in AssuranceLevel}:
                 raise ValueError(f"Invalid assurance_level: {self.assurance_level!r}")
-        if self.supersedes is not None and not self.supersedes.startswith("clp-"):
+        if self.supersedes is not None and not _is_valid_supersedes_id(self.supersedes):
             raise ValueError(f"supersedes must be a valid CLP ID: {self.supersedes!r}")
+        if not isinstance(self.links, (tuple, list)):
+            raise ValueError(f"Links must be a sequence, got {type(self.links).__name__}")
         if len(self.links) > 20:
             raise ValueError(f"Maximum 20 links, got {len(self.links)}")
         for link_id in self.links:
-            if not link_id.startswith("clp-") or len(link_id) != 16:
+            if (
+                not isinstance(link_id, str)
+                or not link_id.startswith("clp-")
+                or len(link_id) != 16
+            ):
                 raise ValueError(
                     f"Invalid link ID format: {link_id!r} (expected clp-<12 hex chars>)"
                 )
-        if self.contests is not None and not _is_valid_id(self.contests):
+        if self.contests is not None and (
+            not isinstance(self.contests, str) or not _is_valid_id(self.contests)
+        ):
             raise ValueError(f"contests must be a valid CLP ID: {self.contests!r}")
         if self.valid_time is not None:
-            if not self.valid_time.endswith("Z") or "T" not in self.valid_time:
+            if (
+                not isinstance(self.valid_time, str)
+                or not self.valid_time.endswith("Z")
+                or "T" not in self.valid_time
+            ):
                 raise ValueError(
                     f"valid_time must be ISO 8601 UTC with Z suffix: {self.valid_time!r}"
                 )
         if self.previous_hash is not None:
-            if len(self.previous_hash) != 64 or not all(
-                c in "0123456789abcdef" for c in self.previous_hash.lower()
+            if (
+                not isinstance(self.previous_hash, str)
+                or len(self.previous_hash) != 64
+                or not all(c in "0123456789abcdef" for c in self.previous_hash.lower())
             ):
                 raise ValueError(
                     f"previous_hash must be 64 hex chars SHA-256 digest: {self.previous_hash!r}"
                 )
         if self.ed25519_sig is not None:
-            if len(self.ed25519_sig) != 128 or not all(
-                c in "0123456789abcdef" for c in self.ed25519_sig.lower()
+            if (
+                not isinstance(self.ed25519_sig, str)
+                or len(self.ed25519_sig) != 128
+                or not all(c in "0123456789abcdef" for c in self.ed25519_sig.lower())
             ):
                 raise ValueError(
                     f"ed25519_sig must be 128 hex chars (64-byte signature): "

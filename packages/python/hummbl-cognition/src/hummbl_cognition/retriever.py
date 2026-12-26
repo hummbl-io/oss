@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import stat
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,122 @@ MEMORY_MD_STORES: tuple[tuple[str, str, str], ...] = (
 _GROK_EXCLUDED_DIRS: frozenset[str] = frozenset({"observations", "_inbox", "archive"})
 _GROK_EXCLUDED_DIR_PREFIXES: tuple[str, ...] = ("batch_dream_",)
 
+_FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+
+# Thread-safe bounded cache for MEMORY.md file text & tokens.
+# Keyed by resolved_path_str and validated against a full file-identity
+# signature (mtime_ns, size, ino, dev, ctime_ns) so edits and atomic
+# replacements (even preserving mtime+size) supersede older versions instead
+# of leaking them, while total retained text is bounded in both count and bytes.
+_MEMORY_MD_CACHE_MAX = 4096
+_MEMORY_MD_CACHE_MAX_BYTES = 16 * 1024 * 1024  # 16 MiB total retained text
+_MEMORY_MD_CACHE_MAX_ENTRY_BYTES = 2 * 1024 * 1024  # skip caching >2 MiB notes
+_MEMORY_MD_CACHE_LOCK = threading.Lock()
+_MEMORY_MD_CACHE_BYTES = 0
+_MemoryFileSig = tuple[int, int, int, int, int]
+_MEMORY_MD_FILE_CACHE: dict[
+    str, tuple[_MemoryFileSig, str, frozenset[str], int]
+] = {}
+
+
+def clear_memory_md_cache() -> None:
+    """Clear the in-memory MEMORY.md file text and token cache."""
+    global _MEMORY_MD_CACHE_BYTES
+    with _MEMORY_MD_CACHE_LOCK:
+        _MEMORY_MD_FILE_CACHE.clear()
+        _MEMORY_MD_CACHE_BYTES = 0
+
+
+def _is_reparse_or_symlink(st: os.stat_result) -> bool:
+    """Return True if *st* (from lstat) is a symlink or platform reparse point."""
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    if _FILE_ATTRIBUTE_REPARSE_POINT and (
+        getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        return True
+    return False
+
+
+def _stat_signature(st: os.stat_result) -> _MemoryFileSig:
+    """Build a file-identity + change metadata signature for cache validation."""
+    return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_dev, st.st_ctime_ns)
+
+
+def _read_verified_memory_text(
+    resolved: Path,
+    root_resolved: Path,
+    stat_sig: _MemoryFileSig,
+) -> str | None:
+    """Open *resolved* safely, verifying boundary containment and file identity."""
+    try:
+        rechecked = resolved.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if not rechecked.is_relative_to(root_resolved):
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(str(rechecked), flags)
+    except OSError:
+        return None
+    try:
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode):
+            return None
+        expected_ino, expected_dev = stat_sig[2], stat_sig[3]
+        if expected_ino and (fst.st_ino != expected_ino or fst.st_dev != expected_dev):
+            return None
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            raw = handle.read()
+    except OSError:
+        return None
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    return raw.decode("utf-8", errors="replace")
+
+
+def _read_cached_memory_file(
+    memory_file: Path,
+    resolved: Path,
+    stat_sig: _MemoryFileSig,
+    root_resolved: Path,
+) -> tuple[str, frozenset[str]] | None:
+    """Read and tokenize a memory note with identity-verified bounded caching."""
+    global _MEMORY_MD_CACHE_BYTES
+    cache_key = str(resolved)
+    with _MEMORY_MD_CACHE_LOCK:
+        entry = _MEMORY_MD_FILE_CACHE.get(cache_key)
+        if entry is not None and entry[0] == stat_sig:
+            # Refresh LRU order on cache hit
+            _MEMORY_MD_FILE_CACHE.pop(cache_key)
+            _MEMORY_MD_FILE_CACHE[cache_key] = entry
+            return (entry[1], entry[2])
+    text = _read_verified_memory_text(resolved, root_resolved, stat_sig)
+    if text is None:
+        return None
+    tokens = frozenset(tokenize(text[:3000]))
+    text_bytes = len(text.encode("utf-8", errors="ignore"))
+    if text_bytes <= _MEMORY_MD_CACHE_MAX_ENTRY_BYTES:
+        with _MEMORY_MD_CACHE_LOCK:
+            prev = _MEMORY_MD_FILE_CACHE.pop(cache_key, None)
+            if prev is not None:
+                _MEMORY_MD_CACHE_BYTES -= prev[3]
+            while _MEMORY_MD_FILE_CACHE and (
+                len(_MEMORY_MD_FILE_CACHE) >= _MEMORY_MD_CACHE_MAX
+                or _MEMORY_MD_CACHE_BYTES + text_bytes > _MEMORY_MD_CACHE_MAX_BYTES
+            ):
+                evicted = _MEMORY_MD_FILE_CACHE.pop(next(iter(_MEMORY_MD_FILE_CACHE)))
+                _MEMORY_MD_CACHE_BYTES -= evicted[3]
+            _MEMORY_MD_FILE_CACHE[cache_key] = (stat_sig, text, tokens, text_bytes)
+            _MEMORY_MD_CACHE_BYTES += text_bytes
+    return (text, tokens)
+
 
 def _matches_recursive_pattern(rel_parts: tuple[str, ...], pattern: str) -> bool:
     """Match a relative path's parts against a POSIX glob pattern containing ``**``."""
@@ -78,7 +195,7 @@ def _matches_recursive_pattern(rel_parts: tuple[str, ...], pattern: str) -> bool
     return True
 
 
-def _iter_store_memory_files(
+def _iter_store_memory_entries(
     root: Path,
     pattern: str,
     *,
@@ -86,13 +203,15 @@ def _iter_store_memory_files(
     exclude_dirs: frozenset[str] = frozenset(),
     exclude_prefixes: tuple[str, ...] = (),
     seen_resolved: set[Path] | None = None,
-) -> list[Path]:
-    """Enumerate regular files under *root* matching *pattern* within the root boundary.
+) -> list[tuple[Path, Path, _MemoryFileSig, Path]]:
+    """Enumerate regular files under *root* matching *pattern* with stat metadata.
 
-    Uses ``os.walk(..., followlinks=False)`` for recursive patterns so symlinked
-    directories and excluded raw intermediate subtrees are pruned before descent.
-    Every candidate's resolved path must remain within *root* (and *boundary*
-    when provided, blocking symlinked store roots that escape the home directory).
+    Returns ``(candidate_path, resolved_path, stat_signature, root_resolved)``
+    tuples. Uses ``os.scandir`` rooted on ``root_resolved`` with
+    ``follow_symlinks=False`` so symlinked/junctioned directories and excluded
+    raw intermediate subtrees are pruned before descent. Every candidate's
+    resolved target is verified against ``root_resolved`` (and *boundary* when
+    provided) before being accepted.
     """
     try:
         root_resolved = root.resolve(strict=True)
@@ -108,52 +227,122 @@ def _iter_store_memory_files(
             return []
 
     seen = seen_resolved if seen_resolved is not None else set()
-    candidates: list[Path] = []
+    matched: list[tuple[Path, Path, _MemoryFileSig, Path]] = []
+
+    def _record_verified_file(candidate: Path) -> None:
+        try:
+            resolved = candidate.resolve(strict=True)
+            st = resolved.stat()
+        except (OSError, RuntimeError):
+            return
+        if not stat.S_ISREG(st.st_mode):
+            return
+        if not resolved.is_relative_to(root_resolved):
+            return
+        if resolved in seen:
+            return
+        seen.add(resolved)
+        matched.append((candidate, resolved, _stat_signature(st), root_resolved))
 
     if "**" in pattern:
-        try:
-            for dirpath, dirnames, filenames in os.walk(
-                root, followlinks=False, onerror=lambda _exc: None
-            ):
-                current = Path(dirpath)
-                dirnames[:] = sorted(
-                    d
-                    for d in dirnames
-                    if d not in exclude_dirs
-                    and not any(d.startswith(p) for p in exclude_prefixes)
-                    and not (current / d).is_symlink()
-                )
-                for fname in sorted(filenames):
-                    candidate = current / fname
-                    try:
-                        rel_parts = candidate.relative_to(root).parts
-                    except ValueError:
+
+        def _walk_dir(current: Path, rel_prefix: tuple[str, ...]) -> None:
+            try:
+                cur_resolved = current.resolve(strict=True)
+            except (OSError, RuntimeError):
+                return
+            if not cur_resolved.is_relative_to(root_resolved):
+                return
+            try:
+                with os.scandir(cur_resolved) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except OSError:
+                return
+            for entry in entries:
+                try:
+                    lst = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if _is_reparse_or_symlink(lst):
+                    if stat.S_ISDIR(lst.st_mode):
                         continue
+                    rel_parts = rel_prefix + (entry.name,)
                     if _matches_recursive_pattern(rel_parts, pattern):
-                        candidates.append(candidate)
+                        _record_verified_file(Path(entry.path))
+                elif stat.S_ISDIR(lst.st_mode):
+                    name = entry.name
+                    if name in exclude_dirs or any(
+                        name.startswith(p) for p in exclude_prefixes
+                    ):
+                        continue
+                    _walk_dir(Path(entry.path), rel_prefix + (name,))
+                elif stat.S_ISREG(lst.st_mode):
+                    rel_parts = rel_prefix + (entry.name,)
+                    if _matches_recursive_pattern(rel_parts, pattern):
+                        _record_verified_file(Path(entry.path))
+
+        _walk_dir(root_resolved, ())
+    elif "/" not in pattern and "\\" not in pattern:
+        try:
+            with os.scandir(root_resolved) as it:
+                entries = sorted(it, key=lambda e: e.name)
         except OSError:
             return []
+        for entry in entries:
+            if not fnmatch.fnmatch(entry.name, pattern):
+                continue
+            try:
+                lst = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            candidate = Path(entry.path)
+            if _is_reparse_or_symlink(lst):
+                if stat.S_ISDIR(lst.st_mode):
+                    continue
+                _record_verified_file(candidate)
+            elif stat.S_ISREG(lst.st_mode):
+                _record_verified_file(candidate)
     else:
         try:
-            candidates = sorted(root.glob(pattern))
+            candidates = sorted(root_resolved.glob(pattern))
         except OSError:
             return []
-
-    matched: list[Path] = []
-    for candidate in candidates:
-        try:
-            if not candidate.is_file():
+        for candidate in candidates:
+            try:
+                lst = os.lstat(candidate)
+            except OSError:
                 continue
-            resolved = candidate.resolve(strict=True)
-        except (OSError, RuntimeError):
-            continue
-        if not resolved.is_relative_to(root_resolved):
-            continue
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        matched.append(candidate)
+            if _is_reparse_or_symlink(lst):
+                if stat.S_ISDIR(lst.st_mode):
+                    continue
+                _record_verified_file(candidate)
+            elif stat.S_ISREG(lst.st_mode):
+                _record_verified_file(candidate)
+
     return matched
+
+
+def _iter_store_memory_files(
+    root: Path,
+    pattern: str,
+    *,
+    boundary: Path | None = None,
+    exclude_dirs: frozenset[str] = frozenset(),
+    exclude_prefixes: tuple[str, ...] = (),
+    seen_resolved: set[Path] | None = None,
+) -> list[Path]:
+    """Enumerate regular files under *root* matching *pattern* within the root boundary."""
+    return [
+        candidate
+        for candidate, _resolved, _stat_sig, _root_resolved in _iter_store_memory_entries(
+            root,
+            pattern,
+            boundary=boundary,
+            exclude_dirs=exclude_dirs,
+            exclude_prefixes=exclude_prefixes,
+            seen_resolved=seen_resolved,
+        )
+    ]
 # The bus pool is a bounded view of cached evidence, never a live bus query.
 _BUS_CACHE_MAX_BYTES = 1024 * 1024
 _BUS_CACHE_MAX_LINES = 200
@@ -174,15 +363,15 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text) // _CHARS_PER_TOKEN)
 
 
-def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
-    """Resolve all valid state directories."""
-    dirs = []
+def _resolve_state_dir_candidates(override: str | Path | None = None) -> list[Path]:
+    """Collect candidate state directories in precedence order before deduplication."""
+    candidates: list[Path] = []
     if override:
-        dirs.append(Path(override))
+        candidates.append(Path(override))
 
     env_path = os.environ.get("HUMMBL_COGNITION_STATE")
     if env_path:
-        dirs.append(Path(env_path))
+        candidates.append(Path(env_path))
 
     try:
         import subprocess
@@ -198,12 +387,12 @@ def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
             # 1. Project-level root state
             root_state = root_path / "_state"
             if root_state.exists():
-                dirs.append(root_state)
+                candidates.append(root_state)
 
             # 2. Package-level internal state
             internal_state = root_path / "src" / "hummbl_cognition" / "_state"
-            if internal_state.exists() and internal_state not in dirs:
-                dirs.append(internal_state)
+            if internal_state.exists():
+                candidates.append(internal_state)
     except (
         subprocess.CalledProcessError,
         FileNotFoundError,
@@ -212,10 +401,42 @@ def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
         pass
 
     # Fallback
-    if not dirs:
-        dirs.append(Path("_state"))
+    if not candidates:
+        candidates.append(Path("_state"))
 
+    return candidates
+
+
+def _dedupe_paths_canonical(paths: list[Path]) -> list[Path]:
+    """Deduplicate *paths* by canonical resolved target, tolerating symlink loops."""
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    for path in paths:
+        try:
+            key = os.path.normcase(str(path.resolve()))
+        except (OSError, RuntimeError):
+            key = os.path.normcase(os.path.abspath(str(path)))
+        if key not in seen:
+            seen.add(key)
+            dirs.append(path)
     return dirs
+
+
+def _dedupe_paths_lexical(paths: list[Path]) -> list[Path]:
+    """Deduplicate *paths* by normalized lexical path, retaining symlink aliases."""
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    for path in paths:
+        key = os.path.normcase(os.path.abspath(str(path)))
+        if key not in seen:
+            seen.add(key)
+            dirs.append(path)
+    return dirs
+
+
+def _resolve_state_dirs(override: str | Path | None = None) -> list[Path]:
+    """Resolve all valid state directories (deduplicated, preserving order)."""
+    return _dedupe_paths_canonical(_resolve_state_dir_candidates(override))
 
 
 def _resolve_bibliography_path(override: str | Path | None = None) -> Path | None:
@@ -369,7 +590,12 @@ class OpenBrainRetriever:
         bibliography_path: str | Path | None = None,
         bus_cache_path: str | Path | None = None,
     ) -> None:
-        self.state_dirs = _resolve_state_dirs(state_dir)
+        raw_state_dirs = _resolve_state_dir_candidates(state_dir)
+        self.state_dirs = _dedupe_paths_canonical(raw_state_dirs)
+        # Retain lexical aliases (e.g. /alias/_state -> /project/_state) so
+        # sibling pool derivations (parent/state/briefings, parent/state/cognition)
+        # do not drop distinct sibling directories when state dirs share a target.
+        self._state_dir_aliases = _dedupe_paths_lexical(raw_state_dirs)
         # Primary state dir for saving index/logs (usually the first one)
         self.primary_state_dir = self.state_dirs[0]
         self.index = index or BM25Index()
@@ -381,14 +607,18 @@ class OpenBrainRetriever:
         # Diagnostics for the most recent search, including pools with no hits.
         self.source_diagnostics: dict[str, dict[str, Any]] = {}
 
+    def _cognition_dir(self) -> Path:
+        """Return the cognition subdirectory under primary_state_dir without double-nesting."""
+        cognition_dir = self.primary_state_dir
+        if cognition_dir.name.casefold() != "cognition":
+            cognition_dir = cognition_dir / "cognition"
+        return cognition_dir
+
     def ensure_index(self, ledger_path: str | Path | None = None) -> None:
         """Load or build the index."""
         if self._index_loaded:
             return
-        cognition_dir = self.primary_state_dir
-        if cognition_dir.name.casefold() != "cognition":
-            cognition_dir = cognition_dir / "cognition"
-        index_path = cognition_dir / "index.json"
+        index_path = self._cognition_dir() / "index.json"
         if not self.index.load(index_path):
             if index_path.exists():
                 # An existing-but-unloadable index is corrupted or transiently
@@ -511,12 +741,17 @@ class OpenBrainRetriever:
             results.extend(self._search_bus_cache(query, since=since, limit=limit))
 
         if "briefings" in all_sources:
-            # Sibling 'state' folders of each state dir, plus the fleet
-            # governance checkout, where the briefing jobs actually write.
-            brief_dirs = _resolve_pool_paths(
-                "HUMMBL_BRIEFINGS_DIRS",
-                [s_dir.parent / "state" / "briefings" for s_dir in self.state_dirs]
-                + [Path.home() / ".agents" / "_state" / "briefings"],
+            # Sibling 'state' folders of each state dir (including lexical aliases),
+            # plus the fleet governance checkout, where briefing jobs write.
+            brief_dirs = _dedupe_paths_canonical(
+                _resolve_pool_paths(
+                    "HUMMBL_BRIEFINGS_DIRS",
+                    [
+                        s_dir.parent / "state" / "briefings"
+                        for s_dir in self._state_dir_aliases
+                    ]
+                    + [Path.home() / ".agents" / "_state" / "briefings"],
+                )
             )
             for brief_dir in brief_dirs:
                 results.extend(
@@ -627,9 +862,7 @@ class OpenBrainRetriever:
                     query=query,
                     entry_ids=retrieved_ids,
                     agent=agent,
-                    log_path=self.primary_state_dir
-                    / "cognition"
-                    / "retrieval_log.jsonl",
+                    log_path=self._cognition_dir() / "retrieval_log.jsonl",
                 )
                 # Update index retrieval counts
                 for eid in retrieved_ids:
@@ -1165,7 +1398,7 @@ class OpenBrainRetriever:
         convention).
         """
         bases: list[Path] = []
-        for d in self.state_dirs:
+        for d in self._state_dir_aliases:
             bases.append(d / "cognition")
             bases.append(d.parent / "state" / "cognition")
             bases.append(d)
@@ -1177,9 +1410,9 @@ class OpenBrainRetriever:
             for sub in ("session-claims", "session-ledgers"):
                 search_dir = base / sub
                 try:
-                    key = str(search_dir.resolve())
-                except OSError:
-                    key = str(search_dir)
+                    key = os.path.normcase(str(search_dir.resolve()))
+                except (OSError, RuntimeError):
+                    key = os.path.normcase(os.path.abspath(str(search_dir)))
                 if key in seen or not search_dir.is_dir():
                     continue
                 seen.add(key)
@@ -1231,7 +1464,7 @@ class OpenBrainRetriever:
                     continue
                 exclude_dirs = _GROK_EXCLUDED_DIRS if runtime == "grok" else frozenset()
                 exclude_prefixes = _GROK_EXCLUDED_DIR_PREFIXES if runtime == "grok" else ()
-                files = _iter_store_memory_files(
+                entries = _iter_store_memory_entries(
                     root,
                     pattern,
                     boundary=home,
@@ -1241,19 +1474,24 @@ class OpenBrainRetriever:
                 )
             except OSError:
                 continue
-            for memory_file in files:
+            for memory_file, resolved, stat_sig, root_resolved in entries:
                 try:
                     if not memory_file.is_file():
                         continue
-                    text = memory_file.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-
-                file_tokens = set(tokenize(text[:3000]))
+                cached = _read_cached_memory_file(
+                    memory_file, resolved, stat_sig, root_resolved
+                )
+                if cached is None:
+                    continue
+                text, file_tokens = cached
                 overlap = query_tokens & file_tokens
                 if not overlap:
                     continue
-                scored.append((len(overlap) / len(query_tokens) * 0.6, runtime, memory_file, text))
+                scored.append(
+                    (len(overlap) / len(query_tokens) * 0.6, runtime, memory_file, text)
+                )
 
         scored.sort(key=lambda item: item[0], reverse=True)
         results = []

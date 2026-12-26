@@ -80,10 +80,30 @@ class OpenBrainState:
     ) -> None:
         self.index = BM25Index()
         self.retriever = OpenBrainRetriever(state_dir=state_dir, index=self.index)
-        self.ledger_path = ledger_path
+        if state_dir is not None:
+            cognition_dir = self.retriever._cognition_dir()
+            self._index_path: Path | None = cognition_dir / "index.json"
+            self.ledger_path: str | Path | None = (
+                ledger_path
+                if ledger_path is not None
+                else cognition_dir / "ledger.jsonl"
+            )
+        elif ledger_path is not None:
+            self.ledger_path = ledger_path
+            env_index = os.environ.get("COGNITION_INDEX")
+            self._index_path = (
+                Path(env_index)
+                if env_index
+                else Path(ledger_path).parent / "index.json"
+            )
+        else:
+            self.ledger_path = None
+            self._index_path = None
         resolved_state_dir = Path(state_dir) if state_dir else None
         if resolved_state_dir is None:
             self.bus_path = None
+        elif resolved_state_dir.name.casefold() == "_state":
+            self.bus_path = str(resolved_state_dir / "coordination" / "messages.tsv")
         else:
             self.bus_path = str(
                 resolved_state_dir / "_state" / "coordination" / "messages.tsv"
@@ -91,6 +111,7 @@ class OpenBrainState:
         self.started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.request_count = 0
         self.lock = threading.Lock()
+        self._reindex_lock = threading.Lock()
         self._ledger_sig: tuple[int, int] | None = None
 
         # Build index on startup
@@ -107,26 +128,64 @@ class OpenBrainState:
     def _reindex(self) -> int:
         """Rebuild the index from the ledger and swap it in atomically.
 
-        Builds a replacement BM25Index off to the side so in-flight searches
-        keep serving the previous index until the swap completes.
+        Serializes concurrent rebuilds via ``_reindex_lock`` while building a
+        replacement BM25Index off to the side so in-flight searches keep
+        serving the previous index until the swap completes.
         """
-        new_index = BM25Index()
-        count = new_index.build(ledger_path=self.ledger_path)
-        # build() does not clear stigmergic counters; carry them over so a
-        # replacement index does not reset retrieval history.
-        new_index.retrieval_counts = dict(self.index.retrieval_counts)
-        new_index.retrieval_last_at = dict(self.index.retrieval_last_at)
-        # Try to save index
-        try:
-            new_index.save()
-        except (OSError, RuntimeError) as e:
-            logger.warning("Could not save index: %s", e)
-        with self.lock:
-            self.index = new_index
-            self.retriever.index = new_index
-            self.retriever._index_loaded = True
-            self._ledger_sig = self._ledger_signature()
-        return count
+        with self._reindex_lock:
+            sig_before = self._ledger_signature()
+            new_index = BM25Index(self._index_path)
+            count = new_index.build(ledger_path=self.ledger_path)
+            # Preserve persisted stigmergic counters from disk (e.g. cold startup
+            # before self.index has loaded state_dir/cognition/index.json) as well
+            # as live in-memory counters so replacement rebuilds never reset history.
+            merged_counts: dict[str, int] = {}
+            merged_last_at: dict[str, str] = {}
+            if self._index_path is not None and self._index_path.exists():
+                persisted = BM25Index(self._index_path)
+                if persisted.load(self._index_path):
+                    p_counts, p_last_at = persisted.snapshot_retrieval_stats()
+                    merged_counts.update(p_counts)
+                    merged_last_at.update(p_last_at)
+            with self.lock:
+                old_counts, old_last_at = self.index.snapshot_retrieval_stats()
+            for eid, cnt in old_counts.items():
+                if cnt > merged_counts.get(eid, 0):
+                    merged_counts[eid] = cnt
+            for eid, ts in old_last_at.items():
+                if ts > merged_last_at.get(eid, ""):
+                    merged_last_at[eid] = ts
+            new_index.retrieval_counts = merged_counts
+            new_index.retrieval_last_at = merged_last_at
+            # Try to save index
+            try:
+                new_index.save(self._index_path)
+            except (OSError, RuntimeError) as e:
+                logger.warning("Could not save index: %s", e)
+            with self.lock:
+                # Merge any retrieval counts recorded while the rebuild ran
+                # under the previous index's retrieval lock so concurrent
+                # record_retrieval() calls cannot mutate the dicts mid-loop.
+                old_index = self.index
+                with old_index._retrieval_lock:
+                    for eid, cnt in old_index.retrieval_counts.items():
+                        if cnt > new_index.retrieval_counts.get(eid, 0):
+                            new_index.retrieval_counts[eid] = cnt
+                    for eid, ts in old_index.retrieval_last_at.items():
+                        if ts > new_index.retrieval_last_at.get(eid, ""):
+                            new_index.retrieval_last_at[eid] = ts
+                    self.index = new_index
+                    self.retriever.index = new_index
+                    self.retriever._index_loaded = True
+                sig_after = self._ledger_signature()
+                # Only mark the index fresh if the ledger did not change during
+                # build(); a concurrent append leaves the new index stale.
+                self._ledger_sig = (
+                    sig_before
+                    if sig_before is not None and sig_before == sig_after
+                    else None
+                )
+            return count
 
     def search(self, params: dict[str, Any]) -> list[dict[str, Any]]:
         """Execute a search."""

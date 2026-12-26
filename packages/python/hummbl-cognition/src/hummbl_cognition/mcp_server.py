@@ -31,8 +31,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from hummbl_cognition.indexer import BM25Index
 from hummbl_cognition.ledger_writer import DEFAULT_COGNITION_DIR, post_entry
-from hummbl_cognition.models import LedgerEntry
+from hummbl_cognition.models import VALID_VENDORS, LedgerEntry
 from hummbl_cognition.query import query_entries
+
+_VALID_VENDORS_CSV = ", ".join(sorted(VALID_VENDORS))
+_VALID_VENDORS_PIPE = "|".join(sorted(VALID_VENDORS))
 
 # stderr only -- stdout carries the JSON-RPC protocol on stdio MCP
 logger = logging.getLogger(__name__)
@@ -202,7 +205,7 @@ TOOLS = [
                 },
                 "vendor": {
                     "type": "string",
-                    "description": "Vendor (anthropic|cognition|deepseek|openai|openrouter|google|moonshot|local|human|zai|minimax|xai). If omitted, resolves from COGNITION_VENDOR env var; missing both → error.",
+                    "description": f"Vendor ({_VALID_VENDORS_PIPE}). If omitted, resolves from COGNITION_VENDOR env var; missing both → error.",
                 },
                 "model": {
                     "type": "string",
@@ -223,6 +226,19 @@ TOOLS = [
                     "enum": ["project", "module", "file", "convention", "process"],
                     "description": "Scope (default: project)",
                     "default": "project",
+                },
+                "evidence": {
+                    "type": "string",
+                    "description": "Optional citation or link to supporting artifact",
+                },
+                "supersedes": {
+                    "type": "string",
+                    "description": "Optional entry ID that this entry corrects or supersedes",
+                },
+                "assurance_level": {
+                    "type": "string",
+                    "enum": ["SELF", "PEER", "VERIFIED"],
+                    "description": "Optional trust/assurance level (SELF, PEER, VERIFIED)",
                 },
             },
             "required": ["title", "content", "entry_type"],
@@ -444,19 +460,23 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                         f"Missing required identity: {', '.join(missing_identity)}. "
                         "Supply via arguments or set COGNITION_VENDOR / "
                         "COGNITION_MODEL env vars. Valid vendors: "
-                        "anthropic, cognition, openai, google, moonshot, local, human, zai."
+                        f"{_VALID_VENDORS_CSV}."
                     )
                 }
-            entry = LedgerEntry.create(
-                agent=arguments.get("agent", "mcp-client"),
-                vendor=vendor,
-                model=model,
-                entry_type=arguments["entry_type"],
-                scope=arguments.get("scope", "project"),
-                content=combined_content,
-                confidence=arguments.get("confidence", 0.7),
-                tags=tuple(str(t) for t in arguments.get("tags", [])),
-            )
+            create_kwargs: dict[str, Any] = {
+                "agent": arguments.get("agent", "mcp-client"),
+                "vendor": vendor,
+                "model": model,
+                "entry_type": arguments["entry_type"],
+                "scope": arguments.get("scope", "project"),
+                "content": combined_content,
+                "confidence": arguments.get("confidence", 0.7),
+                "tags": tuple(str(t) for t in arguments.get("tags", [])),
+            }
+            for opt_key in ("evidence", "supersedes", "assurance_level"):
+                if arguments.get(opt_key) is not None:
+                    create_kwargs[opt_key] = arguments[opt_key]
+            entry = LedgerEntry.create(**create_kwargs)
             written = post_entry(entry, ledger_path=str(LEDGER_FILE))
             _index_dirty = True
             return {
@@ -593,31 +613,26 @@ def handle_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
     elif name == "reindex":
         try:
-            idx = BM25Index(str(INDEX_FILE))
-            # Reset state for fresh reindex
-            idx.inverted_index = {}
-            idx.doc_lengths = {}
-            idx.doc_meta = {}
-            idx.total_docs = 0
-            idx.avg_doc_length = 0.0
-            idx.entry_count = 0
-
-            entries = _load_ledger_dicts()
-            for i, e in enumerate(entries):
-                raw_tags = e.get("tags", [])
-                tags_str = (
-                    " ".join(str(t) for t in raw_tags)
-                    if isinstance(raw_tags, list)
-                    else ""
-                )
-                text = f"{e.get('title', '')} {e.get('content', '')} {tags_str}"
-                idx.add_document(str(i), text)
-            idx.save()
             global _indexer
+            idx = BM25Index(str(INDEX_FILE))
+            if _indexer is not None:
+                idx.retrieval_counts, idx.retrieval_last_at = (
+                    _indexer.snapshot_retrieval_stats()
+                )
+            elif INDEX_FILE.exists():
+                prev = BM25Index(str(INDEX_FILE))
+                if prev.load(str(INDEX_FILE)):
+                    idx.retrieval_counts, idx.retrieval_last_at = (
+                        prev.snapshot_retrieval_stats()
+                    )
+            count = idx.build(ledger_path=str(LEDGER_FILE))
+            idx.save(str(INDEX_FILE))
             _indexer = idx
+            _index_dirty = False
             return {
                 "reindexed": True,
-                "entries_indexed": len(entries),
+                "entries_indexed": count,
+                "built_at": idx.built_at,
                 "index_file": str(INDEX_FILE),
             }
         except Exception as e:  # noqa: BLE001 - tool boundary: surface handler failure as error result
