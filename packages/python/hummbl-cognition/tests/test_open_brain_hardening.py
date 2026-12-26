@@ -549,6 +549,64 @@ class TestServerConcurrencyAndPaths:
         assert errors == []
         assert len(state.index.retrieval_counts) > 0
 
+    def test_startup_preserves_persisted_state_dir_retrieval_statistics(
+        self, tmp_path: Path
+    ) -> None:
+        state_dir = tmp_path / "state"
+        cog_dir = state_dir / "cognition"
+        entry = _entry("persisted retrieval counter survival")
+        ledger = _write_entries(cog_dir / "ledger.jsonl", [entry])
+        index_path = cog_dir / "index.json"
+
+        initial = BM25Index(index_path)
+        assert initial.build(ledger_path=ledger) == 1
+        initial.record_retrieval(entry.id)
+        initial.save(index_path)
+        assert initial.retrieval_counts[entry.id] == 1
+
+        # Cold server startup must retain existing persisted stats in memory and on disk.
+        state = OpenBrainState(state_dir=state_dir)
+        assert state.index.retrieval_counts.get(entry.id) == 1
+        assert entry.id in state.index.retrieval_last_at
+
+        reloaded = BM25Index()
+        assert reloaded.load(index_path) is True
+        assert reloaded.retrieval_counts.get(entry.id) == 1
+        assert reloaded.retrieval_last_at.get(entry.id) == initial.retrieval_last_at[entry.id]
+
+    def test_concurrent_ledger_append_during_reindex_reports_not_fresh(
+        self, tmp_path: Path
+    ) -> None:
+        state_dir = tmp_path / "state"
+        cog_dir = state_dir / "cognition"
+        first = _entry("first ledger entry before concurrent append")
+        second = _entry("second ledger entry appended mid rebuild")
+        ledger = _write_entries(cog_dir / "ledger.jsonl", [first])
+        state = OpenBrainState(state_dir=state_dir)
+        assert state.status()["index"]["ledger_fresh"] is True
+
+        real_build = BM25Index.build
+        appended = False
+
+        def build_with_concurrent_append(self_idx: BM25Index, *args, **kwargs) -> int:
+            nonlocal appended
+            count = real_build(self_idx, *args, **kwargs)
+            if not appended:
+                appended = True
+                with ledger.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(second.to_dict()) + "\n")
+            return count
+
+        with patch.object(BM25Index, "build", build_with_concurrent_append):
+            count = state._reindex()
+
+        assert count == 1
+        assert state.status()["index"]["ledger_fresh"] is False
+
+        # A subsequent clean reindex picks up both entries and restores freshness.
+        assert state._reindex() == 2
+        assert state.status()["index"]["ledger_fresh"] is True
+
 
 class TestIndexerSaveIntegrity:
     def _build_large_index(self, n_docs: int) -> BM25Index:

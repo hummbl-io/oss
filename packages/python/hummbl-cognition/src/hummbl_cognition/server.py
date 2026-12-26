@@ -133,14 +133,30 @@ class OpenBrainState:
         serving the previous index until the swap completes.
         """
         with self._reindex_lock:
+            sig_before = self._ledger_signature()
             new_index = BM25Index(self._index_path)
             count = new_index.build(ledger_path=self.ledger_path)
-            # build() does not clear stigmergic counters; carry them over so a
-            # replacement index does not reset retrieval history.
+            # Preserve persisted stigmergic counters from disk (e.g. cold startup
+            # before self.index has loaded state_dir/cognition/index.json) as well
+            # as live in-memory counters so replacement rebuilds never reset history.
+            merged_counts: dict[str, int] = {}
+            merged_last_at: dict[str, str] = {}
+            if self._index_path is not None and self._index_path.exists():
+                persisted = BM25Index(self._index_path)
+                if persisted.load(self._index_path):
+                    p_counts, p_last_at = persisted.snapshot_retrieval_stats()
+                    merged_counts.update(p_counts)
+                    merged_last_at.update(p_last_at)
             with self.lock:
                 old_counts, old_last_at = self.index.snapshot_retrieval_stats()
-            new_index.retrieval_counts = old_counts
-            new_index.retrieval_last_at = old_last_at
+            for eid, cnt in old_counts.items():
+                if cnt > merged_counts.get(eid, 0):
+                    merged_counts[eid] = cnt
+            for eid, ts in old_last_at.items():
+                if ts > merged_last_at.get(eid, ""):
+                    merged_last_at[eid] = ts
+            new_index.retrieval_counts = merged_counts
+            new_index.retrieval_last_at = merged_last_at
             # Try to save index
             try:
                 new_index.save(self._index_path)
@@ -161,7 +177,14 @@ class OpenBrainState:
                     self.index = new_index
                     self.retriever.index = new_index
                     self.retriever._index_loaded = True
-                self._ledger_sig = self._ledger_signature()
+                sig_after = self._ledger_signature()
+                # Only mark the index fresh if the ledger did not change during
+                # build(); a concurrent append leaves the new index stale.
+                self._ledger_sig = (
+                    sig_before
+                    if sig_before is not None and sig_before == sig_after
+                    else None
+                )
             return count
 
     def search(self, params: dict[str, Any]) -> list[dict[str, Any]]:
