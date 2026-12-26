@@ -57,12 +57,10 @@ the window, remains in the open scope.
 2026-06-02, was distributed entirely under the open scope above; nothing
 in this statement re-licenses copies already distributed.
 
-**Holder note.** LICENSE-MIT carries its historical line "Copyright (c)
-2026 HUMMBL, LLC" and is reproduced unedited, as distributed. The
-copyright holder of record for this project is Reuben Bowlby (IP Strategy
-v1.0.0, adopted 2026-11-02; HUMMBL, LLC termination is on hold). The
-sidecar line is corrected, if at all, only by an explicit act — never by
-silent edit.
+**Holder note.** The copyright holder of this project is Reuben Bowlby.
+Earlier copies of LICENSE-MIT and LICENSE-APACHE named HUMMBL, LLC. That
+was an error: on 2026-12-26 the owner confirmed that no copyright was ever
+assigned to HUMMBL, LLC, and directed that both files be corrected.
 
 If a file plausibly falls in both scopes, the open scope governs unless
 the file (or the relevant portion of it) is named in
