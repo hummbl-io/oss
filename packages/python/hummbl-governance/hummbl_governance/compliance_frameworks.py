@@ -336,7 +336,10 @@ def _derive_auto_generated(_entry: dict, _td: dict) -> dict:
 register_framework(FrameworkSpec(
     id="eu-ai-act",
     name="EU_AI_ACT",
-    reference="Regulation (EU) 2024/1689 (AI Act), Annex III high-risk obligations.",
+    reference=(
+        "Regulation (EU) 2024/1689 (AI Act) and Digital Omnibus Regulation (EU) "
+        "2026/1744 -- Annex III high-risk and Article 50 transparency obligations."
+    ),
     default_days=30,
     controls=(
         ControlSpec("Art.9", "Risk management system", (
@@ -383,6 +386,32 @@ register_framework(FrameworkSpec(
         )),
         ControlSpec("Art.19", "Automatically generated logs", (
             _rule(signed=True, derive=_derive_auto_generated),
+        )),
+        ControlSpec("Art.50(1)", "Direct human-AI interaction disclosure", (
+            _rule("INTENT", extract=(
+                ("agent", "agent"),
+                ("objective", "objective"),
+                ("phase", "phase"),
+            )),
+        )),
+        ControlSpec("Art.50(2)", "Machine-readable marking of synthetic AI-generated outputs", (
+            _rule(signed=True, derive=_derive_auto_generated),
+            _rule("ATTEST", "EVIDENCE", extract=(
+                ("claim", "claim"),
+                ("outcome", "outcome"),
+            )),
+        )),
+        ControlSpec("Art.50(3)", "Emotion recognition and biometric categorization disclosure", (
+            _rule("INTENT", "CONTRACT", extract=(
+                ("objective", "objective"),
+                ("operations", "operations"),
+            )),
+        )),
+        ControlSpec("Art.50(4)", "Deepfake and public-interest synthetic text disclosure", (
+            _rule("ATTEST", "EVIDENCE", extract=(
+                ("claim", "claim"),
+                ("outcome", "outcome"),
+            )),
         )),
     ),
 ))
@@ -1137,6 +1166,179 @@ register_framework(FrameworkSpec(
         )),
         ControlSpec("AISI-10", "Audit and logging integrity", (
             _rule(signed=True),
+        )),
+    ),
+))
+
+
+# --- FINRA 2026 AI Agent Supervision (Rules 3110, 2210, 4511) --------------
+
+register_framework(FrameworkSpec(
+    id="finra-ai",
+    name="FINRA_AI",
+    reference=(
+        "FINRA 2026 Annual Regulatory Oversight Report -- Rules 3110 "
+        "(Supervision), 2210 (Communications), 4511 (Books & Records), and "
+        "autonomous AI agent guardrails."
+    ),
+    default_days=30,
+    controls=(
+        ControlSpec("FINRA-3110", "Supervisory system and AI/agent model governance (Rule 3110)", (
+            _rule("INTENT", extract=(
+                ("agent", "agent"),
+                ("objective", "objective"),
+                ("phase", "phase"),
+            )),
+            _rule("DCTX", extract=(
+                ("delegator", "delegator"),
+                ("delegatee", "delegatee"),
+                ("event", "event"),
+            )),
+        )),
+        ControlSpec("FINRA-2210", "Public communications and anti-AI-washing accountability (Rule 2210)", (
+            _rule("ATTEST", "EVIDENCE", extract=(
+                ("claim", "claim"),
+                ("outcome", "outcome"),
+            )),
+        )),
+        ControlSpec("FINRA-4511", "Books and records -- tamper-evident agent activity logging (Rule 4511)", (
+            _rule(signed=True),
+        )),
+        ControlSpec("FINRA-AGENT-ACCESS", "Agent system access and customer data boundaries", (
+            _rule("DCT", extract=(
+                ("issuer", "issuer"),
+                ("subject", "subject"),
+                ("resources", "resource_selectors"),
+                ("ops", "ops_allowed"),
+            )),
+            _rule("CAPABILITY_FENCE", extract=(("action", "action"),)),
+        )),
+        ControlSpec("FINRA-AGENT-HITL", "Human-in-the-loop pre-approval boundaries for autonomous actions", (
+            _rule("CONTRACT", extract=(("issuer", "issuer"), ("operations", "operations"))),
+            _rule("KILLSWITCH", extract=(("state", "state"),), derive=_derive_human_initiated),
+        )),
+        ControlSpec("FINRA-AGENT-LIMITS", "Strict action limits, budget caps, and runtime guardrails", (
+            _rule("COST_GOVERNOR", extract=(
+                ("agent", "agent"),
+                ("decision", "decision"),
+                ("spend", "spend"),
+                ("budget", "budget"),
+            )),
+            _rule("CIRCUIT_BREAKER", extract=(("state", "state"), ("adapter", "adapter"))),
+            _rule("CAPABILITY_FENCE", extract=(("action", "action"),)),
+        )),
+        ControlSpec("FINRA-AGENT-KILLSWITCH", "Immediate override and emergency shutdown procedures", (
+            _rule("KILLSWITCH", extract=(
+                ("state", "state"),
+                ("adapter", "adapter"),
+            ), derive=_derive_human_initiated),
+        )),
+    ),
+))
+
+
+# --- Texas TRAIGA (HB 149, effective Jan 1, 2026) --------------------------
+
+register_framework(FrameworkSpec(
+    id="tx-traiga",
+    name="TX_TRAIGA",
+    reference=(
+        "Texas Responsible Artificial Intelligence Governance Act (HB 149, "
+        "effective Jan 1, 2026) -- disclosure, prohibited practices, and "
+        "NIST AI RMF safe harbor."
+    ),
+    default_days=30,
+    controls=(
+        ControlSpec("TRAIGA-DISCLOSURE", "Consumer and clinical AI interaction disclosure", (
+            _rule("INTENT", extract=(
+                ("agent", "agent"),
+                ("objective", "objective"),
+                ("phase", "phase"),
+            )),
+        )),
+        ControlSpec("TRAIGA-PROHIBITED", "Fencing and contract gating against prohibited AI practices", (
+            _rule("CAPABILITY_FENCE", extract=(("action", "action"),)),
+            _rule("CONTRACT", extract=(("issuer", "issuer"), ("operations", "operations"))),
+        )),
+        ControlSpec("TRAIGA-SAFE-HARBOR", "NIST AI RMF-aligned risk management safe-harbor controls", (
+            _rule("CIRCUIT_BREAKER", "KILLSWITCH", extract=(
+                ("state", "state"),
+                ("adapter", "adapter"),
+            )),
+            _rule("COST_GOVERNOR", extract=(
+                ("agent", "agent"),
+                ("decision", "decision"),
+                ("spend", "spend"),
+                ("budget", "budget"),
+            )),
+        )),
+        ControlSpec("TRAIGA-OVERSIGHT", "Human oversight and AG cure-period remediation readiness", (
+            _rule("KILLSWITCH", extract=(("state", "state"),), derive=_derive_human_initiated),
+            _rule("DCTX", extract=(
+                ("delegator", "delegator"),
+                ("delegatee", "delegatee"),
+                ("event", "event"),
+            )),
+        )),
+        ControlSpec("TRAIGA-AUDIT", "Tamper-evident compliance and risk-assessment evidence", (
+            _rule(signed=True),
+            _rule("ATTEST", "EVIDENCE", extract=(
+                ("claim", "claim"),
+                ("outcome", "outcome"),
+            )),
+        )),
+    ),
+))
+
+
+# --- Joint Commission RUAIH (launched June 1, 2026) ------------------------
+
+register_framework(FrameworkSpec(
+    id="jc-ruaih",
+    name="JC_RUAIH",
+    reference=(
+        "The Joint Commission Responsible Use of AI in Healthcare (RUAIH, "
+        "launched June 1, 2026) -- technical evidence mapping across 5 "
+        "organization-level certification domains."
+    ),
+    default_days=30,
+    controls=(
+        ControlSpec("RUAIH-D1-GOV", "Domain 1 -- Governance and accountability (technical delegation receipts)", (
+            _rule("INTENT", extract=(("agent", "agent"), ("objective", "objective"))),
+            _rule("DCTX", "CONTRACT", fallback=(
+                ("delegator", ("delegator", "issuer")),
+                ("delegatee", ("delegatee", "subject")),
+            )),
+        )),
+        ControlSpec("RUAIH-D2-DATA", "Domain 2 -- Effective data management and privacy/access boundaries", (
+            _rule("DCT", extract=(
+                ("issuer", "issuer"),
+                ("subject", "subject"),
+                ("resources", "resource_selectors"),
+                ("ops", "ops_allowed"),
+            )),
+            _rule("CAPABILITY_FENCE", extract=(("action", "action"),)),
+        )),
+        ControlSpec("RUAIH-D3-RISK", "Domain 3 -- Pre-deployment risk and bias assessment evidence", (
+            _rule("ATTEST", "EVIDENCE", extract=(
+                ("claim", "claim"),
+                ("outcome", "outcome"),
+            )),
+        )),
+        ControlSpec("RUAIH-D4-MONITOR", "Domain 4 -- Continuous post-implementation safety, drift, and incident monitoring", (
+            _rule("CIRCUIT_BREAKER", "KILLSWITCH", extract=(
+                ("state", "state"),
+                ("adapter", "adapter"),
+            )),
+            _rule(signed=True),
+        )),
+        ControlSpec("RUAIH-D5-TRANSPARENCY", "Domain 5 -- System transparency and intended-use boundary records", (
+            _rule("INTENT", extract=(
+                ("agent", "agent"),
+                ("objective", "objective"),
+                ("phase", "phase"),
+            )),
+            _rule("ATTEST", extract=(("claim", "claim"), ("outcome", "outcome"))),
         )),
     ),
 ))
