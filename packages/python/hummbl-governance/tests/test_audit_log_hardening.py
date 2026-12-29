@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import gzip
+import hmac
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 from hummbl_governance._types import AuditEntry
-from hummbl_governance.audit_log import E_AUDIT_SIGNATURE_INVALID, AuditLog
+from hummbl_governance.audit_log import (
+    E_AUDIT_IMMUTABLE,
+    E_AUDIT_SIGNATURE_INVALID,
+    AuditLog,
+)
 
 
 def test_file_prefix_blocks_path_traversal(tmp_path: Path) -> None:
@@ -80,3 +86,67 @@ def test_async_flush_updates_entry_index(tmp_path: Path) -> None:
     entries = list(log.query_by_intent("i1"))
     assert len(entries) == 1
     assert log.query_by_entry_id(entries[0].entry_id) is not None
+
+
+def test_auto_sign_persists_verifiable_entry_across_restart(tmp_path: Path) -> None:
+    key = b"audit-log-hmac-key-32-bytes-long"
+    with AuditLog(base_dir=tmp_path, hmac_key=key) as log:
+        assert log.has_hmac_key is True
+        ok, err = log.append(
+            intent_id="intent-auto",
+            task_id="task-1",
+            tuple_type="EVIDENCE",
+            tuple_data={"event_type": "test.auto"},
+            auto_sign=True,
+        )
+        assert ok is True
+        assert err is None
+
+    # Reload in a fresh AuditLog instance (simulating process restart)
+    with AuditLog(base_dir=tmp_path, hmac_key=key) as reloaded:
+        entries = list(reloaded.query_by_intent("intent-auto"))
+        assert len(entries) == 1
+        assert reloaded.verify_entry(entries[0]) is True
+
+
+def test_auto_sign_without_hmac_key_fails_closed(tmp_path: Path) -> None:
+    with AuditLog(base_dir=tmp_path) as log:
+        assert log.has_hmac_key is False
+        ok, err = log.append(
+            intent_id="intent-nokey",
+            task_id="task-1",
+            tuple_type="EVIDENCE",
+            tuple_data={"event_type": "test.nokey"},
+            auto_sign=True,
+        )
+        assert ok is False
+        assert err == E_AUDIT_IMMUTABLE
+
+
+def test_presigned_entry_with_explicit_id_and_timestamp_accepted(tmp_path: Path) -> None:
+    key = b"presign-key-32-bytes-long-000000"
+    entry = AuditEntry(
+        timestamp="2026-12-28T20:00:00Z",
+        entry_id="custom-entry-001",
+        intent_id="intent-pre",
+        task_id="task-pre",
+        tuple_type="CONTRACT",
+        tuple_data={"scope": "test"},
+    )
+    sig = hmac.new(key, AuditLog.canonical_bytes(entry), sha256).hexdigest()
+
+    with AuditLog(base_dir=tmp_path, hmac_key=key) as log:
+        ok, err = log.append(
+            intent_id=entry.intent_id,
+            task_id=entry.task_id,
+            tuple_type=entry.tuple_type,
+            tuple_data=entry.tuple_data,
+            signature=sig,
+            entry_id=entry.entry_id,
+            timestamp=entry.timestamp,
+        )
+        assert ok is True
+        assert err is None
+        saved = log.query_by_entry_id("custom-entry-001")
+        assert saved is not None
+        assert log.verify_entry(saved) is True

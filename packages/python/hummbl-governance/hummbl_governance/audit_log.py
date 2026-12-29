@@ -38,6 +38,7 @@ import shutil
 import threading
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from hashlib import sha256
@@ -136,6 +137,11 @@ class AuditLog:
         self._entry_index: dict[str, AuditEntry] | None = None
         self._index_lock = threading.RLock()
 
+    @property
+    def has_hmac_key(self) -> bool:
+        """Return True when an HMAC key is configured for signing/verification."""
+        return self._hmac_key is not None
+
     def _get_current_file(self) -> Path:
         """Get current log file path (daily rotation)."""
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -204,6 +210,10 @@ class AuditLog:
         capability_token_id: str | None = None,
         verification_id: str | None = None,
         amendment_of: str | None = None,
+        *,
+        auto_sign: bool = False,
+        entry_id: str | None = None,
+        timestamp: str | None = None,
     ) -> tuple[bool, str | None]:
         """Append entry to audit log.
 
@@ -218,19 +228,33 @@ class AuditLog:
             capability_token_id: Cross-link to authorizing DCT entry.
             verification_id: Cross-link from ATTEST to EVIDENCE entry.
             amendment_of: entry_id of the entry being amended.
+            auto_sign: If True and hmac_key is configured and signature is None,
+                compute and attach the canonical HMAC-SHA256 signature on the
+                constructed AuditEntry before writing.
+            entry_id: Optional caller-supplied entry_id (enables pre-signing
+                AuditLog.canonical_bytes(entry) before calling append()).
+            timestamp: Optional caller-supplied ISO-8601 UTC timestamp (enables
+                pre-signing AuditLog.canonical_bytes(entry) before append()).
 
         Returns:
             Tuple of (success, error_code).
         """
+        will_auto_sign = (
+            auto_sign and signature is None and self._hmac_key is not None
+        )
         error = self._validate_append(
-            tuple_type, signature, require_signature, verification_id, amendment_of,
+            tuple_type,
+            signature,
+            False if will_auto_sign else require_signature,
+            verification_id,
+            amendment_of,
         )
         if error:
             return False, error
 
         entry = AuditEntry(
-            timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            entry_id=str(uuid.uuid4()),
+            timestamp=timestamp or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            entry_id=entry_id or str(uuid.uuid4()),
             intent_id=intent_id,
             task_id=task_id,
             tuple_type=tuple_type,
@@ -242,7 +266,9 @@ class AuditLog:
             amendment_of=amendment_of,
         )
 
-        if self._hmac_key is not None and signature is not None:
+        if will_auto_sign:
+            entry = replace(entry, signature=self._compute_signature(entry))
+        elif self._hmac_key is not None and signature is not None:
             if not isinstance(signature, str):
                 return False, E_AUDIT_SIGNATURE_INVALID
             expected = self._compute_signature(entry)

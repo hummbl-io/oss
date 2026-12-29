@@ -636,24 +636,48 @@ class HumanReviewGate:
         """Emit a governance event to AuditLog if configured."""
         if self._audit_log is None:
             return
+        tuple_data = {
+            "event_type": f"human_review_gate.{event_type}",
+            "gate_id": receipt.gate_id,
+            "data_subject_id": receipt.data_subject_id,
+            "art22_mode": receipt.art22_mode,
+            "outcome": receipt.outcome,
+            "solely_automated": receipt.solely_automated,
+        }
         try:
-            self._audit_log.append(
-                intent_id=receipt.gate_id,
-                task_id=receipt.approval_request_id,
-                tuple_type="EVIDENCE",
-                tuple_data={
-                    "event_type": f"human_review_gate.{event_type}",
-                    "gate_id": receipt.gate_id,
-                    "data_subject_id": receipt.data_subject_id,
-                    "art22_mode": receipt.art22_mode,
-                    "outcome": receipt.outcome,
-                    "solely_automated": receipt.solely_automated,
-                },
-                signature=receipt.receipt_hmac,
-            )
+            if getattr(self._audit_log, "has_hmac_key", False):
+                result = self._audit_log.append(
+                    intent_id=receipt.gate_id,
+                    task_id=receipt.approval_request_id,
+                    tuple_type="EVIDENCE",
+                    tuple_data=tuple_data,
+                    auto_sign=True,
+                )
+            else:
+                result = self._audit_log.append(
+                    intent_id=receipt.gate_id,
+                    task_id=receipt.approval_request_id,
+                    tuple_type="EVIDENCE",
+                    tuple_data=tuple_data,
+                    signature=receipt.receipt_hmac,
+                )
         except Exception as exc:
-            logger.warning("AuditLog emit failed for gate %s: %s",
-                           receipt.gate_id, exc)
+            logger.warning(
+                "AuditLog emit failed for gate %s: %s",
+                receipt.gate_id,
+                exc,
+            )
+            return
+
+        if isinstance(result, tuple) and len(result) == 2:
+            ok, err = result
+            if not ok:
+                logger.warning(
+                    "AuditLog rejected event %s for gate %s: %s",
+                    event_type,
+                    receipt.gate_id,
+                    err,
+                )
 
 
 __all__ = [
