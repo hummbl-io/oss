@@ -12,6 +12,7 @@ import pytest
 from hummbl_governance._types import AuditEntry
 from hummbl_governance.audit_log import (
     E_AUDIT_IMMUTABLE,
+    E_AUDIT_INCOMPLETE,
     E_AUDIT_SIGNATURE_INVALID,
     AuditLog,
 )
@@ -150,3 +151,100 @@ def test_presigned_entry_with_explicit_id_and_timestamp_accepted(tmp_path: Path)
         saved = log.query_by_entry_id("custom-entry-001")
         assert saved is not None
         assert log.verify_entry(saved) is True
+
+
+def test_auto_sign_without_key_fails_closed_even_when_require_signature_false(
+    tmp_path: Path,
+) -> None:
+    with AuditLog(base_dir=tmp_path, require_signature=False) as log:
+        ok, err = log.append(
+            intent_id="intent-nokey-2",
+            task_id="task-1",
+            tuple_type="EVIDENCE",
+            tuple_data={"k": "v"},
+            auto_sign=True,
+        )
+        assert ok is False
+        assert err == E_AUDIT_IMMUTABLE
+
+
+def test_noncanonical_or_empty_caller_timestamp_rejected(tmp_path: Path) -> None:
+    with AuditLog(base_dir=tmp_path, require_signature=False) as log:
+        for bad_ts in ("", "2026-12-28T20:00:00+00:00", "2026-13-99T00:00:00Z", "not-a-date"):
+            ok, err = log.append(
+                intent_id="intent-ts",
+                task_id="task-1",
+                tuple_type="SYSTEM",
+                tuple_data={"k": "v"},
+                timestamp=bad_ts,
+            )
+            assert ok is False, f"expected rejection for {bad_ts!r}"
+            assert err == E_AUDIT_INCOMPLETE
+
+
+def test_duplicate_caller_entry_id_rejected_persisted_and_buffered(
+    tmp_path: Path,
+) -> None:
+    # Persisted duplicate
+    with AuditLog(base_dir=tmp_path, require_signature=False) as log:
+        ok1, err1 = log.append(
+            intent_id="i1",
+            task_id="t1",
+            tuple_type="EVIDENCE",
+            tuple_data={"v": 1},
+            entry_id="dup-id-1",
+        )
+        assert ok1 is True and err1 is None
+
+        ok2, err2 = log.append(
+            intent_id="i1",
+            task_id="t1",
+            tuple_type="CONTRACT",
+            tuple_data={"v": 2},
+            entry_id="dup-id-1",
+        )
+        assert ok2 is False and err2 == E_AUDIT_IMMUTABLE
+        assert log.query_by_entry_id("dup-id-1").tuple_type == "EVIDENCE"
+
+    # Buffered (unflushed async) duplicate
+    async_dir = tmp_path / "async"
+    with AuditLog(base_dir=async_dir, enable_async=True, require_signature=False) as alog:
+        ok3, err3 = alog.append(
+            intent_id="i2",
+            task_id="t2",
+            tuple_type="EVIDENCE",
+            tuple_data={"v": 1},
+            entry_id="dup-async-1",
+        )
+        assert ok3 is True and err3 is None
+
+        ok4, err4 = alog.append(
+            intent_id="i2",
+            task_id="t2",
+            tuple_type="CONTRACT",
+            tuple_data={"v": 2},
+            entry_id="dup-async-1",
+        )
+        assert ok4 is False and err4 == E_AUDIT_IMMUTABLE
+
+
+def test_async_auto_sign_snapshots_tuple_data_before_flush(tmp_path: Path) -> None:
+    key = b"snapshot-key-32-bytes-long-00000"
+    payload: dict[str, object] = {"nested": {"status": "original"}}
+    with AuditLog(base_dir=tmp_path, hmac_key=key, enable_async=True) as log:
+        ok, err = log.append(
+            intent_id="intent-snap",
+            task_id="task-snap",
+            tuple_type="EVIDENCE",
+            tuple_data=payload,
+            auto_sign=True,
+        )
+        assert ok is True and err is None
+        # Mutate caller dict after append() but before flush/close()
+        payload["nested"]["status"] = "mutated"  # type: ignore[index]
+
+    with AuditLog(base_dir=tmp_path, hmac_key=key) as reloaded:
+        entries = list(reloaded.query_by_intent("intent-snap"))
+        assert len(entries) == 1
+        assert entries[0].tuple_data == {"nested": {"status": "original"}}
+        assert reloaded.verify_entry(entries[0]) is True

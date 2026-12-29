@@ -28,6 +28,7 @@ Stdlib-only. Zero third-party dependencies.
 
 from __future__ import annotations
 
+import copy
 import gzip
 import hmac
 import json
@@ -52,6 +53,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_RETENTION_DAYS = 180
 ROTATION_SIZE_BYTES = 10 * 1024 * 1024  # 10MB
 _SAFE_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_UTC_Z_TIMESTAMP_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$"
+)
 
 # Error codes
 E_AUDIT_INCOMPLETE = "E_AUDIT_INCOMPLETE"
@@ -239,6 +243,32 @@ class AuditLog:
         Returns:
             Tuple of (success, error_code).
         """
+        if auto_sign and self._hmac_key is None:
+            return False, E_AUDIT_IMMUTABLE
+
+        if timestamp is not None:
+            if (
+                not isinstance(timestamp, str)
+                or not _UTC_Z_TIMESTAMP_RE.fullmatch(timestamp)
+            ):
+                return False, E_AUDIT_INCOMPLETE
+            try:
+                datetime.fromisoformat(timestamp[:-1] + "+00:00")
+            except ValueError:
+                return False, E_AUDIT_INCOMPLETE
+            resolved_timestamp = timestamp
+        else:
+            resolved_timestamp = (
+                datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            )
+
+        if entry_id is not None:
+            if not isinstance(entry_id, str) or not entry_id.strip():
+                return False, E_AUDIT_INCOMPLETE
+            resolved_entry_id = entry_id
+        else:
+            resolved_entry_id = str(uuid.uuid4())
+
         will_auto_sign = (
             auto_sign and signature is None and self._hmac_key is not None
         )
@@ -252,36 +282,46 @@ class AuditLog:
         if error:
             return False, error
 
-        entry = AuditEntry(
-            timestamp=timestamp or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            entry_id=entry_id or str(uuid.uuid4()),
-            intent_id=intent_id,
-            task_id=task_id,
-            tuple_type=tuple_type,
-            tuple_data=tuple_data,
-            signature=signature,
-            contract_id=contract_id,
-            capability_token_id=capability_token_id,
-            verification_id=verification_id,
-            amendment_of=amendment_of,
-        )
+        snapshot_data = copy.deepcopy(tuple_data)
 
-        if will_auto_sign:
-            entry = replace(entry, signature=self._compute_signature(entry))
-        elif self._hmac_key is not None and signature is not None:
-            if not isinstance(signature, str):
-                return False, E_AUDIT_SIGNATURE_INVALID
-            expected = self._compute_signature(entry)
-            if not hmac.compare_digest(
-                expected.encode("utf-8", errors="surrogateescape"),
-                signature.encode("utf-8", errors="surrogateescape"),
-            ):
-                return False, E_AUDIT_SIGNATURE_INVALID
+        with self._lock, self._buffer_lock:
+            if entry_id is not None:
+                if (
+                    any(e.entry_id == resolved_entry_id for e in self._buffer)
+                    or self.query_by_entry_id(resolved_entry_id) is not None
+                ):
+                    return False, E_AUDIT_IMMUTABLE
 
-        if self._enable_async:
-            return self._append_async(entry)
-        else:
-            return self._append_sync(entry)
+            entry = AuditEntry(
+                timestamp=resolved_timestamp,
+                entry_id=resolved_entry_id,
+                intent_id=intent_id,
+                task_id=task_id,
+                tuple_type=tuple_type,
+                tuple_data=snapshot_data,
+                signature=signature,
+                contract_id=contract_id,
+                capability_token_id=capability_token_id,
+                verification_id=verification_id,
+                amendment_of=amendment_of,
+            )
+
+            if will_auto_sign:
+                entry = replace(entry, signature=self._compute_signature(entry))
+            elif self._hmac_key is not None and signature is not None:
+                if not isinstance(signature, str):
+                    return False, E_AUDIT_SIGNATURE_INVALID
+                expected = self._compute_signature(entry)
+                if not hmac.compare_digest(
+                    expected.encode("utf-8", errors="surrogateescape"),
+                    signature.encode("utf-8", errors="surrogateescape"),
+                ):
+                    return False, E_AUDIT_SIGNATURE_INVALID
+
+            if self._enable_async:
+                return self._append_async(entry)
+            else:
+                return self._append_sync(entry)
 
     def _append_sync(self, entry: AuditEntry) -> tuple[bool, str | None]:
         """Synchronous append with atomic write."""
