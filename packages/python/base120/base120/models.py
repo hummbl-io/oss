@@ -18,6 +18,7 @@ Krineia alignment (append-only governance):
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -87,6 +88,17 @@ class ApplyResult:
     confidence: float
     evidence_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.confidence, bool)
+            or not isinstance(self.confidence, (int, float))
+            or not (0.0 <= self.confidence <= 1.0)
+            or not math.isfinite(self.confidence)
+        ):
+            raise ValueError(
+                f"confidence must be a finite number between 0.0 and 1.0, got {self.confidence!r}."
+            )
 
     def to_tuple(self) -> OperatorTuple:
         """Emit a Krineia-aligned evidence tuple.

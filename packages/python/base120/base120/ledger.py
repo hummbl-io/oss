@@ -24,6 +24,8 @@ Zero third-party dependencies. Stdlib only.
 from __future__ import annotations
 
 import json
+import math
+import os
 from pathlib import Path
 
 from base120.models import OperatorTuple
@@ -62,9 +64,14 @@ class Ledger:
         modified or deleted.
         """
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        line = json.dumps({"id": t.id, "time": t.time, "state": t.state, "drift": t.drift})
+        line = json.dumps(
+            {"id": t.id, "time": t.time, "state": t.state, "drift": t.drift},
+            allow_nan=False,
+        )
         with self._path.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
 
     def project(self, n: int | None = None) -> list[OperatorTuple]:
         """Read entries from the ledger.
@@ -77,9 +84,12 @@ class Ledger:
             Entries in insertion order (oldest first).
 
         Raises:
-            ValueError: If a ledger line is valid JSON but missing required
-                Krineia fields (id, time, state, drift).
+            ValueError: If n is invalid (negative, bool, or non-int) or if a
+                ledger line is valid JSON but missing required Krineia fields
+                (id, time, state, drift).
         """
+        if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n < 0):
+            raise ValueError(f"n must be a non-negative integer, got {n!r}")
         if not self._path.exists():
             return []
         entries: list[OperatorTuple] = []
@@ -94,6 +104,11 @@ class Ledger:
                     raise ValueError(
                         f"Corrupted ledger line {lineno} in {self._path}: {exc}"
                     ) from exc
+                if not isinstance(obj, dict):
+                    raise ValueError(
+                        f"Ledger line {lineno} in {self._path} must be a JSON object, "
+                        f"got {type(obj).__name__}"
+                    )
                 missing = {"id", "time", "state", "drift"} - obj.keys()
                 if missing:
                     raise ValueError(
@@ -109,8 +124,6 @@ class Ledger:
                 )
         if n is None:
             return entries
-        if n < 0:
-            raise ValueError(f"n must be non-negative, got {n}")
         return entries[-n:] if n > 0 else []
 
     def cut(self, max_drift: float) -> list[OperatorTuple]:
@@ -126,4 +139,12 @@ class Ledger:
         Returns:
             Matching entries in insertion order.
         """
-        return [e for e in self.project() if e.drift > max_drift]
+        if isinstance(max_drift, bool) or not isinstance(max_drift, (int, float)):
+            raise ValueError(f"max_drift must be a finite number, got {max_drift!r}")
+        try:
+            threshold = float(max_drift)
+        except OverflowError as exc:
+            raise ValueError(f"max_drift overflows float range: {max_drift!r}") from exc
+        if not math.isfinite(threshold):
+            raise ValueError(f"max_drift must be a finite number, got {max_drift!r}")
+        return [e for e in self.project() if e.drift > threshold]

@@ -18,6 +18,7 @@ Zero third-party dependencies. Stdlib only.
 from __future__ import annotations
 
 import json
+import math
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -126,6 +127,8 @@ class Engine:
 
         Returns None if the code is not in the registry.
         """
+        if not isinstance(code, str):
+            return None
         return _load_operators().get(code)
 
     def list(self, family: str | None = None) -> list[Operator]:
@@ -140,6 +143,8 @@ class Engine:
         """
         ops = _load_operators()
         if family is not None:
+            if not isinstance(family, str):
+                raise ValueError(f"family must be a string or None, got {type(family).__name__}")
             key = family.upper()
             result = [op for op in ops.values() if op.transformation == key]
         else:
@@ -213,8 +218,8 @@ class Engine:
             operator specificity (overlap as a fraction of the operator's
             own tokens), so more distinctive operators rank first.
         """
-        if n < 0:
-            raise ValueError(f"n must be non-negative, got {n}")
+        if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+            raise ValueError(f"n must be a non-negative integer, got {n!r}")
         if n == 0:
             return []
         ops = self.list()
@@ -257,13 +262,18 @@ class Engine:
         op = self.get(code)
         if op is None:
             raise ValueError(f"Unknown operator code: {code!r}.")
-        if not 0.0 <= confidence <= 1.0:
+        if (
+            isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not (0.0 <= confidence <= 1.0)
+            or not math.isfinite(confidence)
+        ):
             raise ValueError(f"confidence must be between 0.0 and 1.0, got {confidence!r}.")
         return ApplyResult(
             code=op.code,
             name=op.name,
             problem=problem,
             recommendation=recommendation,
-            confidence=confidence,
+            confidence=float(confidence),
             metadata=dict(metadata),
         )
