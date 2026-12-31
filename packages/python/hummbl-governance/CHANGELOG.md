@@ -15,13 +15,20 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   governor could only report an overspend after it had been recorded. The check and the
   record are one transaction, so callers sharing a database file cannot both take the last
   of the budget. `release_spend(record_id)` returns the amount if the payment fails.
-  Existing methods and the database layout are unchanged.
+  If the budget alert callback fails, the failure is logged and the decision is still
+  returned. The database layout is unchanged.
 
 ### Changed
 
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
+- **Usage recorded with another timezone counts toward the right day:** `record_usage` filed
+  a timestamp under its local date, while the budget is checked by UTC day, so spending near
+  midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a
+  timestamp without a timezone is taken to be UTC. Rows written earlier are not changed.
+- **An in-memory `CostGovernor` keeps working after a failed write.** The failed write left
+  its transaction open on the shared connection, which could block later spends.
 - **Circuit breaker ignores results from an earlier period:** a slow call that began
   before the breaker tripped could finish during recovery and close the breaker before
   the probe had answered, or push recovery later. Such results no longer count.

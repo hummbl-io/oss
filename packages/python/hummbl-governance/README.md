@@ -354,8 +354,9 @@ from hummbl_governance import CostGovernor
 gov = CostGovernor(":memory:", soft_cap=50.0, hard_cap=100.0)
 gov.record_usage(provider="openai", model="gpt-4", tokens_in=500, tokens_out=200, cost=0.02)
 
-if gov.try_spend(12.00, "lunch order"):
-    ...  # make the payment; call gov.release_spend(...) if it fails
+decision = gov.try_spend(12.00, "lunch order")
+if decision:
+    ...  # make the payment; if it fails, call gov.release_spend(decision.record_id)
 ```
 
 ### How do I implement delegation tokens for multi-agent AI systems?

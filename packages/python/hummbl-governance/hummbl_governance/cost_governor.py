@@ -17,8 +17,9 @@ Usage:
     # status.decision in ("ALLOW", "WARN", "DENY")
 
     # Ask before the money moves. A denied request is falsy and records nothing.
-    if gov.try_spend(40.00, "room booking"):
-        ...  # make the payment
+    decision = gov.try_spend(40.00, "room booking")
+    if decision:
+        ...  # make the payment; if it fails, gov.release_spend(decision.record_id)
 
 Stdlib-only. Zero third-party dependencies.
 """
@@ -26,6 +27,7 @@ Stdlib-only. Zero third-party dependencies.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sqlite3
 import threading
@@ -36,6 +38,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from hummbl_governance._types import BudgetStatus, SpendDecision, UsageRecord
+
+logger = logging.getLogger(__name__)
 
 
 def _validate_nonneg_finite(name: str, value: Any) -> float:
@@ -60,6 +64,17 @@ def _validate_nonneg_int(name: str, value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a finite non-negative integer, got {value!r}")
     return value
+
+
+def _to_utc(ts: datetime) -> datetime:
+    """Return ts in UTC. A timestamp without a timezone is taken to be UTC."""
+    if ts.tzinfo is None or ts.utcoffset() is None:
+        return ts.replace(tzinfo=timezone.utc)
+    return ts.astimezone(timezone.utc)
+
+
+def _utc_iso(ts: datetime) -> str:
+    return _to_utc(ts).isoformat().replace("+00:00", "Z")
 
 
 _SPEND_PREFIX = "spend-"
@@ -157,7 +172,13 @@ class CostGovernor:
                         ":memory:", check_same_thread=False
                     )
                     self._shared_conn.row_factory = sqlite3.Row
-                yield self._shared_conn
+                try:
+                    yield self._shared_conn
+                except BaseException:
+                    # This connection is reused, so a failed write must not
+                    # leave its transaction open for the next caller.
+                    self._shared_conn.rollback()
+                    raise
                 return
 
             db_str = str(self.db_path) if isinstance(self.db_path, Path) else self.db_path
@@ -180,6 +201,9 @@ class CostGovernor:
     ) -> UsageRecord:
         """Record an API usage event and check budget.
 
+        The budget day is the UTC day. A timestamp with a timezone is converted
+        to UTC; a timestamp without one is taken to be UTC.
+
         Raises:
             ValueError: If cost is negative, NaN, or infinite, or if tokens
                 are negative, NaN, or infinite.
@@ -187,17 +211,16 @@ class CostGovernor:
         cost = _validate_nonneg_finite("cost", cost)
         tokens_in = _validate_nonneg_int("tokens_in", tokens_in)
         tokens_out = _validate_nonneg_int("tokens_out", tokens_out)
+        ts = _to_utc(timestamp) if timestamp else datetime.now(timezone.utc)
         record = UsageRecord.create(
             provider=provider,
             model=model,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             cost=cost,
-            timestamp=timestamp,
+            timestamp=ts,
             meta=meta,
         )
-
-        ts = timestamp or datetime.now(timezone.utc)
         date_str = ts.date().isoformat()
 
         with self._conn() as conn:
@@ -231,6 +254,10 @@ class CostGovernor:
         allowed amount counts against the budget straight away; if the payment
         then fails, return it with ``release_spend(decision.record_id)``. A
         denied amount is not recorded.
+
+        If ``on_budget_alert`` fails, the failure is logged and the decision is
+        still returned, so the caller never loses the ``record_id`` of money
+        that is already reserved.
 
         This does not move money, and it cannot stop code that pays without
         asking. With ``hard_cap=None`` there is no limit to enforce.
@@ -299,7 +326,12 @@ class CostGovernor:
                 f"cap of {self.hard_cap:.2f}"
             )
         if allowed:
-            self._check_and_alert()
+            try:
+                self._check_and_alert()
+            except Exception:
+                logger.exception(
+                    "Budget alert failed; spend %s stays reserved", record_id
+                )
         return SpendDecision(
             allowed=allowed,
             amount=amount,
@@ -340,8 +372,8 @@ class CostGovernor:
         self, provider: str, start: datetime, end: datetime
     ) -> dict[str, Any]:
         """Get spend breakdown for a specific provider."""
-        start_iso = start.isoformat().replace("+00:00", "Z")
-        end_iso = end.isoformat().replace("+00:00", "Z")
+        start_iso = _utc_iso(start)
+        end_iso = _utc_iso(end)
         with self._conn() as conn:
             result = conn.execute(
                 """SELECT COALESCE(SUM(cost), 0) as total_cost,
@@ -363,8 +395,8 @@ class CostGovernor:
 
     def get_spend_by_model(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         """Get spend breakdown by model."""
-        start_iso = start.isoformat().replace("+00:00", "Z")
-        end_iso = end.isoformat().replace("+00:00", "Z")
+        start_iso = _utc_iso(start)
+        end_iso = _utc_iso(end)
         with self._conn() as conn:
             rows = conn.execute(
                 """SELECT provider, model,
@@ -430,7 +462,7 @@ class CostGovernor:
             before = datetime.now(timezone.utc).replace(
                 hour=0, minute=0, second=0, microsecond=0
             ) - timedelta(days=self.retention_days)
-        before_iso = before.isoformat().replace("+00:00", "Z")
+        before_iso = _utc_iso(before)
         with self._conn() as conn:
             cursor = conn.execute("DELETE FROM usage WHERE timestamp < ?", (before_iso,))
             conn.commit()
@@ -444,10 +476,10 @@ class CostGovernor:
             conditions = []
             if start:
                 conditions.append("timestamp >= ?")
-                params.append(start.isoformat().replace("+00:00", "Z"))
+                params.append(_utc_iso(start))
             if end:
                 conditions.append("timestamp <= ?")
-                params.append(end.isoformat().replace("+00:00", "Z"))
+                params.append(_utc_iso(end))
             query += " WHERE " + " AND ".join(conditions)
         with self._conn() as conn:
             result = conn.execute(query, params).fetchone()
