@@ -113,6 +113,29 @@ describe("Framework Utilities", () => {
         }
       });
     });
+
+    it("should use canonical transformation names (SY = Systems)", () => {
+      const expected: Record<string, string> = {
+        P: "Perspective",
+        IN: "Inversion",
+        CO: "Composition",
+        DE: "Decomposition",
+        RE: "Recursion",
+        SY: "Systems",
+      };
+      for (const [key, name] of Object.entries(expected)) {
+        const result = getTransformationByKey(key as any);
+        expect(isOk(result)).toBe(true);
+        if (isOk(result)) {
+          expect(result.value.name).toBe(name);
+        }
+      }
+      const re16 = getModelByCode("RE16");
+      expect(isOk(re16)).toBe(true);
+      if (isOk(re16)) {
+        expect(re16.value.name).toBe("Retrospective -> Prospective Loop");
+      }
+    });
   });
 
   describe("searchModels", () => {
