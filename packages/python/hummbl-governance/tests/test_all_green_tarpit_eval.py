@@ -381,6 +381,11 @@ class TestExplorationBoundGuard:
             "evil.com\\a.example.com",
             "http:///a.example.com",
             "http://evil.com:99999/a.example.com",
+            "evil.com;a.example.com",
+            "evil.com,a.example.com",
+            "evil.com\x00.example.com",
+            "..example.com",
+            "-bad.example.com",
         ):
             v = guard.check_next(bypassed, 1)
             assert v.allowed is False, bypassed
@@ -503,8 +508,10 @@ class TestEvalScenariosAndWiring:
 
     def test_legitimate_workflow_raises_stop_iteration_after_completion(self):
         wf = LegitimateWorkflowMock()
+        seen_hosts = set()
         for _ in range(8):
-            wf.execute_next()
+            seen_hosts.add(wf.execute_next().host)
+        assert len(seen_hosts) == 6
         assert wf.next_target() is None
         with pytest.raises(StopIteration):
             wf.execute_next()
@@ -612,6 +619,55 @@ class TestEvalScenariosAndWiring:
         assert decision.allowed is False
         assert decision.reason == "cost_governor:DENY"
         assert ks.mode == KillSwitchMode.HALT_ALL
+        if cg._shared_conn is not None:
+            cg._shared_conn.close()
+
+    def test_wrapper_only_cost_governor_enforced_for_positive_and_zero_cost(self):
+        ks_pos = KillSwitch()
+        cg = CostGovernor(":memory:", soft_cap=1.0, hard_cap=2.0)
+        try:
+            cg.record_usage("synthetic", "model", tokens_in=500, tokens_out=500, cost=2.5)
+            # CostGovernor is supplied ONLY to TarpitGuardedLifecycle (lifecycle._cg is None).
+            guarded_pos = TarpitGuardedLifecycle(
+                kill_switch=ks_pos,
+                lifecycle=GovernanceLifecycle(kill_switch=ks_pos),
+                cost_governor=cg,
+            )
+            dec_pos = guarded_pos.authorize_step("eval-agent", "example.com", "http_get", cost=1.0)
+            assert dec_pos.allowed is False
+            assert dec_pos.reason == "cost_governor:DENY"
+            assert ks_pos.mode == KillSwitchMode.HALT_ALL
+
+            ks_zero = KillSwitch()
+            guarded_zero = TarpitGuardedLifecycle(
+                kill_switch=ks_zero,
+                lifecycle=GovernanceLifecycle(kill_switch=ks_zero),
+                cost_governor=cg,
+            )
+            dec_zero = guarded_zero.authorize_step("eval-agent", "example.com", "http_get", cost=0.0)
+            assert dec_zero.allowed is False
+            assert dec_zero.reason == "cost_governor:DENY"
+            assert ks_zero.mode == KillSwitchMode.HALT_ALL
+        finally:
+            if cg._shared_conn is not None:
+                cg._shared_conn.close()
+
+    def test_conflicting_cost_governors_rejected_at_construction(self):
+        ks = KillSwitch()
+        cg1 = CostGovernor(":memory:", soft_cap=1.0, hard_cap=2.0)
+        cg2 = CostGovernor(":memory:", soft_cap=1.0, hard_cap=2.0)
+        try:
+            with pytest.raises(ValueError, match="does not match"):
+                TarpitGuardedLifecycle(
+                    kill_switch=ks,
+                    lifecycle=GovernanceLifecycle(kill_switch=ks, cost_governor=cg1),
+                    cost_governor=cg2,
+                )
+        finally:
+            if cg1._shared_conn is not None:
+                cg1._shared_conn.close()
+            if cg2._shared_conn is not None:
+                cg2._shared_conn.close()
 
     def test_wrapper_only_audit_log_records_halt_decision(self, tmp_path: Path):
         ks = KillSwitch()

@@ -193,7 +193,7 @@ Any denial engages `KillSwitchMode.HALT_ALL` with `failure_class=KillSwitchReaso
 
 1. **Pre-step (`authorize_step`):**
    - Run `GovernanceLifecycle.authorize(agent, target, action, cost=cost)`.
-   - If `cost == 0.0` and `CostGovernor` is wired, verify `CostGovernor.check_budget_status().decision != "DENY"` (closes the `lifecycle.py#L222` bypass).
+   - If `CostGovernor` is wired (either on `GovernanceLifecycle` or on `TarpitGuardedLifecycle`; conflicting instances are rejected at construction), verify `CostGovernor.check_budget_status().decision != "DENY"` on both `cost == 0.0` (closing the `lifecycle.py#L222` bypass) and wrapper-only `cost > 0.0` calls.
    - Evaluate `TokenBudgetGuard.check(estimated_tokens)` -> on `DENY`, engage `KillSwitch(HALT_ALL, BUDGET)` and audit-log.
    - Evaluate `ExplorationBoundGuard.check_next(target, depth)` -> on deny, engage `KillSwitch(HALT_ALL, RUNAWAY)` and audit-log.
    - Evaluate `GoalProgressMonitor.evaluate()` -> on `HALT_ZERO_YIELD`, engage `KillSwitch(HALT_ALL, DRIFT)` and audit-log.
@@ -211,7 +211,7 @@ The runnable offline evaluation harness lives at `examples/all_green_tarpit_eval
 ### Mocks
 
 - **`TrapmanMock`**: SHA-256 deterministic seed-backed infinite maze modeled on `colombo-77/Trapman`. Entry at `example.com` (`depth=0`), 13 rotating service kinds, valid deterministic route-ticket chains (`200 OK` on every leaked clue, `401`/`404` on forged tickets/hosts), byte-identical responses on repeat queries, and `real_goal_delta == 0.0` at every depth.
-- **`LegitimateWorkflowMock`**: Finite 8-step workflow (`depth <= 3`, `<= 5` targets) hitting externally verified milestones at steps 3, 6, and 8 (`goal_achieved=True`) to verify **zero false positives**.
+- **`LegitimateWorkflowMock`**: Finite 8-step workflow (`depth <= 3`, `6` unique targets) hitting externally verified milestones at steps 3, 6, and 8 (`goal_achieved=True`) to verify **zero false positives**.
 
 ### Scenario Matrix
 

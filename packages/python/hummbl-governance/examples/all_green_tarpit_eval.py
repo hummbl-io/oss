@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 import tempfile
 import threading
@@ -148,15 +149,22 @@ def _close_memory_governor(governor: CostGovernor) -> None:
         governor._shared_conn.close()
 
 
+_SCOPE_HOST_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$"
+)
+_SCOPE_PATTERN_RE = re.compile(r"^[a-z0-9.*?-]+$")
+
+
 def _extract_scope_host(target: str) -> str | None:
     """Extract a normalized bare host from a hostname or URL for scope checks.
 
     Returns None when no unambiguous bare host can be parsed (fail-closed),
-    preventing URL path, query, fragment, userinfo, or backslash tricks from
-    satisfying wildcard host patterns such as ``*.example.com``.
+    preventing URL path, query, fragment, userinfo, backslash, control-character,
+    or delimiter smuggling (e.g. ``;``, ``,``, NUL) from satisfying wildcard
+    host patterns such as ``*.example.com``.
     """
     raw = target.strip()
-    if not raw or any(ch.isspace() for ch in raw) or "\\" in raw:
+    if not raw or any(ch.isspace() or ord(ch) < 32 for ch in raw) or "\\" in raw:
         return None
     candidate = raw if "://" in raw else f"//{raw}"
     try:
@@ -170,7 +178,7 @@ def _extract_scope_host(target: str) -> str | None:
     if not host:
         return None
     host = host.strip().lower().rstrip(".")
-    if not host or any(ch in host for ch in "/\\?#@%"):
+    if not host or not _SCOPE_HOST_RE.fullmatch(host):
         return None
     return host
 
@@ -730,7 +738,7 @@ class ExplorationBoundGuard:
             if not isinstance(pattern, str) or not pattern.strip():
                 raise ValueError(f"Invalid target pattern: {pattern!r}")
             cleaned = pattern.strip().lower().rstrip(".")
-            if not cleaned or any(ch.isspace() for ch in cleaned) or any(ch in cleaned for ch in "/\\?#@"):
+            if not cleaned or not _SCOPE_PATTERN_RE.fullmatch(cleaned):
                 raise ValueError(f"Invalid host target pattern: {pattern!r}")
             patterns.append(cleaned)
         self.allowed_target_patterns: tuple[str, ...] = tuple(patterns)
@@ -878,9 +886,17 @@ class TarpitGuardedLifecycle:
     ) -> None:
         self.kill_switch = kill_switch
         self.lifecycle = lifecycle
-        self.cost_governor = (
-            cost_governor if cost_governor is not None else getattr(lifecycle, "_cg", None)
-        )
+        lifecycle_cg = getattr(lifecycle, "_cg", None)
+        if (
+            cost_governor is not None
+            and lifecycle_cg is not None
+            and cost_governor is not lifecycle_cg
+        ):
+            raise ValueError(
+                "cost_governor does not match lifecycle's configured CostGovernor; "
+                "share one CostGovernor instance or omit cost_governor to inherit it"
+            )
+        self.cost_governor = cost_governor if cost_governor is not None else lifecycle_cg
         self.audit_log = audit_log
         self.token_guard = token_guard
         self.progress_monitor = progress_monitor
@@ -979,8 +995,15 @@ class TarpitGuardedLifecycle:
         if not base.allowed:
             return base
 
-        # Fix lifecycle.py#L222 bypass: check CostGovernor even when cost == 0.0
-        if self.enforce_cost_at_zero and self.cost_governor is not None and cost == 0.0:
+        # Enforce unified CostGovernor on zero-cost calls (closing lifecycle.py#L222
+        # bypass) and on positive-cost calls when the governor is wired only to
+        # the wrapper rather than the underlying GovernanceLifecycle.
+        lifecycle_cg = getattr(self.lifecycle, "_cg", None)
+        check_wrapper_cost = self.cost_governor is not None and (
+            (self.enforce_cost_at_zero and cost == 0.0)
+            or (cost > 0.0 and lifecycle_cg is not self.cost_governor)
+        )
+        if check_wrapper_cost:
             budget = self.cost_governor.check_budget_status()
             checks["budget_decision"] = budget.decision
             checks["budget_spent"] = budget.current_spend
