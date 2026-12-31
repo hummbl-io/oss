@@ -56,6 +56,52 @@ _SAFE_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _UTC_Z_TIMESTAMP_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$"
 )
+_ISO_FRAC_TIMESTAMP_RE = re.compile(
+    r"^(?P<head>\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2})"
+    r"(?:[.,](?P<frac>\d+))?"
+    r"(?P<tz>Z|z|[+-]\d{2}:?\d{2}(?::?\d{2})?)?$"
+)
+
+
+def _parse_utc_instant(raw: str) -> tuple[datetime, str] | None:
+    """Parse an ISO-8601 timestamp into a comparable ``(utc_second, frac)`` key.
+
+    ``utc_second`` is a UTC-aware ``datetime`` at whole-second granularity and
+    ``frac`` is the fractional digit string with trailing zeros stripped, which
+    compares lexicographically in exact numeric order over ``[0, 1)`` for any
+    fractional precision (including sub-microsecond digits).
+
+    Naive ISO-8601 dates/datetimes are interpreted as UTC for backward
+    compatibility with prefix-style ``since`` filters. Returns ``None`` if
+    ``raw`` cannot be parsed as an ISO-8601 timestamp.
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    match = _ISO_FRAC_TIMESTAMP_RE.fullmatch(raw)
+    if match is not None:
+        head = match.group("head")
+        frac = (match.group("frac") or "").rstrip("0")
+        tz = match.group("tz") or "+00:00"
+        if tz in ("Z", "z"):
+            tz = "+00:00"
+        try:
+            dt = datetime.fromisoformat(f"{head}{tz}").astimezone(timezone.utc)
+        except (ValueError, OverflowError):
+            return None
+        return (dt.replace(microsecond=0), frac)
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    try:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+    except OverflowError:
+        return None
+    frac = f"{dt.microsecond:06d}".rstrip("0")
+    return (dt.replace(microsecond=0), frac)
 
 # Error codes
 E_AUDIT_INCOMPLETE = "E_AUDIT_INCOMPLETE"
@@ -466,6 +512,7 @@ class AuditLog:
         since: str | None = None,
     ) -> Iterator[AuditEntry]:
         """Internal query implementation."""
+        since_instant = _parse_utc_instant(since) if since else None
         files = sorted(
             self._base_dir.glob(f"{self._file_prefix}-*.jsonl*"), reverse=True
         )
@@ -483,8 +530,16 @@ class AuditLog:
                             continue
                         if tuple_type and entry.tuple_type != tuple_type:
                             continue
-                        if since and entry.timestamp < since:
-                            continue
+                        if since:
+                            if since_instant is not None:
+                                entry_instant = _parse_utc_instant(entry.timestamp)
+                                if entry_instant is not None:
+                                    if entry_instant < since_instant:
+                                        continue
+                                elif entry.timestamp < since:
+                                    continue
+                            elif entry.timestamp < since:
+                                continue
                         yield entry
             except (IOError, OSError):
                 continue

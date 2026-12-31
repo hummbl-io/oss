@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hmac
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 
@@ -248,3 +249,170 @@ def test_async_auto_sign_snapshots_tuple_data_before_flush(tmp_path: Path) -> No
         assert len(entries) == 1
         assert entries[0].tuple_data == {"nested": {"status": "original"}}
         assert reloaded.verify_entry(entries[0]) is True
+
+
+@pytest.mark.parametrize("enable_async", [False, True])
+def test_query_by_intent_since_compares_utc_instants_after_reopen(
+    tmp_path: Path, enable_async: bool
+) -> None:
+    signing_bytes = b"timestamp-query-hmac-32-bytes-00"
+    same_second_specs = [
+        ("e-z", "2026-12-29T12:00:00Z"),
+        ("e-000", "2026-12-29T12:00:00.000Z"),
+        ("e-1", "2026-12-29T12:00:00.1Z"),
+        ("e-100000", "2026-12-29T12:00:00.100000Z"),
+        ("e-500", "2026-12-29T12:00:00.500Z"),
+        ("e-750000", "2026-12-29T12:00:00.750000Z"),
+    ]
+    window_specs = [
+        ("e-before", "2026-12-29T11:59:59.999999Z"),
+        *same_second_specs,
+        ("e-after", "2026-12-29T12:00:01Z"),
+    ]
+
+    with AuditLog(
+        base_dir=tmp_path,
+        hmac_key=signing_bytes,
+        enable_async=enable_async,
+    ) as log:
+        # Six exact same-second entries (mixing pre-signed and auto-signed).
+        for idx, (eid, ts) in enumerate(same_second_specs):
+            if idx % 2 == 0:
+                candidate = AuditEntry(
+                    timestamp=ts,
+                    entry_id=eid,
+                    intent_id="intent-six",
+                    task_id="task-1",
+                    tuple_type="EVIDENCE",
+                    tuple_data={"idx": idx},
+                )
+                digest = hmac.new(
+                    signing_bytes, AuditLog.canonical_bytes(candidate), sha256
+                ).hexdigest()
+                ok, err = log.append(
+                    intent_id=candidate.intent_id,
+                    task_id=candidate.task_id,
+                    tuple_type=candidate.tuple_type,
+                    tuple_data=candidate.tuple_data,
+                    signature=digest,
+                    entry_id=eid,
+                    timestamp=ts,
+                )
+            else:
+                ok, err = log.append(
+                    intent_id="intent-six",
+                    task_id="task-1",
+                    tuple_type="EVIDENCE",
+                    tuple_data={"idx": idx},
+                    auto_sign=True,
+                    entry_id=eid,
+                    timestamp=ts,
+                )
+            assert ok is True and err is None
+
+        # Full window including immediately preceding and following timestamps.
+        for idx, (eid, ts) in enumerate(window_specs):
+            ok, err = log.append(
+                intent_id="intent-window",
+                task_id="task-2",
+                tuple_type="EVIDENCE",
+                tuple_data={"idx": idx},
+                auto_sign=True,
+                entry_id=f"w-{eid}",
+                timestamp=ts,
+            )
+            assert ok is True and err is None
+
+    # Reopen from disk in a fresh AuditLog instance (simulating restart).
+    with AuditLog(base_dir=tmp_path, hmac_key=signing_bytes) as reloaded:
+        reloaded_six = list(reloaded.query_by_intent("intent-six"))
+        assert len(reloaded_six) == 6
+        assert {e.entry_id: e.timestamp for e in reloaded_six} == dict(same_second_specs)
+        for entry in reloaded_six:
+            assert reloaded.verify_entry(entry) is True
+
+        # Exact regression cases: Z returns all 6; .500Z returns only .500Z and .750000Z.
+        since_z = list(
+            reloaded.query_by_intent("intent-six", since="2026-12-29T12:00:00Z")
+        )
+        assert {e.entry_id for e in since_z} == {eid for eid, _ in same_second_specs}
+
+        since_half = list(
+            reloaded.query_by_intent("intent-six", since="2026-12-29T12:00:00.500Z")
+        )
+        assert {e.entry_id for e in since_half} == {"e-500", "e-750000"}
+
+        # Cross-check every inclusive boundary (plus offset equivalents) against datetime oracle.
+        boundaries = [
+            "2026-12-29T11:59:59.999999Z",
+            "2026-12-29T12:00:00Z",
+            "2026-12-29T12:00:00.000Z",
+            "2026-12-29T12:00:00.1Z",
+            "2026-12-29T12:00:00.100000Z",
+            "2026-12-29T12:00:00.500Z",
+            "2026-12-29T12:00:00.750000Z",
+            "2026-12-29T12:00:01Z",
+            "2026-12-29T12:00:00.500+00:00",
+            "2026-12-29T14:00:00.500+02:00",
+            "2026-12-29T07:00:00.500-05:00",
+        ]
+        for boundary in boundaries:
+            boundary_dt = datetime.fromisoformat(boundary)
+            expected_ids = {
+                f"w-{eid}"
+                for eid, ts in window_specs
+                if datetime.fromisoformat(ts) >= boundary_dt
+            }
+            actual_entries = list(
+                reloaded.query_by_intent("intent-window", since=boundary)
+            )
+            assert {e.entry_id for e in actual_entries} == expected_ids, (
+                f"mismatch for enable_async={enable_async}, since={boundary!r}"
+            )
+            for entry in actual_entries:
+                assert reloaded.verify_entry(entry) is True
+
+
+def test_query_by_intent_since_submicrosecond_and_date_compat(tmp_path: Path) -> None:
+    signing_bytes = b"submicro-query-hmac-32-bytes-000"
+    specs = [
+        ("e-prev-day", "2026-12-28T23:59:59.999999Z"),
+        ("e-ns-000", "2026-12-29T12:00:00.123456000Z"),
+        ("e-ns-500", "2026-12-29T12:00:00.123456500Z"),
+        ("e-ns-789", "2026-12-29T12:00:00.123456789Z"),
+    ]
+    with AuditLog(base_dir=tmp_path, hmac_key=signing_bytes) as log:
+        for eid, ts in specs:
+            ok, err = log.append(
+                intent_id="intent-submicro",
+                task_id="task-1",
+                tuple_type="EVIDENCE",
+                tuple_data={"id": eid},
+                auto_sign=True,
+                entry_id=eid,
+                timestamp=ts,
+            )
+            assert ok is True and err is None
+
+    with AuditLog(base_dir=tmp_path, hmac_key=signing_bytes) as reloaded:
+        # Sub-microsecond ordering is exact (no truncation at 6 digits).
+        ns_hits = list(
+            reloaded.query_by_intent(
+                "intent-submicro", since="2026-12-29T12:00:00.123456500Z"
+            )
+        )
+        assert {e.entry_id for e in ns_hits} == {"e-ns-500", "e-ns-789"}
+
+        # Date-only, naive UTC, and legacy non-ISO prefix filters remain compatible.
+        day_hits = list(reloaded.query_by_intent("intent-submicro", since="2026-12-29"))
+        assert {e.entry_id for e in day_hits} == {"e-ns-000", "e-ns-500", "e-ns-789"}
+
+        naive_hits = list(
+            reloaded.query_by_intent("intent-submicro", since="2026-12-29T12:00:00")
+        )
+        assert {e.entry_id for e in naive_hits} == {"e-ns-000", "e-ns-500", "e-ns-789"}
+
+        prefix_hits = list(reloaded.query_by_intent("intent-submicro", since="2026-12"))
+        assert len(prefix_hits) == 4
+        for entry in prefix_hits:
+            assert reloaded.verify_entry(entry) is True
