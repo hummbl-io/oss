@@ -70,7 +70,7 @@ function renderAnalyzeKickoff(problem: string): string {
     problem.trim(),
     "",
     `Please:`,
-    `1. Call \`recommend_models\` with this problem to get a ranked list of relevant mental models across the six transformations (Perspective, Inversion, Composition, Decomposition, Recursion, Meta-Systems).`,
+    `1. Call \`recommend_models\` with this problem to get a ranked list of relevant mental models across the six transformations (Perspective, Inversion, Composition, Decomposition, Recursion, Systems).`,
     `2. For the top 3–5 recommended models, call \`get_model\` to retrieve each one's definition and transformation.`,
     `3. Synthesise the models into a concrete analysis of the problem — what each model surfaces, where they agree, where they disagree, and what actions they jointly suggest.`,
   ].join("\n");

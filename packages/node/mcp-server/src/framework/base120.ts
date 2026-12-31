@@ -644,7 +644,7 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
       },
       {
         code: "RE16",
-        name: "Retrospective→Prospective Loop",
+        name: "Retrospective -> Prospective Loop",
         definition: "Use systematic reflection on past to inform future planning",
         priority: 2,
       },
@@ -676,8 +676,8 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
   },
   SY: {
     key: "SY",
-    name: "Meta-Systems",
-    description: "Understand systems of systems, coordination, and emergent dynamics.",
+    name: "Systems",
+    description: "Understand how parts interact, create emergent behavior, and shape dynamics.",
     models: [
       {
         code: "SY1",
