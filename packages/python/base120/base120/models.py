@@ -93,8 +93,8 @@ class ApplyResult:
         if (
             isinstance(self.confidence, bool)
             or not isinstance(self.confidence, (int, float))
+            or not (0.0 <= self.confidence <= 1.0)
             or not math.isfinite(self.confidence)
-            or not 0.0 <= self.confidence <= 1.0
         ):
             raise ValueError(
                 f"confidence must be a finite number between 0.0 and 1.0, got {self.confidence!r}."

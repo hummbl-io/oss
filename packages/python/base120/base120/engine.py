@@ -265,8 +265,8 @@ class Engine:
         if (
             isinstance(confidence, bool)
             or not isinstance(confidence, (int, float))
+            or not (0.0 <= confidence <= 1.0)
             or not math.isfinite(confidence)
-            or not 0.0 <= confidence <= 1.0
         ):
             raise ValueError(f"confidence must be between 0.0 and 1.0, got {confidence!r}.")
         return ApplyResult(

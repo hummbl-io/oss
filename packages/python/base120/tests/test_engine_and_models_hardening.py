@@ -34,7 +34,7 @@ def test_engine_select_rejects_invalid_n(bad_n: object) -> None:
 
 
 @pytest.mark.parametrize(
-    "bad_conf", [-0.1, 1.1, float("nan"), float("inf"), True, False, "0.5"]
+    "bad_conf", [-0.1, 1.1, float("nan"), float("inf"), float("-inf"), 10**400, -(10**400), True, False, "0.5"]
 )
 def test_engine_record_and_apply_result_reject_invalid_confidence(bad_conf: object) -> None:
     engine = Engine()

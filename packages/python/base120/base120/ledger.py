@@ -84,9 +84,12 @@ class Ledger:
             Entries in insertion order (oldest first).
 
         Raises:
-            ValueError: If a ledger line is valid JSON but missing required
-                Krineia fields (id, time, state, drift).
+            ValueError: If n is invalid (negative, bool, or non-int) or if a
+                ledger line is valid JSON but missing required Krineia fields
+                (id, time, state, drift).
         """
+        if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n < 0):
+            raise ValueError(f"n must be a non-negative integer, got {n!r}")
         if not self._path.exists():
             return []
         entries: list[OperatorTuple] = []
@@ -121,8 +124,6 @@ class Ledger:
                 )
         if n is None:
             return entries
-        if isinstance(n, bool) or not isinstance(n, int) or n < 0:
-            raise ValueError(f"n must be a non-negative integer, got {n!r}")
         return entries[-n:] if n > 0 else []
 
     def cut(self, max_drift: float) -> list[OperatorTuple]:

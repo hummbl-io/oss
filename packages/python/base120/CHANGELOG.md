@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
+- **Hardening:** `ApplyResult` and `Engine.record()` now reject booleans, non-numeric, non-finite, and out-of-range confidence values (including oversized integers) with `ValueError`; `Ledger.append()` flushes and `fsync`s every write; `Ledger.project()` validates `n` before checking file existence and rejects non-object JSON lines; `Ledger.cut()` validates `max_drift` for finiteness and overflow.
 
 ## [v3.1.0] - 2026-09-27
 

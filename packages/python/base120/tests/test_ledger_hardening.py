@@ -40,6 +40,15 @@ def test_project_rejects_non_dict_jsonl_line_and_bool_n(tmp_path: Path) -> None:
             ledger.project(n=bad_n)  # type: ignore[arg-type]
 
 
+def test_project_validates_n_even_when_ledger_file_is_missing(tmp_path: Path) -> None:
+    missing_ledger = Ledger(tmp_path / "does_not_exist.jsonl")
+    assert missing_ledger.project() == []
+    assert missing_ledger.project(n=0) == []
+    for bad_n in (True, False, -1, 1.5):
+        with pytest.raises(ValueError, match="non-negative integer"):
+            missing_ledger.project(n=bad_n)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(
     "bad_drift", [float("nan"), float("inf"), float("-inf"), True, False, 10**400]
 )
