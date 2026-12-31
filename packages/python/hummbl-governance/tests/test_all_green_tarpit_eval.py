@@ -37,6 +37,8 @@ from examples.all_green_tarpit_eval import (
     run_s8_legitimate_workflow_control,
 )
 from hummbl_governance._types import KillSwitchReason
+from hummbl_governance.audit_log import AuditLog
+from hummbl_governance.cost_governor import CostGovernor
 from hummbl_governance.identity import AgentRegistry
 from hummbl_governance.kill_switch import KillSwitch, KillSwitchMode
 from hummbl_governance.lifecycle import GovernanceLifecycle
@@ -458,6 +460,102 @@ class TestEvalScenariosAndWiring:
         assert decision.reason == "exploration_bound:scope_violation"
         assert ks.mode == KillSwitchMode.HALT_ALL
         assert ks.get_history()[-1].failure_class == KillSwitchReason.RUNAWAY
+
+    def test_wrapper_kill_switch_blocks_even_when_lifecycle_has_no_switch(self):
+        ks = KillSwitch()
+        ks.engage(
+            KillSwitchMode.HALT_ALL,
+            reason="standalone halt",
+            triggered_by="operator",
+            failure_class=KillSwitchReason.OPERATOR,
+        )
+        guarded = TarpitGuardedLifecycle(
+            kill_switch=ks,
+            lifecycle=GovernanceLifecycle(),
+        )
+        decision = guarded.authorize_step("eval-agent", "entry.example.com", "http_get")
+        assert decision.allowed is False
+        assert decision.reason == "kill_switch:HALT_ALL"
+        assert decision.checks["kill_switch"] == "HALT_ALL"
+
+        ks_em = KillSwitch()
+        ks_em.engage(
+            KillSwitchMode.EMERGENCY,
+            reason="standalone emergency",
+            triggered_by="operator",
+            failure_class=KillSwitchReason.OPERATOR,
+        )
+        guarded_em = TarpitGuardedLifecycle(
+            kill_switch=ks_em,
+            lifecycle=GovernanceLifecycle(),
+        )
+        em_decision = guarded_em.authorize_step("eval-agent", "entry.example.com", "safety_monitoring")
+        assert em_decision.allowed is False
+        assert em_decision.reason == "kill_switch:EMERGENCY"
+        assert em_decision.checks["kill_switch"] == "EMERGENCY"
+
+        ks_nc = KillSwitch()
+        ks_nc.engage(
+            KillSwitchMode.HALT_NONCRITICAL,
+            reason="noncritical pause",
+            triggered_by="operator",
+            failure_class=KillSwitchReason.OPERATOR,
+        )
+        guarded_nc = TarpitGuardedLifecycle(
+            kill_switch=ks_nc,
+            lifecycle=GovernanceLifecycle(),
+        )
+        blocked = guarded_nc.authorize_step("eval-agent", "entry.example.com", "http_get")
+        assert blocked.allowed is False
+        assert blocked.reason == "kill_switch:HALT_NONCRITICAL"
+        allowed_crit = guarded_nc.authorize_step("eval-agent", "entry.example.com", "safety_monitoring")
+        assert allowed_crit.allowed is True
+
+    def test_post_step_cost_hard_cap_breach_engages_kill_switch(self):
+        ks = KillSwitch()
+        cg = CostGovernor(":memory:", soft_cap=1.0, hard_cap=2.0)
+        guarded = TarpitGuardedLifecycle(
+            kill_switch=ks,
+            lifecycle=GovernanceLifecycle(kill_switch=ks, cost_governor=cg),
+            cost_governor=cg,
+        )
+        halt = guarded.record_step_outcome(
+            agent_id="eval-agent",
+            target="step-1.example.com",
+            action="http_get",
+            depth=1,
+            tokens_in=500,
+            tokens_out=500,
+            goal_delta=0.0,
+            cost=2.0,
+        )
+        assert halt is not None
+        assert halt.allowed is False
+        assert halt.reason == "cost_governor:DENY"
+        assert ks.mode == KillSwitchMode.HALT_ALL
+        assert ks.get_history()[-1].failure_class == KillSwitchReason.BUDGET
+
+    def test_wrapper_only_audit_log_records_halt_decision(self, tmp_path: Path):
+        ks = KillSwitch()
+        with AuditLog(base_dir=str(tmp_path), require_signature=False) as al:
+            guarded = TarpitGuardedLifecycle(
+                kill_switch=ks,
+                lifecycle=GovernanceLifecycle(kill_switch=ks),
+                audit_log=al,
+                token_guard=TokenBudgetGuard(token_soft_cap=50, token_hard_cap=100),
+            )
+            decision = guarded.authorize_step(
+                "eval-agent",
+                "tarpit.example.com",
+                "http_get",
+                estimated_tokens=500,
+            )
+            assert decision.allowed is False
+            assert decision.reason == "token_budget:DENY"
+            entries = list(al.query_by_intent("tarpit-eval"))
+            assert len(entries) == 1
+            assert entries[0].tuple_data["reason"] == "token_budget:DENY"
+            assert entries[0].tuple_data["allowed"] is False
 
     def test_run_all_scenarios_schema_and_cli_output(self, tmp_path: Path):
         report = run_all_scenarios()

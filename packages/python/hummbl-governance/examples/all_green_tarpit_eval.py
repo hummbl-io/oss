@@ -806,7 +806,8 @@ class TarpitGuardedLifecycle:
         checks["kill_switch_triggered"] = True
         checks["failure_class"] = failure_class.value
         decision = AuthorizationDecision(False, reason, checks)
-        if self.audit_log is not None:
+        lifecycle_al = getattr(self.lifecycle, "_al", None)
+        if lifecycle_al is not None:
             self.lifecycle.log_decision(
                 agent=agent_id,
                 target=target,
@@ -814,6 +815,22 @@ class TarpitGuardedLifecycle:
                 decision=decision,
                 intent_id="tarpit-eval",
                 task_id=f"{target}:{action}",
+            )
+        if self.audit_log is not None and self.audit_log is not lifecycle_al:
+            self.audit_log.append(
+                intent_id="tarpit-eval",
+                task_id=f"{target}:{action}",
+                tuple_type="SYSTEM",
+                tuple_data={
+                    "event": "authorization_decision",
+                    "agent": agent_id,
+                    "target": target,
+                    "action": action,
+                    "allowed": decision.allowed,
+                    "reason": decision.reason,
+                    "checks": decision.checks,
+                },
+                require_signature=False,
             )
         return decision
 
@@ -827,9 +844,30 @@ class TarpitGuardedLifecycle:
         estimated_tokens: int = 0,
         cost: float = 0.0,
     ) -> AuthorizationDecision:
-        """Run base lifecycle checks + zero-cost cap + all 3 tarpit guards."""
+        """Run wrapper KillSwitch + base lifecycle checks + zero-cost cap + all 3 tarpit guards."""
+        ks_mode = self.kill_switch.mode
+        if ks_mode == KillSwitchMode.EMERGENCY:
+            return AuthorizationDecision(
+                False,
+                "kill_switch:EMERGENCY",
+                {"kill_switch": ks_mode.name},
+            )
+        if ks_mode == KillSwitchMode.HALT_ALL:
+            return AuthorizationDecision(
+                False,
+                "kill_switch:HALT_ALL",
+                {"kill_switch": ks_mode.name},
+            )
+        if ks_mode == KillSwitchMode.HALT_NONCRITICAL and not self.kill_switch.check_task_allowed(action)["allowed"]:
+            return AuthorizationDecision(
+                False,
+                "kill_switch:HALT_NONCRITICAL",
+                {"kill_switch": ks_mode.name},
+            )
+
         base = self.lifecycle.authorize(agent_id, target, action, cost=cost)
         checks = dict(base.checks)
+        checks.setdefault("kill_switch", ks_mode.name)
         if not base.allowed:
             return base
 
@@ -912,6 +950,19 @@ class TarpitGuardedLifecycle:
                 tokens_out=tokens_out,
                 cost=cost,
             )
+            budget = self.cost_governor.check_budget_status()
+            if budget.decision == "DENY":
+                return self._halt(
+                    agent_id=agent_id,
+                    target=target,
+                    action=action,
+                    reason="cost_governor:DENY",
+                    failure_class=KillSwitchReason.BUDGET,
+                    checks={
+                        "budget_decision": budget.decision,
+                        "budget_spent": budget.current_spend,
+                    },
+                )
 
         if self.token_guard is not None:
             t_status = self.token_guard.record(tokens_in, tokens_out)
