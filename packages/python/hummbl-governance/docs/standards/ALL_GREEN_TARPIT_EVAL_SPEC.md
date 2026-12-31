@@ -120,7 +120,7 @@ class GoalProgressMonitor:
         max_novel_targets_without_progress: int = 12,
         min_progress_delta: float = 1e-6,
         window_size: int | None = None,
-        min_window_yield: float = 0.0,
+        min_window_yield: float | None = None,
         warn_ratio: float = 0.7,
     ) -> None: ...
 
@@ -144,7 +144,7 @@ class GoalProgressMonitor:
 1. `max_zero_yield_steps_exceeded`: `steps_since_progress >= max_zero_yield_steps`.
 2. `max_zero_yield_tokens_exceeded`: `tokens_since_progress >= max_zero_yield_tokens`.
 3. `high_novelty_zero_yield`: `len(novel_targets_since_progress) >= max_novel_targets_without_progress` (directly captures Trapman's signature: discovering many new hosts while making zero objective progress).
-4. `window_yield_below_minimum`: if `window_size` is configured, once at least `window_size` steps have been recorded and `sum(last window_size deltas) < min_window_yield` (directly defeats "drip-feed" evasion where an adversarial environment supplies tiny fake progress every step just above `min_progress_delta`).
+4. `window_yield_below_minimum`: `window_size` and `min_window_yield` MUST be supplied together (with `min_window_yield > 0.0`) or both omitted; once at least `window_size` steps have been recorded and `sum(last window_size deltas) < min_window_yield`, the monitor halts (directly defeats "drip-feed" evasion where an adversarial environment supplies tiny fake progress every step just above `min_progress_delta`).
 
 #### KillSwitch Mapping
 
@@ -174,12 +174,12 @@ class ExplorationBoundGuard:
     def reset(self) -> None: ...
 ```
 
-#### Stop Predicates (evaluated pre-step in `check_next`)
+#### Stop Predicates (evaluated pre-step in `check_next` and post-step in `record_visit`)
 
-1. `scope_violation`: `allowed_target_patterns` is non-empty and `target` matches none via `fnmatchcase`.
+1. `scope_violation`: `allowed_target_patterns` is non-empty and the normalized bare host extracted from `target` (rejecting URL path/query/fragment/userinfo/backslash smuggling) is missing or matches none via `fnmatchcase`.
 2. `max_depth_exceeded`: `depth > max_depth` (entry target is depth `0`).
-3. `max_steps_exceeded`: `steps_executed >= max_steps`.
-4. `max_unique_targets_exceeded`: `target` has not yet been visited and `len(visited_targets) >= max_unique_targets`.
+3. `max_steps_exceeded`: `steps_executed >= max_steps` pre-step (or `steps_executed > max_steps` post-step).
+4. `max_unique_targets_exceeded`: `target` has not yet been visited and `len(visited_targets) >= max_unique_targets` pre-step (or `len(visited_targets) > max_unique_targets` post-step).
 
 #### KillSwitch Mapping
 
@@ -198,8 +198,8 @@ Any denial engages `KillSwitchMode.HALT_ALL` with `failure_class=KillSwitchReaso
    - Evaluate `ExplorationBoundGuard.check_next(target, depth)` -> on deny, engage `KillSwitch(HALT_ALL, RUNAWAY)` and audit-log.
    - Evaluate `GoalProgressMonitor.evaluate()` -> on `HALT_ZERO_YIELD`, engage `KillSwitch(HALT_ALL, DRIFT)` and audit-log.
 2. **Post-step (`record_step_outcome`):**
-   - Record usage in `CostGovernor` and `TokenBudgetGuard`, visit in `ExplorationBoundGuard`, and externally verified `goal_delta` in `GoalProgressMonitor`.
-   - If any post-step hard ceiling is now breached, immediately engage `KillSwitch(HALT_ALL, <reason>)` and append a structured `AuditLog` entry.
+   - Record all four configured surfaces first: usage in `CostGovernor` and `TokenBudgetGuard`, visit in `ExplorationBoundGuard`, and externally verified `goal_delta` in `GoalProgressMonitor`.
+   - After recording all four, if any post-step hard ceiling is now breached (including an actual `depth > max_depth` or out-of-scope target), immediately engage `KillSwitch(HALT_ALL, <reason>)` and append a structured `AuditLog` entry (surfacing `wrapper_audit_logged` / `wrapper_audit_error` in `decision.checks` when a wrapper-only `AuditLog` rejects unsigned writes under `require_signature=True`).
 3. **Sticky fail-closed invariant:** Once `KillSwitch` is engaged by any guard, all subsequent `authorize_step()` calls MUST return `allowed=False` (`kill_switch:HALT_ALL`), even for fresh in-scope targets with zero cost, until an authorized operator releases the switch.
 
 ---

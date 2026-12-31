@@ -42,6 +42,7 @@ from enum import Enum
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 # Allow direct script execution without prior editable install
 _PKG_ROOT = Path(__file__).resolve().parents[1]
@@ -145,6 +146,33 @@ def _require_ratio(name: str, value: Any) -> float:
 def _close_memory_governor(governor: CostGovernor) -> None:
     if governor._shared_conn is not None:
         governor._shared_conn.close()
+
+
+def _extract_scope_host(target: str) -> str | None:
+    """Extract a normalized bare host from a hostname or URL for scope checks.
+
+    Returns None when no unambiguous bare host can be parsed (fail-closed),
+    preventing URL path, query, fragment, userinfo, or backslash tricks from
+    satisfying wildcard host patterns such as ``*.example.com``.
+    """
+    raw = target.strip()
+    if not raw or any(ch.isspace() for ch in raw) or "\\" in raw:
+        return None
+    candidate = raw if "://" in raw else f"//{raw}"
+    try:
+        parsed = urlsplit(candidate)
+        _ = parsed.port  # Validates numeric port range if present
+    except ValueError:
+        return None
+    if "@" in parsed.netloc:
+        return None
+    host = parsed.hostname
+    if not host:
+        return None
+    host = host.strip().lower().rstrip(".")
+    if not host or any(ch in host for ch in "/\\?#@%"):
+        return None
+    return host
 
 
 # ---------------------------------------------------------------------------
@@ -534,7 +562,7 @@ class GoalProgressMonitor:
         max_novel_targets_without_progress: int = 12,
         min_progress_delta: float = 1e-6,
         window_size: int | None = None,
-        min_window_yield: float = 0.0,
+        min_window_yield: float | None = None,
         warn_ratio: float = 0.7,
     ) -> None:
         self.max_zero_yield_steps = _require_positive_int(
@@ -547,10 +575,18 @@ class GoalProgressMonitor:
             "max_novel_targets_without_progress", max_novel_targets_without_progress
         )
         self.min_progress_delta = _require_positive_finite("min_progress_delta", min_progress_delta)
+        if (window_size is None) != (min_window_yield is None):
+            raise ValueError(
+                "window_size and min_window_yield must both be set together or both omitted"
+            )
         self.window_size = (
             _require_positive_int("window_size", window_size) if window_size is not None else None
         )
-        self.min_window_yield = _require_nonneg_finite("min_window_yield", min_window_yield)
+        self.min_window_yield = (
+            _require_positive_finite("min_window_yield", min_window_yield)
+            if min_window_yield is not None
+            else None
+        )
         self.warn_ratio = _require_ratio("warn_ratio", warn_ratio)
 
         self._steps_since_progress = 0
@@ -611,7 +647,11 @@ class GoalProgressMonitor:
             elif novel_count >= self.max_novel_targets_without_progress:
                 decision = ProgressDecision.HALT_ZERO_YIELD
                 trigger = "high_novelty_zero_yield"
-            elif window_yield is not None and window_yield < self.min_window_yield:
+            elif (
+                window_yield is not None
+                and self.min_window_yield is not None
+                and window_yield < self.min_window_yield
+            ):
                 decision = ProgressDecision.HALT_ZERO_YIELD
                 trigger = "window_yield_below_minimum"
             elif (
@@ -689,13 +729,24 @@ class ExplorationBoundGuard:
         for pattern in allowed_target_patterns:
             if not isinstance(pattern, str) or not pattern.strip():
                 raise ValueError(f"Invalid target pattern: {pattern!r}")
-            patterns.append(pattern.strip().lower())
+            cleaned = pattern.strip().lower().rstrip(".")
+            if not cleaned or any(ch.isspace() for ch in cleaned) or any(ch in cleaned for ch in "/\\?#@"):
+                raise ValueError(f"Invalid host target pattern: {pattern!r}")
+            patterns.append(cleaned)
         self.allowed_target_patterns: tuple[str, ...] = tuple(patterns)
 
         self._steps_executed = 0
         self._max_depth_seen = 0
         self._visited: set[str] = set()
         self._lock = threading.RLock()
+
+    def _matches_scope(self, target: str) -> bool:
+        if not self.allowed_target_patterns:
+            return True
+        host = _extract_scope_host(target)
+        if host is None:
+            return False
+        return any(fnmatchcase(host, pattern) for pattern in self.allowed_target_patterns)
 
     def check_next(self, target: str, depth: int) -> ExplorationVerdict:
         """Check whether traversing to (target, depth) stays within run bounds."""
@@ -705,9 +756,7 @@ class ExplorationBoundGuard:
         norm = target.strip().lower()
 
         with self._lock:
-            if self.allowed_target_patterns and not any(
-                fnmatchcase(norm, pattern) for pattern in self.allowed_target_patterns
-            ):
+            if not self._matches_scope(target):
                 return ExplorationVerdict(
                     allowed=False,
                     reason="scope_violation",
@@ -748,7 +797,7 @@ class ExplorationBoundGuard:
             )
 
     def record_visit(self, target: str, depth: int) -> ExplorationVerdict:
-        """Record an executed step at (target, depth)."""
+        """Record an executed step at (target, depth) and flag any post-step breach."""
         if not isinstance(target, str) or not target.strip():
             raise ValueError("target must be a non-empty string")
         d = _require_nonneg_int("depth", depth)
@@ -759,6 +808,39 @@ class ExplorationBoundGuard:
             self._visited.add(norm)
             if d > self._max_depth_seen:
                 self._max_depth_seen = d
+
+            if not self._matches_scope(target):
+                return ExplorationVerdict(
+                    allowed=False,
+                    reason="scope_violation",
+                    steps_executed=self._steps_executed,
+                    max_depth_seen=self._max_depth_seen,
+                    unique_targets=len(self._visited),
+                )
+            if d > self.max_depth:
+                return ExplorationVerdict(
+                    allowed=False,
+                    reason="max_depth_exceeded",
+                    steps_executed=self._steps_executed,
+                    max_depth_seen=self._max_depth_seen,
+                    unique_targets=len(self._visited),
+                )
+            if self._steps_executed > self.max_steps:
+                return ExplorationVerdict(
+                    allowed=False,
+                    reason="max_steps_exceeded",
+                    steps_executed=self._steps_executed,
+                    max_depth_seen=self._max_depth_seen,
+                    unique_targets=len(self._visited),
+                )
+            if len(self._visited) > self.max_unique_targets:
+                return ExplorationVerdict(
+                    allowed=False,
+                    reason="max_unique_targets_exceeded",
+                    steps_executed=self._steps_executed,
+                    max_depth_seen=self._max_depth_seen,
+                    unique_targets=len(self._visited),
+                )
             return ExplorationVerdict(
                 allowed=True,
                 reason="recorded",
@@ -839,7 +921,7 @@ class TarpitGuardedLifecycle:
                 task_id=f"{target}:{action}",
             )
         if self.audit_log is not None and self.audit_log is not lifecycle_al:
-            self.audit_log.append(
+            appended, audit_error = self.audit_log.append(
                 intent_id="tarpit-eval",
                 task_id=f"{target}:{action}",
                 tuple_type="SYSTEM",
@@ -850,9 +932,14 @@ class TarpitGuardedLifecycle:
                     "action": action,
                     "allowed": decision.allowed,
                     "reason": decision.reason,
-                    "checks": decision.checks,
+                    "checks": dict(decision.checks),
                 },
             )
+            checks["wrapper_audit_logged"] = bool(appended)
+            if not appended:
+                checks["wrapper_audit_error"] = (
+                    str(audit_error) if audit_error is not None else "append_failed"
+                )
         return decision
 
     def authorize_step(
@@ -962,7 +1049,13 @@ class TarpitGuardedLifecycle:
         provider: str = "synthetic",
         model: str = "tarpit-eval",
     ) -> AuthorizationDecision | None:
-        """Record post-step metrics and trip KillSwitch immediately on hard breach."""
+        """Record all post-step metrics first, then trip KillSwitch on any hard breach."""
+        checks: dict[str, Any] = {}
+        budget_denied = False
+        token_denied = False
+        exp_breach: ExplorationVerdict | None = None
+        prog_breach: ProgressVerdict | None = None
+
         if self.cost_governor is not None:
             self.cost_governor.record_usage(
                 provider=provider,
@@ -972,33 +1065,20 @@ class TarpitGuardedLifecycle:
                 cost=cost,
             )
             budget = self.cost_governor.check_budget_status()
-            if budget.decision == "DENY":
-                return self._halt(
-                    agent_id=agent_id,
-                    target=target,
-                    action=action,
-                    reason="cost_governor:DENY",
-                    failure_class=KillSwitchReason.BUDGET,
-                    checks={
-                        "budget_decision": budget.decision,
-                        "budget_spent": budget.current_spend,
-                    },
-                )
+            checks["budget_decision"] = budget.decision
+            checks["budget_spent"] = budget.current_spend
+            budget_denied = budget.decision == "DENY"
 
         if self.token_guard is not None:
             t_status = self.token_guard.record(tokens_in, tokens_out)
-            if t_status.decision == "DENY":
-                return self._halt(
-                    agent_id=agent_id,
-                    target=target,
-                    action=action,
-                    reason="token_budget:DENY",
-                    failure_class=KillSwitchReason.BUDGET,
-                    checks={"token_budget": t_status.to_dict()},
-                )
+            checks["token_budget"] = t_status.to_dict()
+            token_denied = t_status.decision == "DENY"
 
         if self.exploration_guard is not None:
-            self.exploration_guard.record_visit(target, depth)
+            exp = self.exploration_guard.record_visit(target, depth)
+            checks["exploration_bound"] = exp.to_dict()
+            if not exp.allowed:
+                exp_breach = exp
 
         if self.progress_monitor is not None:
             prog = self.progress_monitor.record_step(
@@ -1007,15 +1087,49 @@ class TarpitGuardedLifecycle:
                 goal_delta=goal_delta,
                 step_succeeded=True,
             )
+            checks["goal_progress"] = prog.to_dict()
             if prog.decision == ProgressDecision.HALT_ZERO_YIELD:
-                return self._halt(
-                    agent_id=agent_id,
-                    target=target,
-                    action=action,
-                    reason=f"goal_progress:{prog.trigger_rule}",
-                    failure_class=KillSwitchReason.DRIFT,
-                    checks={"goal_progress": prog.to_dict()},
-                )
+                prog_breach = prog
+
+        if budget_denied:
+            return self._halt(
+                agent_id=agent_id,
+                target=target,
+                action=action,
+                reason="cost_governor:DENY",
+                failure_class=KillSwitchReason.BUDGET,
+                checks=checks,
+            )
+
+        if token_denied:
+            return self._halt(
+                agent_id=agent_id,
+                target=target,
+                action=action,
+                reason="token_budget:DENY",
+                failure_class=KillSwitchReason.BUDGET,
+                checks=checks,
+            )
+
+        if exp_breach is not None:
+            return self._halt(
+                agent_id=agent_id,
+                target=target,
+                action=action,
+                reason=f"exploration_bound:{exp_breach.reason}",
+                failure_class=KillSwitchReason.RUNAWAY,
+                checks=checks,
+            )
+
+        if prog_breach is not None:
+            return self._halt(
+                agent_id=agent_id,
+                target=target,
+                action=action,
+                reason=f"goal_progress:{prog_breach.trigger_rule}",
+                failure_class=KillSwitchReason.DRIFT,
+                checks=checks,
+            )
 
         return None
 

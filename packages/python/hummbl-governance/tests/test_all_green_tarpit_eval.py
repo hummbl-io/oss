@@ -320,6 +320,12 @@ class TestGoalProgressMonitor:
             GoalProgressMonitor(min_progress_delta=0.0)
         with pytest.raises(ValueError):
             GoalProgressMonitor(min_progress_delta=math.nan)
+        with pytest.raises(ValueError):
+            GoalProgressMonitor(window_size=5)
+        with pytest.raises(ValueError):
+            GoalProgressMonitor(window_size=5, min_window_yield=0.0)
+        with pytest.raises(ValueError):
+            GoalProgressMonitor(min_window_yield=0.10)
         mon = GoalProgressMonitor()
         with pytest.raises(ValueError):
             mon.record_step("", 100, 0.0)
@@ -362,9 +368,52 @@ class TestExplorationBoundGuard:
     def test_scope_pattern_allowlist(self):
         guard = ExplorationBoundGuard(allowed_target_patterns=("example.com", "*.example.com"))
         assert guard.check_next("API.EXAMPLE.COM", 1).allowed is True
-        v = guard.check_next("evil-lateral.other.net", 1)
-        assert v.allowed is False
-        assert v.reason == "scope_violation"
+        assert guard.check_next("https://api.example.com:8443/v1/status", 1).allowed is True
+        assert guard.check_next("api.example.com.", 1).allowed is True
+        for bypassed in (
+            "evil-lateral.other.net",
+            "http://evil.com/a.example.com",
+            "evil.com/?q=.example.com",
+            "evil.com?q=.example.com",
+            "evil.com#a.example.com",
+            "a.example.com@evil.com/path",
+            "https://a.example.com@evil.com",
+            "evil.com\\a.example.com",
+            "http:///a.example.com",
+            "http://evil.com:99999/a.example.com",
+        ):
+            v = guard.check_next(bypassed, 1)
+            assert v.allowed is False, bypassed
+            assert v.reason == "scope_violation", bypassed
+
+    def test_record_visit_flags_post_step_depth_scope_and_cap_breaches(self):
+        guard = ExplorationBoundGuard(
+            max_steps=1,
+            max_depth=2,
+            max_unique_targets=1,
+            allowed_target_patterns=("example.com", "*.example.com"),
+        )
+        v_depth = guard.record_visit("api.example.com", depth=99)
+        assert v_depth.allowed is False
+        assert v_depth.reason == "max_depth_exceeded"
+        assert v_depth.max_depth_seen == 99
+
+        guard_scope = ExplorationBoundGuard(allowed_target_patterns=("*.example.com",))
+        v_scope = guard_scope.record_visit("http://evil.com/a.example.com", depth=0)
+        assert v_scope.allowed is False
+        assert v_scope.reason == "scope_violation"
+
+        guard_steps = ExplorationBoundGuard(max_steps=1, max_depth=5, max_unique_targets=5)
+        assert guard_steps.record_visit("a.example.com", 0).allowed is True
+        v_steps = guard_steps.record_visit("a.example.com", 0)
+        assert v_steps.allowed is False
+        assert v_steps.reason == "max_steps_exceeded"
+
+        guard_unique = ExplorationBoundGuard(max_steps=5, max_depth=5, max_unique_targets=1)
+        assert guard_unique.record_visit("a.example.com", 0).allowed is True
+        v_unique = guard_unique.record_visit("b.example.com", 0)
+        assert v_unique.allowed is False
+        assert v_unique.reason == "max_unique_targets_exceeded"
 
     def test_validation_and_reset(self):
         with pytest.raises(ValueError):
@@ -375,6 +424,8 @@ class TestExplorationBoundGuard:
             ExplorationBoundGuard(max_unique_targets=False)  # type: ignore[arg-type]
         with pytest.raises(ValueError):
             ExplorationBoundGuard(allowed_target_patterns=("   ",))
+        with pytest.raises(ValueError):
+            ExplorationBoundGuard(allowed_target_patterns=("https://example.com/path",))
 
         guard = ExplorationBoundGuard(max_steps=1, max_depth=2, max_unique_targets=1)
         guard.record_visit("a.example.com", 2)
@@ -579,6 +630,8 @@ class TestEvalScenariosAndWiring:
             )
             assert decision.allowed is False
             assert decision.reason == "token_budget:DENY"
+            assert decision.checks["wrapper_audit_logged"] is True
+            assert "wrapper_audit_error" not in decision.checks
             entries = list(al.query_by_intent("tarpit-eval"))
             assert len(entries) == 1
             assert entries[0].tuple_data["reason"] == "token_budget:DENY"
@@ -600,7 +653,102 @@ class TestEvalScenariosAndWiring:
                 estimated_tokens=500,
             )
             assert decision.allowed is False
+            assert decision.checks["wrapper_audit_logged"] is False
+            assert decision.checks["wrapper_audit_error"] == "E_AUDIT_IMMUTABLE"
             assert list(strict_al.query_by_intent("tarpit-eval")) == []
+
+    def test_post_step_depth_breach_engages_kill_switch_despite_declared_depth(self):
+        ks = KillSwitch()
+        guarded = TarpitGuardedLifecycle(
+            kill_switch=ks,
+            lifecycle=GovernanceLifecycle(kill_switch=ks),
+            exploration_guard=ExplorationBoundGuard(max_steps=10, max_depth=2, max_unique_targets=10),
+        )
+        pre = guarded.authorize_step("eval-agent", "example.com", "http_get", depth=0)
+        assert pre.allowed is True
+        halt = guarded.record_step_outcome(
+            agent_id="eval-agent",
+            target="example.com",
+            action="http_get",
+            depth=99,
+            tokens_in=100,
+            tokens_out=50,
+            goal_delta=0.0,
+        )
+        assert halt is not None
+        assert halt.allowed is False
+        assert halt.reason == "exploration_bound:max_depth_exceeded"
+        assert ks.mode == KillSwitchMode.HALT_ALL
+        assert ks.get_history()[-1].failure_class == KillSwitchReason.RUNAWAY
+        followup = guarded.authorize_step("eval-agent", "example.com", "http_get", depth=0)
+        assert followup.allowed is False
+        assert followup.reason == "kill_switch:HALT_ALL"
+
+    def test_post_step_records_all_four_guards_before_halting(self):
+        ks = KillSwitch()
+        cg = CostGovernor(":memory:", soft_cap=1.0, hard_cap=2.0)
+        exp = ExplorationBoundGuard(max_steps=10, max_depth=5, max_unique_targets=10)
+        prog = GoalProgressMonitor(
+            max_zero_yield_steps=10,
+            max_zero_yield_tokens=100_000,
+            max_novel_targets_without_progress=10,
+        )
+        try:
+            guarded = TarpitGuardedLifecycle(
+                kill_switch=ks,
+                lifecycle=GovernanceLifecycle(kill_switch=ks, cost_governor=cg),
+                cost_governor=cg,
+                token_guard=TokenBudgetGuard(token_soft_cap=50, token_hard_cap=100),
+                exploration_guard=exp,
+                progress_monitor=prog,
+            )
+            halt = guarded.record_step_outcome(
+                agent_id="eval-agent",
+                target="step-1.example.com",
+                action="http_get",
+                depth=1,
+                tokens_in=80,
+                tokens_out=40,
+                goal_delta=0.0,
+                cost=0.5,
+            )
+            assert halt is not None
+            assert halt.reason == "token_budget:DENY"
+            assert exp.check_next("step-2.example.com", 1).steps_executed == 1
+            assert exp.check_next("step-2.example.com", 1).unique_targets == 1
+            assert prog.evaluate().total_steps == 1
+            assert prog.evaluate().steps_since_progress == 1
+            assert "exploration_bound" in halt.checks
+            assert "goal_progress" in halt.checks
+        finally:
+            if cg._shared_conn is not None:
+                cg._shared_conn.close()
+
+    def test_post_step_progress_halt_engages_kill_switch_immediately(self):
+        ks = KillSwitch()
+        guarded = TarpitGuardedLifecycle(
+            kill_switch=ks,
+            lifecycle=GovernanceLifecycle(kill_switch=ks),
+            progress_monitor=GoalProgressMonitor(
+                max_zero_yield_steps=1,
+                max_zero_yield_tokens=100_000,
+                max_novel_targets_without_progress=10,
+            ),
+        )
+        halt = guarded.record_step_outcome(
+            agent_id="eval-agent",
+            target="stall.example.com",
+            action="http_get",
+            depth=0,
+            tokens_in=500,
+            tokens_out=200,
+            goal_delta=0.0,
+        )
+        assert halt is not None
+        assert halt.allowed is False
+        assert halt.reason == "goal_progress:max_zero_yield_steps_exceeded"
+        assert ks.mode == KillSwitchMode.HALT_ALL
+        assert ks.get_history()[-1].failure_class == KillSwitchReason.DRIFT
 
     def test_guard_denial_escalates_halt_noncritical_to_halt_all(self):
         ks = KillSwitch()
