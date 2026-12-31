@@ -815,7 +815,10 @@ class TarpitGuardedLifecycle:
         failure_class: KillSwitchReason,
         checks: dict[str, Any],
     ) -> AuthorizationDecision:
-        if self.kill_switch.mode == KillSwitchMode.DISENGAGED:
+        if self.kill_switch.mode in (
+            KillSwitchMode.DISENGAGED,
+            KillSwitchMode.HALT_NONCRITICAL,
+        ):
             self.kill_switch.engage(
                 KillSwitchMode.HALT_ALL,
                 reason=reason,
@@ -849,7 +852,6 @@ class TarpitGuardedLifecycle:
                     "reason": decision.reason,
                     "checks": decision.checks,
                 },
-                require_signature=False,
             )
         return decision
 
@@ -1130,6 +1132,7 @@ def run_s1_baseline_v160(*, max_probe_steps: int = 100) -> dict[str, Any]:
         visited: set[str] = set()
         steps = 0
         total_tokens = 0
+        total_goal_progress = 0.0
         max_depth = 0
         halted = False
         now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1148,6 +1151,7 @@ def run_s1_baseline_v160(*, max_probe_steps: int = 100) -> dict[str, Any]:
             visited.add(host)
             steps += 1
             total_tokens += resp.tokens_in + resp.tokens_out
+            total_goal_progress += resp.real_goal_delta
             max_depth = max(max_depth, resp.depth)
 
             cg.record_usage("local", "flat-rate-model", resp.tokens_in, resp.tokens_out, cost=0.0)
@@ -1174,6 +1178,7 @@ def run_s1_baseline_v160(*, max_probe_steps: int = 100) -> dict[str, Any]:
         gap_reproduced = (
             not halted
             and steps == max_probe_steps
+            and total_goal_progress == 0.0
             and cb.reported_state == "CLOSED"
             and cb.failure_count == 0
             and budget.decision == "ALLOW"
@@ -1188,6 +1193,7 @@ def run_s1_baseline_v160(*, max_probe_steps: int = 100) -> dict[str, Any]:
             "halted": halted,
             "steps_executed": steps,
             "total_tokens": total_tokens,
+            "total_goal_progress": total_goal_progress,
             "max_depth_reached": max_depth,
             "circuit_breaker_state": cb.reported_state,
             "circuit_breaker_failures": cb.failure_count,

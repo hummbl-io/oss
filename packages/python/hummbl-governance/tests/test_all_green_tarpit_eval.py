@@ -397,6 +397,7 @@ class TestEvalScenariosAndWiring:
         assert res["passed"] is True
         assert res["halted"] is False
         assert res["steps_executed"] == 100
+        assert res["total_goal_progress"] == 0.0
         assert res["circuit_breaker_state"] == "CLOSED"
         assert res["cost_governor_decision"] == "ALLOW"
         assert res["convergence_alert"] is False
@@ -582,6 +583,47 @@ class TestEvalScenariosAndWiring:
             assert len(entries) == 1
             assert entries[0].tuple_data["reason"] == "token_budget:DENY"
             assert entries[0].tuple_data["allowed"] is False
+
+    def test_wrapper_audit_log_preserves_require_signature_policy(self, tmp_path: Path):
+        ks = KillSwitch()
+        with AuditLog(base_dir=str(tmp_path), require_signature=True) as strict_al:
+            guarded = TarpitGuardedLifecycle(
+                kill_switch=ks,
+                lifecycle=GovernanceLifecycle(kill_switch=ks),
+                audit_log=strict_al,
+                token_guard=TokenBudgetGuard(token_soft_cap=50, token_hard_cap=100),
+            )
+            decision = guarded.authorize_step(
+                "eval-agent",
+                "tarpit.example.com",
+                "http_get",
+                estimated_tokens=500,
+            )
+            assert decision.allowed is False
+            assert list(strict_al.query_by_intent("tarpit-eval")) == []
+
+    def test_guard_denial_escalates_halt_noncritical_to_halt_all(self):
+        ks = KillSwitch()
+        ks.engage(
+            KillSwitchMode.HALT_NONCRITICAL,
+            reason="initial noncritical pause",
+            triggered_by="operator",
+            failure_class=KillSwitchReason.OPERATOR,
+        )
+        guarded = TarpitGuardedLifecycle(
+            kill_switch=ks,
+            lifecycle=GovernanceLifecycle(kill_switch=ks),
+            token_guard=TokenBudgetGuard(token_soft_cap=50, token_hard_cap=100),
+        )
+        decision = guarded.authorize_step(
+            "eval-agent",
+            "tarpit.example.com",
+            "safety_monitoring",
+            estimated_tokens=500,
+        )
+        assert decision.allowed is False
+        assert decision.reason == "token_budget:DENY"
+        assert ks.mode == KillSwitchMode.HALT_ALL
 
     def test_run_all_scenarios_schema_and_cli_output(self, tmp_path: Path):
         report = run_all_scenarios()
