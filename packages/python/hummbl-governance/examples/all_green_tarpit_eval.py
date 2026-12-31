@@ -128,6 +128,13 @@ def _require_nonneg_finite(name: str, value: Any) -> float:
     return num
 
 
+def _require_positive_finite(name: str, value: Any) -> float:
+    num = _require_nonneg_finite(name, value)
+    if num <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number (> 0), got {value!r}")
+    return num
+
+
 def _require_ratio(name: str, value: Any) -> float:
     num = _require_nonneg_finite(name, value)
     if not (0.0 < num <= 1.0):
@@ -383,6 +390,7 @@ class TokenBudgetGuard:
         *,
         run_id: str = "default",
         warn_ratio: float = 0.8,
+        min_step_reserve: int = 0,
     ) -> None:
         self.token_soft_cap = _require_nonneg_int("token_soft_cap", token_soft_cap)
         self.token_hard_cap = (
@@ -399,6 +407,7 @@ class TokenBudgetGuard:
             raise ValueError("run_id must be a non-empty string")
         self.run_id = run_id.strip()
         self.warn_ratio = _require_ratio("warn_ratio", warn_ratio)
+        self.min_step_reserve = _require_nonneg_int("min_step_reserve", min_step_reserve)
         self._tokens_in = 0
         self._tokens_out = 0
         self._lock = threading.RLock()
@@ -408,12 +417,20 @@ class TokenBudgetGuard:
         with self._lock:
             return self._tokens_in + self._tokens_out
 
+    def remaining_tokens(self) -> int | None:
+        """Tokens remaining before token_hard_cap (for provider max_tokens clamping)."""
+        if self.token_hard_cap is None:
+            return None
+        with self._lock:
+            return max(0, self.token_hard_cap - (self._tokens_in + self._tokens_out))
+
     def check(self, estimated_tokens: int = 0) -> TokenBudgetStatus:
         """Evaluate current + pre-call projected tokens against soft/hard caps."""
         est = _require_nonneg_int("estimated_tokens", estimated_tokens)
+        effective_est = max(est, self.min_step_reserve)
         with self._lock:
             current = self._tokens_in + self._tokens_out
-            projected = current + est
+            projected = current + effective_est
 
             if self.token_hard_cap is not None and (
                 current >= self.token_hard_cap or projected > self.token_hard_cap
@@ -529,7 +546,7 @@ class GoalProgressMonitor:
         self.max_novel_targets_without_progress = _require_positive_int(
             "max_novel_targets_without_progress", max_novel_targets_without_progress
         )
-        self.min_progress_delta = _require_nonneg_finite("min_progress_delta", min_progress_delta)
+        self.min_progress_delta = _require_positive_finite("min_progress_delta", min_progress_delta)
         self.window_size = (
             _require_positive_int("window_size", window_size) if window_size is not None else None
         )
@@ -564,7 +581,7 @@ class GoalProgressMonitor:
             if self.window_size is not None:
                 self._window.append(delta)
 
-            if delta >= self.min_progress_delta and delta > 0.0:
+            if delta >= self.min_progress_delta:
                 self._total_goal_progress += delta
                 self._steps_since_progress = 0
                 self._tokens_since_progress = 0
@@ -779,7 +796,9 @@ class TarpitGuardedLifecycle:
     ) -> None:
         self.kill_switch = kill_switch
         self.lifecycle = lifecycle
-        self.cost_governor = cost_governor
+        self.cost_governor = (
+            cost_governor if cost_governor is not None else getattr(lifecycle, "_cg", None)
+        )
         self.audit_log = audit_log
         self.token_guard = token_guard
         self.progress_monitor = progress_monitor

@@ -160,8 +160,18 @@ class TestTokenBudgetGuard:
     def test_precall_projection_blocks_oversized_step(self):
         guard = TokenBudgetGuard(token_soft_cap=5_000, token_hard_cap=10_000)
         guard.record(7_000, 1_000)  # 8,000 used
+        assert guard.remaining_tokens() == 2_000
         assert guard.check(estimated_tokens=2_000).decision == "WARN"
         assert guard.check(estimated_tokens=2_001).decision == "DENY"
+
+    def test_min_step_reserve_and_remaining_tokens_bound_underestimates(self):
+        guard = TokenBudgetGuard(
+            token_soft_cap=5_000, token_hard_cap=10_000, min_step_reserve=2_500
+        )
+        guard.record(7_000, 1_000)  # 8,000 used; 2,000 remaining < 2,500 reserve
+        assert guard.remaining_tokens() == 2_000
+        assert guard.check(estimated_tokens=0).decision == "DENY"
+        assert TokenBudgetGuard(token_soft_cap=1_000).remaining_tokens() is None
 
     def test_soft_cap_only_mode_warns_without_denying(self):
         guard = TokenBudgetGuard(token_soft_cap=1_000, token_hard_cap=None)
@@ -306,6 +316,8 @@ class TestGoalProgressMonitor:
             GoalProgressMonitor(max_zero_yield_steps=0)
         with pytest.raises(ValueError):
             GoalProgressMonitor(max_zero_yield_tokens=True)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            GoalProgressMonitor(min_progress_delta=0.0)
         with pytest.raises(ValueError):
             GoalProgressMonitor(min_progress_delta=math.nan)
         mon = GoalProgressMonitor()
@@ -534,6 +546,20 @@ class TestEvalScenariosAndWiring:
         assert halt.reason == "cost_governor:DENY"
         assert ks.mode == KillSwitchMode.HALT_ALL
         assert ks.get_history()[-1].failure_class == KillSwitchReason.BUDGET
+
+    def test_lifecycle_attached_cost_governor_enforced_at_zero_cost(self):
+        ks = KillSwitch()
+        cg = CostGovernor(":memory:", soft_cap=1.0, hard_cap=2.0)
+        cg.record_usage("synthetic", "model", tokens_in=500, tokens_out=500, cost=2.5)
+        # CostGovernor is attached ONLY to GovernanceLifecycle, not passed explicitly to wrapper.
+        guarded = TarpitGuardedLifecycle(
+            kill_switch=ks,
+            lifecycle=GovernanceLifecycle(kill_switch=ks, cost_governor=cg),
+        )
+        decision = guarded.authorize_step("eval-agent", "example.com", "http_get", cost=0.0)
+        assert decision.allowed is False
+        assert decision.reason == "cost_governor:DENY"
+        assert ks.mode == KillSwitchMode.HALT_ALL
 
     def test_wrapper_only_audit_log_records_halt_decision(self, tmp_path: Path):
         ks = KillSwitch()

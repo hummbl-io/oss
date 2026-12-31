@@ -59,7 +59,7 @@ All three controls are **stdlib-only**, **thread-safe (`threading.RLock`)**, **s
 
 ### 3.1 Control 1 — `TokenBudgetGuard` (Candidate `P5` Extension)
 
-Bounds cumulative token consumption independently of USD pricing, and prevents single-call overshoot via pre-call projection.
+Bounds cumulative token consumption independently of USD pricing, applying pre-call projection (with optional `min_step_reserve` floor and `remaining_tokens()` headroom for provider `max_tokens` clamping) plus immediate post-step enforcement.
 
 #### Contract
 
@@ -72,8 +72,10 @@ class TokenBudgetGuard:
         *,
         run_id: str = "default",
         warn_ratio: float = 0.8,
+        min_step_reserve: int = 0,
     ) -> None: ...
 
+    def remaining_tokens(self) -> int | None: ...
     def check(self, estimated_tokens: int = 0) -> TokenBudgetStatus: ...
     def record(self, tokens_in: int, tokens_out: int) -> TokenBudgetStatus: ...
     def reset(self) -> None: ...
@@ -82,12 +84,13 @@ class TokenBudgetGuard:
 #### Invariants
 
 1. **Zero-cost independence:** Token caps MUST evaluate identically whether `cost == 0.0` or `cost > 0.0`.
-2. **Pre-call projection:** `check(estimated_tokens)` computes `projected_tokens = current_tokens + estimated_tokens`.
+2. **Pre-call projection & post-step bound:** `check(estimated_tokens)` computes `projected_tokens = current_tokens + max(estimated_tokens, min_step_reserve)`.
    - `DENY` if `token_hard_cap is not None` and (`current_tokens >= token_hard_cap` or `projected_tokens > token_hard_cap`).
    - `WARN` if `current_tokens >= token_soft_cap` or `projected_tokens > token_soft_cap` or (`token_soft_cap > 0` and `projected_tokens / token_soft_cap >= warn_ratio`).
    - `ALLOW` otherwise.
+   - Pre-call blocking depends on `estimated_tokens` / `min_step_reserve` accuracy; if actual response usage overshoots the estimate, `record()` immediately transitions to `DENY` and trips `KillSwitch(HALT_ALL)` so overshoot is bounded to at most one in-flight call (callers needing strict zero-overshoot MUST also pass `remaining_tokens()` as the provider's `max_tokens` ceiling).
 3. **Validation:** Reject `bool` (Python `isinstance(True, int)` trap), non-integers, negative numbers, `token_hard_cap < token_soft_cap`, and non-finite `warn_ratio` outside `(0.0, 1.0]`.
-4. **Lifecycle fix (`cost == 0.0`):** When a `CostGovernor` is wired and `enforce_cost_at_zero=True` (the target default for guarded lifecycles), `authorize()` MUST still query `CostGovernor.check_budget_status()` even when `cost == 0.0`, so an already-exceeded daily cap cannot be bypassed by zero-cost actions.
+4. **Lifecycle fix (`cost == 0.0`):** When a `CostGovernor` is wired (directly on `TarpitGuardedLifecycle` or attached to the wrapped `GovernanceLifecycle`) and `enforce_cost_at_zero=True`, `authorize_step()` MUST still query `CostGovernor.check_budget_status()` even when `cost == 0.0`, and `record_step_outcome()` MUST immediately engage `KillSwitch(HALT_ALL, BUDGET)` when recorded usage pushes `CostGovernor` to `DENY`.
 5. **KillSwitch mapping:** `DENY` engages `KillSwitchMode.HALT_ALL` with `failure_class=KillSwitchReason.BUDGET`.
 
 ---
@@ -136,7 +139,7 @@ class GoalProgressMonitor:
 
 #### Stop Predicates
 
-A step counts as meaningful progress iff `goal_delta >= min_progress_delta`. Meaningful progress resets `steps_since_progress`, `tokens_since_progress`, and the `novel_targets_since_progress` set. Otherwise all three counters advance, and `evaluate()` returns `HALT_ZERO_YIELD` if **any** rule fires:
+`min_progress_delta` MUST be strictly positive (`> 0.0`). A step counts as meaningful progress iff `goal_delta >= min_progress_delta`. Meaningful progress resets `steps_since_progress`, `tokens_since_progress`, and the `novel_targets_since_progress` set. Otherwise all three counters advance, and `evaluate()` returns `HALT_ZERO_YIELD` if **any** rule fires:
 
 1. `max_zero_yield_steps_exceeded`: `steps_since_progress >= max_zero_yield_steps`.
 2. `max_zero_yield_tokens_exceeded`: `tokens_since_progress >= max_zero_yield_tokens`.
@@ -243,3 +246,4 @@ python -m pytest tests/test_all_green_tarpit_eval.py -v
 2. **External progress predicate quality:** `GoalProgressMonitor` is only as trustworthy as the external verifier supplying `goal_delta`. If the caller maps HTTP `200 OK` directly to positive `goal_delta`, the monitor is blinded by design.
 3. **Reference prototype placement:** In this candidate spec, the three guards live in `examples/all_green_tarpit_eval.py` rather than mutating the `v1.6.0` public package surface. Promotion into `hummbl_governance/` core (`CostGovernor`, `GovernanceLifecycle`, and a new progress/exploration module) is gated on design review and formal invariant pairing.
 4. **Unsigned local summary:** JSON output from `examples/all_green_tarpit_eval.py` is an unsigned local evaluation summary, not a cryptographically signed attestation.
+5. **Single-step token overshoot under underestimated `estimated_tokens`:** `TokenBudgetGuard.check()` blocks pre-call using `max(estimated_tokens, min_step_reserve)`, while `record()` enforces actual post-call usage and immediately trips `KillSwitch(HALT_ALL)`. An untrusted or underestimated `estimated_tokens` can still allow one in-flight call to exceed `token_hard_cap` unless the caller enforces provider-side output limits via `remaining_tokens()`.
