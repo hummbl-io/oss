@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The README has a first example that runs, and the development install uses the right folder.
+
 ### Changed
 
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
