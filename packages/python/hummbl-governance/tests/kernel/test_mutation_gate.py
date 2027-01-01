@@ -502,7 +502,9 @@ class TestReceiptVerification:
         gate = MutationGate(
             kernel=tmp_kernel,
             receipt_verifier=verify,
+            receipt_issuer=lambda receipt: "operator",
         )
+        tmp_kernel.identity.register("operator", trust_tier="OWNER")
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
                 permitted=True,

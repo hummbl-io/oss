@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from hummbl_governance._types import CircuitBreakerState, KillSwitchMode, KillSwitchReason
 from hummbl_governance.circuit_breaker import CircuitBreaker, CircuitBreakerOpen
@@ -254,12 +255,14 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
             class _StubKernel:
                 authority = None
                 state_dir = Path(tmp)
+                identity = SimpleNamespace(resolve=lambda agent: SimpleNamespace(trust_tier="OWNER"))
 
                 def exercise_authority(self, *args: object, **kwargs: object) -> _StubCheck:
                     return _StubCheck()
 
             gate = MutationGate(
                 kernel=_StubKernel(),
+                receipt_issuer=lambda receipt: "operator",
                 receipt_verifier=lambda rid: rid.startswith("bus:"),
             )
             same_req = MutationRequest(

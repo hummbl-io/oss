@@ -145,8 +145,8 @@ class MutationGate:
                 approver identities (two-person rule).
             auth_provider: Optional AuthProvider used to resolve per-agent
                 credentials before permitting MEDIUM+ mutations.
-            receipt_issuer: Optional callable(receipt_id) -> who issued it. Without
-                it, HIGH and CRITICAL changes that cannot be undone are refused.
+            receipt_issuer: Callable(receipt_id) -> who issued it. Without it,
+                HIGH and CRITICAL changes are refused. ``Kernel`` supplies it.
         """
         self.kernel = kernel
         self.authority = kernel.authority
@@ -380,16 +380,21 @@ class MutationGate:
         return action()
 
     def _approvers(self, request: MutationRequest) -> list[str | None]:
-        """Who issued the verified approval receipts."""
-        receipts = (request.operator_decision_receipt, request.second_approver_receipt)
+        """Who issued the approvals. ``check`` has verified the operator's by now."""
         if self._receipt_issuer is None:
             return []
-        return [self._receipt_issuer(r) for r in receipts if r and self._verify_decision_receipt(r)]
+        approvers = [self._receipt_issuer(request.operator_decision_receipt or "")]
+        second = request.second_approver_receipt
+        if second and self._verify_decision_receipt(second):
+            approvers.append(self._receipt_issuer(second))
+        return approvers
 
     def _approver_problem(self, request: MutationRequest, risk_level: str) -> str:
         """Say why these people cannot approve this change, or return ""."""
-        if risk_level not in (MutationLevel.HIGH, MutationLevel.CRITICAL) or self._receipt_issuer is None:
+        if risk_level not in (MutationLevel.HIGH, MutationLevel.CRITICAL):
             return ""
+        if self._receipt_issuer is None:
+            return f"{risk_level} risk mutation needs a receipt_issuer to check who approved it"
         operator = self._receipt_issuer(request.operator_decision_receipt or "")
         if not self._is_owner(operator):
             return f"{risk_level} risk mutation needs a DECISION receipt from an OWNER, not {operator!r}"

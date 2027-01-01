@@ -50,6 +50,8 @@ someone who issued an approval receipt for the change, and not the agent.
 
 The `operator_decision_receipt` must come from an agent with trust tier `OWNER`.
 An agent cannot be the second approver of its own change unless it is an `OWNER`.
+If you create your own `MutationGate`, pass `receipt_issuer`, a function that
+returns who issued a receipt.
 
 ## Step 1: promote through the Kernel
 

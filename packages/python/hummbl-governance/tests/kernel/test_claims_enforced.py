@@ -16,6 +16,7 @@ import pytest
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
 from hummbl_governance.kernel.invariants import KernelInvariant, KernelPanic
 from hummbl_governance.kernel.kernel import Kernel
+from hummbl_governance.kernel.mutation_gate import MutationGate, MutationRequest
 from hummbl_governance.kernel.receipt_integrity_monitor import (
     run_integrity_check,
     validate_monitor_report,
@@ -158,6 +159,15 @@ def test_operator_decision_must_come_from_an_owner(kernel):
         operator_decision_receipt=receipt.receipt_id, rollback_declaration=PLAN,
     )
     assert (result.permitted, "from an OWNER" in result.reason) == (False, True)
+
+
+def test_gate_that_cannot_tell_who_approved_refuses(kernel):
+    gate = MutationGate(kernel, receipt_verifier=lambda receipt: True)
+    request = MutationRequest(
+        "archive_repo", "ann", "dev", "prod",
+        operator_decision_receipt="r-12345678", rollback_declaration=PLAN,
+    )
+    assert "receipt_issuer" in gate.check(request).reason
 
 
 # --- K5: the kernel's own grade -------------------------------------------
