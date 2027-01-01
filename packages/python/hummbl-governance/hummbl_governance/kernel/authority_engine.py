@@ -35,6 +35,12 @@ class AuthorityCheck:
     regulatory_profile: str = ""
     regulatory_controls: list[str] | None = None
 
+    @property
+    def receipt_id(self) -> str:
+        """Receipt ID recorded when this check was exercised through Kernel."""
+        rid = getattr(self, "_receipt_id", "")
+        return rid if isinstance(rid, str) else ""
+
 
 class AuthorityEngine:
     """Engine for verifying authority scope, limit, and logging exercise."""

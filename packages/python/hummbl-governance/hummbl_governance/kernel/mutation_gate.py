@@ -226,6 +226,8 @@ class MutationGate:
             authority=authority_name,
             context=request.context,
         )
+        raw_receipt_id = getattr(check, "_receipt_id", "") or getattr(check, "receipt_id", "")
+        authority_receipt_id = raw_receipt_id if isinstance(raw_receipt_id, str) else ""
 
         if not check.permitted:
             result = GateResult(
@@ -233,6 +235,7 @@ class MutationGate:
                 risk_level=risk_level,
                 reason=f"Authority check failed: {check.reason}",
                 authority_check=check,
+                receipt_id=authority_receipt_id,
             )
             self._log(request, result)
             return result
@@ -245,6 +248,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason="HIGH risk mutation requires operator DECISION receipt — none provided",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -255,6 +259,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason=f"Operator DECISION receipt not verified: {request.operator_decision_receipt}",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -267,6 +272,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason="CRITICAL risk mutation requires operator DECISION receipt — none provided",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -276,6 +282,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason="CRITICAL risk mutation requires second approver (two-person rule) — none provided",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -285,6 +292,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason="CRITICAL risk mutation requires two distinct approver receipts (two-person rule)",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -294,6 +302,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason=f"Operator DECISION receipt not verified: {request.operator_decision_receipt}",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -303,6 +312,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason=f"Second approver receipt not verified: {request.second_approver_receipt}",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -315,6 +325,7 @@ class MutationGate:
                     risk_level=risk_level,
                     reason="CRITICAL risk mutation requires two distinct approver identities (two-person rule)",
                     authority_check=check,
+                    receipt_id=authority_receipt_id,
                 )
                 self._log(request, result)
                 return result
@@ -325,7 +336,7 @@ class MutationGate:
             risk_level=risk_level,
             reason=f"{risk_level} risk mutation permitted — authority verified",
             authority_check=check,
-            receipt_id=getattr(check, "_receipt_id", ""),
+            receipt_id=authority_receipt_id,
         )
         self._log(request, result)
         return result
@@ -391,6 +402,7 @@ class MutationGate:
             "risk_level": result.risk_level,
             "permitted": result.permitted,
             "reason": result.reason,
+            "receipt_id": result.receipt_id,
             "operator_decision_receipt": request.operator_decision_receipt,
             "second_approver_receipt": request.second_approver_receipt,
         }

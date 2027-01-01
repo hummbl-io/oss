@@ -683,3 +683,190 @@ class TestReceiptVerification:
         with pytest.raises(KernelPanic):
             tmp_kernel.receipt.get_by_id("r-missing-after-corrupt")
         assert tmp_kernel.verify_decision_receipt("r-missing-after-corrupt") is False
+
+
+class TestAuthorityReceiptLinkage:
+    """End-to-end linkage between Kernel.exercise_authority and MutationGate receipts."""
+
+    def test_permitted_medium_mutation_links_authority_receipt_across_surfaces(
+        self, tmp_path: Path
+    ) -> None:
+        kernel = Kernel.boot(state_dir=tmp_path / "kernel")
+        kernel.identity.register(
+            agent_id="codex",
+            trust_tier="TRUSTED",
+            capabilities=["commit"],
+        )
+
+        result = kernel.mutation_gate.check(
+            MutationRequest(
+                mutation_type="commit",
+                agent_id="codex",
+                role_id="codex",
+                target="oss",
+            )
+        )
+
+        assert result.permitted is True
+        assert result.risk_level == MutationLevel.MEDIUM
+        assert result.receipt_id.startswith("r-")
+        assert result.authority_check is not None
+        assert getattr(result.authority_check, "_receipt_id", "") == result.receipt_id
+        assert result.authority_check.receipt_id == result.receipt_id
+        assert kernel.receipt.verify_receipt(
+            result.receipt_id,
+            allowed_action_types={"AUTHORITY_EXERCISE"},
+        )
+
+        exercises = [
+            json.loads(line)
+            for line in kernel.authority.exercise_log.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        assert exercises[-1]["receipt_id"] == result.receipt_id
+
+        decisions = kernel.mutation_gate.list_decisions()
+        assert len(decisions) == 1
+        assert decisions[0]["receipt_id"] == result.receipt_id
+        assert decisions[0]["permitted"] is True
+
+    def test_denied_authority_mutation_records_authority_receipt_id(
+        self, tmp_path: Path
+    ) -> None:
+        kernel = Kernel.boot(state_dir=tmp_path / "kernel")
+        kernel.identity.register(
+            agent_id="devin",
+            trust_tier="TRUSTED",
+            capabilities=["commit"],
+        )
+
+        result = kernel.mutation_gate.check(
+            MutationRequest(
+                mutation_type="commit",
+                agent_id="devin",
+                role_id="primary_agent",
+                target="oss",
+            )
+        )
+
+        assert result.permitted is False
+        assert "Authority check failed" in result.reason
+        assert result.receipt_id.startswith("r-")
+        assert result.authority_check is not None
+        assert getattr(result.authority_check, "_receipt_id", "") == result.receipt_id
+        assert result.authority_check.receipt_id == result.receipt_id
+        assert kernel.receipt.verify_receipt(
+            result.receipt_id,
+            allowed_action_types={"AUTHORITY_EXERCISE"},
+        )
+
+        exercises = [
+            json.loads(line)
+            for line in kernel.authority.exercise_log.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        assert exercises[-1]["receipt_id"] == result.receipt_id
+
+        decisions = kernel.mutation_gate.list_decisions()
+        assert len(decisions) == 1
+        assert decisions[0]["receipt_id"] == result.receipt_id
+        assert decisions[0]["permitted"] is False
+
+    def test_high_mutation_blocked_and_permitted_preserve_authority_receipt_id(
+        self, tmp_path: Path
+    ) -> None:
+        kernel = Kernel.boot(state_dir=tmp_path / "kernel")
+        kernel.identity.register(
+            agent_id="codex",
+            trust_tier="TRUSTED",
+            capabilities=["archive_repo"],
+        )
+
+        blocked = kernel.mutation_gate.check(
+            MutationRequest(
+                mutation_type="archive_repo",
+                agent_id="codex",
+                role_id="codex",
+                target="oss",
+            )
+        )
+        assert blocked.permitted is False
+        assert "operator DECISION receipt" in blocked.reason
+        assert blocked.receipt_id.startswith("r-")
+        assert blocked.authority_check is not None
+        assert blocked.authority_check.receipt_id == blocked.receipt_id
+        assert kernel.receipt.verify_receipt(
+            blocked.receipt_id,
+            allowed_action_types={"AUTHORITY_EXERCISE"},
+        )
+
+        decision_receipt_id = _issue_receipt(kernel, agent_id="operator", action_type="DECISION")
+        allowed = kernel.mutation_gate.check(
+            MutationRequest(
+                mutation_type="archive_repo",
+                agent_id="codex",
+                role_id="codex",
+                target="oss",
+                operator_decision_receipt=decision_receipt_id,
+            )
+        )
+        assert allowed.permitted is True
+        assert allowed.receipt_id.startswith("r-")
+        assert allowed.receipt_id != blocked.receipt_id
+        assert allowed.receipt_id != decision_receipt_id
+        assert allowed.authority_check is not None
+        assert allowed.authority_check.receipt_id == allowed.receipt_id
+        assert kernel.receipt.verify_receipt(
+            allowed.receipt_id,
+            allowed_action_types={"AUTHORITY_EXERCISE"},
+        )
+
+        decisions = kernel.mutation_gate.list_decisions()
+        assert len(decisions) == 2
+        assert decisions[0]["receipt_id"] == blocked.receipt_id
+        assert decisions[0]["operator_decision_receipt"] is None
+        assert decisions[1]["receipt_id"] == allowed.receipt_id
+        assert decisions[1]["operator_decision_receipt"] == decision_receipt_id
+
+    def test_critical_mutation_denial_preserves_authority_receipt_id(
+        self, tmp_path: Path
+    ) -> None:
+        kernel = Kernel.boot(state_dir=tmp_path / "kernel")
+        decision_receipt_id = _issue_receipt(kernel, agent_id="operator", action_type="DECISION")
+
+        result = kernel.mutation_gate.check(
+            MutationRequest(
+                mutation_type="key_rotation",
+                agent_id="operator",
+                role_id="operator",
+                target="signing-registry",
+                operator_decision_receipt=decision_receipt_id,
+            )
+        )
+        assert result.permitted is False
+        assert "two-person" in result.reason
+        assert result.receipt_id.startswith("r-")
+        assert result.authority_check is not None
+        assert result.authority_check.receipt_id == result.receipt_id
+        assert kernel.mutation_gate.list_decisions()[-1]["receipt_id"] == result.receipt_id
+
+    def test_low_mutation_logs_empty_receipt_id(self, gate: MutationGate) -> None:
+        result = gate.check(
+            MutationRequest(
+                mutation_type="bus_post",
+                agent_id="devin",
+                role_id="primary_agent",
+                target="bus",
+            )
+        )
+        assert result.permitted is True
+        assert result.receipt_id == ""
+        assert gate.list_decisions()[-1]["receipt_id"] == ""
+
+    def test_authority_check_equality_unchanged_by_receipt_id(self) -> None:
+        left = AuthorityCheck(permitted=True, reason="Within scope")
+        right = AuthorityCheck(permitted=True, reason="Within scope")
+        left._receipt_id = "r-1234567890ab"  # type: ignore[attr-defined]
+        assert left == right
+        assert left.receipt_id == "r-1234567890ab"
+        assert right.receipt_id == ""

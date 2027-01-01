@@ -22,6 +22,7 @@ Usage:
 
 from __future__ import annotations
 
+import inspect
 import time
 import uuid
 from collections.abc import Callable
@@ -30,7 +31,11 @@ from typing import Any
 
 from hummbl_governance.audit_log import AuditLog
 from hummbl_governance.capability_fence import CapabilityDenied, CapabilityFence
-from hummbl_governance.transition_receipt import stable_sha256
+from hummbl_governance.transition_receipt import (
+    action_preimage,
+    normalize_tool_input,
+    stable_sha256,
+)
 
 
 class ToolCallAuditor:
@@ -59,6 +64,7 @@ class ToolCallAuditor:
         *,
         capability: str | None = None,
         context: Mapping[str, Any] | Callable[..., Mapping[str, Any]] | None = None,
+        input_extractor: Callable[..., Any] | None = None,
     ) -> Callable[..., Any]:
         """Wrap a tool function so each invocation emits transition-style metadata.
 
@@ -68,10 +74,30 @@ class ToolCallAuditor:
             capability: Optional capability string. Defaults to "tool:<tool_name>".
             context: Optional context payload or callable that builds context
                 from ``*args`` / ``**kwargs`` for transition hashes.
+            input_extractor: Optional callable ``(*args, **kwargs) -> Any`` that
+                projects call arguments into the canonical ``tool_input`` payload
+                hashed into ``action_hash``. Defaults to
+                :func:`hummbl_governance.transition_receipt.normalize_tool_input`.
+                Extraction failures are non-blocking (consistent with
+                ``_hash_payload`` fallback semantics): signature/arity mismatches
+                (detected via ``inspect.signature(...).bind``) and exceptions
+                raised inside the extractor body both fall back to a
+                deterministic error-sentinel preimage, record redacted category
+                and exception class (never raw exception text, which may embed
+                sensitive tool inputs) in ``input_extractor_error`` and
+                ``hash_error`` on the audit events, and proceed to capability
+                enforcement and tool execution.
 
         Returns:
             Callable with identical invocation signature.
+
+        Raises:
+            TypeError: If ``input_extractor`` is provided and not callable.
         """
+        if input_extractor is not None and not callable(input_extractor):
+            raise TypeError(
+                f"input_extractor must be callable or None, got {type(input_extractor).__name__}"
+            )
         required_capability = capability or f"tool:{tool_name}"
         guard = self._capability_fence
 
@@ -79,10 +105,15 @@ class ToolCallAuditor:
             started_ms = time.perf_counter_ns() / 1_000_000
             transition_id = f"tool-call-{uuid.uuid4().hex}"
             call_context = self._coerce_context(context, args=args, kwargs=kwargs)
+            tool_input, input_extractor_error = self._coerce_tool_input(
+                input_extractor, args=args, kwargs=kwargs
+            )
 
             action_hash, action_hash_error = self._hash_payload(
-                {"tool_name": tool_name, "args": args, "kwargs": kwargs},
+                action_preimage(tool_name, tool_input),
             )
+            if input_extractor_error and not action_hash_error:
+                action_hash_error = input_extractor_error
             context_payload = (
                 call_context if call_context is not None else {"__context_absent__": True}
             )
@@ -111,6 +142,8 @@ class ToolCallAuditor:
                     "decision": decision,
                     "terminal_outcome": terminal_outcome,
                 }
+                if input_extractor_error:
+                    transition_event["input_extractor_error"] = input_extractor_error
                 if action_hash_error or context_hash_error:
                     transition_event["hash_error"] = action_hash_error or context_hash_error
                 self._append_event(
@@ -124,6 +157,18 @@ class ToolCallAuditor:
                     terminal_outcome="blocked",
                     event_payload=transition_event,
                 )
+                denied_call_payload: dict[str, Any] = {
+                    "phase": "execution",
+                    "tool_name": tool_name,
+                    "capability": required_capability,
+                    "actor_id": self._actor_id,
+                    "action_hash": action_hash,
+                    "context_hash": context_hash,
+                    "decision": decision,
+                    "terminal_outcome": "blocked",
+                }
+                if input_extractor_error:
+                    denied_call_payload["input_extractor_error"] = input_extractor_error
                 self._append_event(
                     tool_name=tool_name,
                     capability=required_capability,
@@ -134,16 +179,7 @@ class ToolCallAuditor:
                     transition_id=transition_id,
                     terminal_outcome="blocked",
                     error_type="CapabilityDenied",
-                    event_payload={
-                        "phase": "execution",
-                        "tool_name": tool_name,
-                        "capability": required_capability,
-                        "actor_id": self._actor_id,
-                        "action_hash": action_hash,
-                        "context_hash": context_hash,
-                        "decision": decision,
-                        "terminal_outcome": "blocked",
-                    },
+                    event_payload=denied_call_payload,
                 )
                 raise
 
@@ -159,6 +195,8 @@ class ToolCallAuditor:
                 "decision": decision,
                 "terminal_outcome": terminal_outcome,
             }
+            if input_extractor_error:
+                transition_event["input_extractor_error"] = input_extractor_error
             if action_hash_error or context_hash_error:
                 transition_event["hash_error"] = action_hash_error or context_hash_error
             self._append_event(
@@ -188,6 +226,8 @@ class ToolCallAuditor:
                     "decision": decision,
                     "terminal_outcome": "failed_after_execution",
                 }
+                if input_extractor_error:
+                    terminal_event["input_extractor_error"] = input_extractor_error
                 self._append_event(
                     tool_name=tool_name,
                     capability=required_capability,
@@ -216,6 +256,8 @@ class ToolCallAuditor:
                     "terminal_outcome": "executed",
                     "result_type": type(result).__name__,
                 }
+                if input_extractor_error:
+                    terminal_event["input_extractor_error"] = input_extractor_error
                 self._append_event(
                     tool_name=tool_name,
                     capability=required_capability,
@@ -271,6 +313,53 @@ class ToolCallAuditor:
             verification_id=None,
             amendment_of=None,
         )
+
+    @staticmethod
+    def _coerce_tool_input(
+        input_extractor: Callable[..., Any] | None,
+        *,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> tuple[Any, str | None]:
+        """Resolve call arguments into canonical ``tool_input`` form.
+
+        Extraction failures are non-blocking: both signature/arity mismatches
+        (checked via ``inspect.signature(...).bind``) and exceptions raised
+        inside the extractor body return a deterministic sentinel preimage plus
+        a structured error string recorded on the audit events.
+        """
+        if input_extractor is None:
+            return normalize_tool_input(args, kwargs), None
+
+        try:
+            sig = inspect.signature(input_extractor)
+        except (TypeError, ValueError):
+            sig = None
+
+        if sig is not None:
+            try:
+                sig.bind(*args, **kwargs)
+            except TypeError:
+                err = "input_extractor_signature_error: TypeError"
+                return (
+                    {
+                        "__input_extractor_error__": "signature_mismatch",
+                        "error_type": "TypeError",
+                    },
+                    err,
+                )
+
+        try:
+            return input_extractor(*args, **kwargs), None
+        except Exception as exc:
+            err = f"input_extractor_callback_error: {type(exc).__name__}"
+            return (
+                {
+                    "__input_extractor_error__": "callback_error",
+                    "error_type": type(exc).__name__,
+                },
+                err,
+            )
 
     @staticmethod
     def _coerce_context(

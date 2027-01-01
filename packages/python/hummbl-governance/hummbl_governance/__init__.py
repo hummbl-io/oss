@@ -70,7 +70,10 @@ from hummbl_governance.approval import (
 from hummbl_governance._types import ApprovalStatus, RiskLevel, ApprovalRequest
 from hummbl_governance.transition_receipt import (
     ToolTransitionReceipt,
+    action_preimage,
     build_tool_transition_receipt,
+    compute_action_hash,
+    normalize_tool_input,
     verify_tool_transition_receipt,
 )
 from hummbl_governance.release_control import (
@@ -382,7 +385,10 @@ __all__ = [
     "ApprovalNotFoundError",
     "ApprovalAlreadyDecidedError",
     "ToolTransitionReceipt",
+    "action_preimage",
     "build_tool_transition_receipt",
+    "compute_action_hash",
+    "normalize_tool_input",
     "verify_tool_transition_receipt",
     "ReleaseControlResult",
     "evaluate_release_control",

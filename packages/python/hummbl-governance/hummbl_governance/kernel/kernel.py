@@ -452,6 +452,7 @@ class Kernel:
             law_checks=["SL-07"],
         )
         receipt_id = self.store_receipt(receipt)
+        check._receipt_id = receipt_id  # type: ignore[attr-defined]
 
         # Log to authority engine
         self.authority.log_exercise(

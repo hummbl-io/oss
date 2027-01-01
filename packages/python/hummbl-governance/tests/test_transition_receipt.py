@@ -3,7 +3,10 @@ from datetime import datetime, timezone
 import pytest
 from hummbl_governance import (
     CostGovernor,
+    action_preimage,
     build_tool_transition_receipt,
+    compute_action_hash,
+    normalize_tool_input,
     verify_tool_transition_receipt,
 )
 from hummbl_governance.transition_receipt import stable_sha256
@@ -237,3 +240,32 @@ def test_explicit_decision_is_validated_even_when_support_denies():
         build_tool_transition_receipt(
             agent_id="a", tool_name="lookup", tool_input={}, decision="other", kill_switch_result={"allowed": False}
         )
+
+
+def test_normalize_tool_input_shapes():
+    assert normalize_tool_input() == {}
+    assert normalize_tool_input((), {}) == {}
+    assert normalize_tool_input((), {"q": "sample"}) == {"q": "sample"}
+    assert normalize_tool_input(({"q": "sample"},)) == {"q": "sample"}
+    assert normalize_tool_input(("runtime governance",)) == "runtime governance"
+    assert normalize_tool_input((None,)) is None
+    assert normalize_tool_input((False,)) is False
+    assert normalize_tool_input((1, 2)) == {"args": [1, 2], "kwargs": {}}
+    assert normalize_tool_input((1,), {"b": 2}) == {"args": [1], "kwargs": {"b": 2}}
+
+
+def test_compute_action_hash_matches_transition_receipt():
+    tool_input = {"q": "sample", "limit": 5}
+    assert action_preimage("search", tool_input) == {
+        "tool_name": "search",
+        "tool_input": tool_input,
+    }
+    receipt = build_tool_transition_receipt(
+        agent_id="researcher",
+        tool_name="search",
+        tool_input=tool_input,
+    )
+    assert compute_action_hash("search", tool_input) == receipt.action_hash
+    assert compute_action_hash("search", tool_input) == stable_sha256(
+        {"tool_name": "search", "tool_input": tool_input}
+    )
