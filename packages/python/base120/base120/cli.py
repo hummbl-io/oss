@@ -27,10 +27,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
+from base120._doc_checks import check_operator_names
 from base120.engine import FAMILY_NAMES, Engine
 from base120.glyph import DEFAULT_MAX_DRIFT, MIN_KEY_BYTES, GlyphError, decode, encode
 from base120.ledger import Ledger
@@ -95,42 +95,7 @@ def _cmd_verify_docs(engine: Engine, _args: argparse.Namespace) -> int:
             continue
         text = path.read_text(encoding="utf-8")
 
-        # Check every operator appears with its canonical name
-        missing: list[str] = []
-        wrong: list[str] = []
-        for code, name in sorted(canonical.items()):
-            if relative == "llms.txt":
-                expected = f"- {code} {name}"
-            else:
-                expected = f"{code} {name}"
-            if expected not in text:
-                # Check if code appears with a different name
-                if relative == "llms.txt":
-                    m = re.search(rf"^- {re.escape(code)}\s+(.+)$", text, re.MULTILINE)
-                else:
-                    m = re.search(
-                        rf"\b{re.escape(code)}\s+(\S+(?:\s+\S+)*?)(?:\s*[|\n]|$)",
-                        text,
-                    )
-                if m:
-                    found = m.group(1).strip().rstrip(".")
-                    if found.lower() != name.lower():
-                        wrong.append(f'  {code}: found "{found}", expected "{name}"')
-                missing.append(code)
-
-        if missing:
-            errors.append(f"{relative}: {len(missing)} operators missing: {missing[:5]}...")
-        if wrong:
-            errors.append(f"{relative}: {len(wrong)} misnamed operators:")
-            errors.extend(wrong)
-
-        # Check for phantom operator codes
-        found_codes = set(re.findall(r"\b([PICDRS][A-Z]\d{1,2})\b", text))
-        phantom = {
-            c for c in found_codes if c not in canonical and re.match(r"^(P|IN|CO|DE|RE|SY)\d+$", c)
-        }
-        if phantom:
-            errors.append(f"{relative}: {len(phantom)} phantom codes: {sorted(phantom)}")
+        errors.extend(check_operator_names(relative, text, canonical))
 
     if errors:
         print(f"FAIL: {len(errors)} issue(s) found\n")

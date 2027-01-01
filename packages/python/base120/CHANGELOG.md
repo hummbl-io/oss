@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Engine.select(..., matches_only=True)` omits zero scores and returns an empty list when no keywords match. The default still returns five rows.
+
 ### Fixed
 
+- Exact operator names now rank first among equal keyword scores. For example, "Lens Shifting" ranks P4 ahead of P9 while both retain a score of 1.0.
+- `base120 verify-docs` checks individual operator references, family membership and numbered prompt steps in the README and llms.txt. The examples now use the registered names and show how to connect a recorded decision to its outcome.
 - The README's Core API example runs. It used `operator.description` and `operator.id`, which do not exist; the names are `operator.definition` and `operator.code`.
 
 ### Changed

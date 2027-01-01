@@ -5,9 +5,10 @@
 
 """Base120 MCP server — JSON-RPC 2.0 over stdio.
 
-Exposes the Engine as five MCP tools:
+Exposes the Engine as six MCP tools:
 
   base120_get       — look up an operator by code
+  base120_select    — rank operators by keyword overlap
   base120_list      — list operators, optionally filtered by family
   base120_families  — return the 6 canonical family codes
   base120_prompt    — generate a system prompt for an operator + problem
@@ -18,7 +19,7 @@ Wire into Claude Code's MCP config (settings.json)::
     {
       "mcpServers": {
         "base120": {
-          "command": "base120-mcp"
+          "command": "hummbl-mcp-base120"
         }
       }
     }
@@ -120,8 +121,10 @@ _TOOLS = [
     {
         "name": "base120_select",
         "description": (
-            "Recommend the most relevant Base120 operators for a problem description. "
-            "Uses keyword overlap with operator names and definitions."
+            "Rank operators by keyword overlap with names and definitions. "
+            "An exact name ranks first among equal scores. Rows sharing the "
+            "highest score include tied=true, even when n=1. "
+            "Use base120_get for a known code."
         ),
         "inputSchema": {
             "type": "object",
@@ -132,7 +135,15 @@ _TOOLS = [
                 },
                 "n": {
                     "type": "integer",
-                    "description": "Number of recommendations to return (default 5).",
+                    "minimum": 1,
+                    "maximum": 120,
+                    "default": 5,
+                    "description": "Maximum number of recommendations to return.",
+                },
+                "matches_only": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Omit zero scores. Return [] if no keywords overlap.",
                 },
             },
             "required": ["problem"],
@@ -291,11 +302,20 @@ class Base120Server:
             return _error_content("Parameter 'n' must be an integer")
         if not (1 <= raw_n <= 120):
             return _error_content("Parameter 'n' must be between 1 and 120")
-        n = raw_n
-        results = self._engine.select(problem, n=n)
-        # A window of identical scores means keyword overlap could not
-        # discriminate; flag it so callers don't read ties as a ranking.
-        tied = len(results) > 1 and len({score for _, score in results}) == 1
+        matches_only = args.get("matches_only", False)
+        if not isinstance(matches_only, bool):
+            return _error_content("Parameter 'matches_only' must be a boolean")
+        # Older SDKs accept only (problem, n) and may rank an exact name
+        # outside the requested window. Resolve ties before slicing.
+        results = self._engine.select(problem, n=120)
+        tied_score = None
+        if len(results) > 1 and results[0][1] == results[1][1]:
+            tied_score = results[0][1]
+            query_name = " ".join(problem.casefold().split())
+            results.sort(
+                key=lambda row: (row[1], row[0].name.casefold() == query_name),
+                reverse=True,
+            )
         return _ok_content(
             json.dumps(
                 [
@@ -304,9 +324,10 @@ class Base120Server:
                         "name": op.name,
                         "transformation": op.transformation,
                         "score": score,
-                        **({"tied": True} if tied else {}),
+                        **({"tied": True} if score == tied_score else {}),
                     }
-                    for op, score in results
+                    for op, score in results[:raw_n]
+                    if not matches_only or score > 0
                 ]
             )
         )

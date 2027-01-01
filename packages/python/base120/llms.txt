@@ -214,17 +214,17 @@ base120 glyph decode ledger.png
 
 ## MCP Integration
 
-Serve operators to AI agents via MCP:
+The Python MCP adapter is a separate package. From the OSS repository root,
+install it with `python -m pip install ./packages/python/hummbl-mcp-base120`.
+Configure the client to run `hummbl-mcp-base120` over stdio.
 
-```bash
-base120-mcp
-```
-
-Exposes 120 operators as JSON-RPC tools with:
-- Operator lookup by ID
-- Prompt generation
-- Ledger recording
-- Family enumeration
+- `base120_get` looks up an exact code.
+- `base120_select` ranks operators by keyword overlap. Set `matches_only` to
+  `true` to omit zero scores. A shared highest score sets `tied: true` on
+  each returned leader, even for `n=1`. The score measures keyword coverage.
+- `base120_list` and `base120_families` enumerate the catalog.
+- `base120_prompt` prepares a prompt for the chosen code.
+- `base120_record` records a caller-supplied recommendation and confidence.
 
 ## Canonical Registry
 
@@ -240,19 +240,19 @@ The canonical registry is in `Base120_Canonical_Model_Registry.yaml`:
 
 ```
 Step 1 — P1 (First Principles Framing):
-  What are the irreducible requirements? Latency, cacheability, client flexibility.
+  What must every API client be able to do?
 
 Step 2 — IN5 (Negative Space Framing):
-  What is absent from the current architecture? What gaps does REST leave unaddressed?
+  Which clients are missing from our migration plan?
 
 Step 3 — DE5 (Dimensional Reduction):
-  Which dimensions actually matter? Read paths vs write paths, client types, payload size.
+  Which two metrics best distinguish the options?
 
 Step 4 — CO1 (Synergy Principle):
-  Can we support both during transition? BFF pattern, not big-bang.
+  What could REST and GraphQL do better together than either could alone?
 
 Step 5 — SY13 (Incentive Architecture):
-  How do we know it's working? Metrics: latency p99, error rate, client adoption.
+  What would reward teams for retiring unused endpoints?
 ```
 
 ## Installation
