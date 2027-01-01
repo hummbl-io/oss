@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hummbl-io/hummbl-governance",
+  "title": "HUMMBL Governance",
+  "description": "Track AI agent spending against a daily cap, engage a kill switch and query the audit log.",
+  "version": "1.6.0",
+  "websiteUrl": "https://hummbl.io",
+  "repository": {
+    "url": "https://github.com/hummbl-io/oss",
+    "source": "github",
+    "subfolder": "packages/python/hummbl-governance"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "hummbl-governance",
+      "version": "1.6.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "GOVERNANCE_STATE_DIR",
+          "description": "Folder for the kill switch state, cost database and audit log. Set it to keep them: the default is a temporary folder.",
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}
