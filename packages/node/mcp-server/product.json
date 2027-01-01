@@ -9,7 +9,6 @@
   "admission": {
     "decision": "hold",
     "blockers": [
-      "npm-publish-authorization",
       "registry-publish-authorization"
     ]
   },
