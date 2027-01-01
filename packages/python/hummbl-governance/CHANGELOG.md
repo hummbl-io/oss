@@ -99,6 +99,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from the kill switch alone in that case. `CircuitBreaker.state` is unchanged.
 - **README:** it opens with one working example, every Python example runs, and links work on
   PyPI. The old first example stopped with `ZeroDivisionError`.
+- **Examples:** the README listed 20 example files that do not exist. It now lists only real ones.
+  `circuit_breaker_wrap.py` and `delegate_task.py` run again. The OpenAI, LangChain, AutoGen and
+  CrewAI examples make real, paid calls only when you pass `--live`. They used to do so whenever
+  the framework, and any API key it needs, was present.
 - **Descriptions of P7, P14, P29 and P30 match the code.** They said delegation tokens carry
   chain depth, the message bus signs messages, a halt cannot be released without a recovery
   check, and the receipt monitor finds invalid signatures. None of these is true in 1.6.0.

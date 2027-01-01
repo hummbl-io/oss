@@ -7,6 +7,7 @@ library is not installed.
 
 from __future__ import annotations
 
+import sys
 from typing import Any, Dict
 
 from hummbl_governance import CircuitBreaker, CostGovernor, KillSwitch
@@ -22,10 +23,10 @@ except ImportError:  # pragma: no cover
     _HAS_AUTOGEN = False
 
 
-def _build_chat() -> tuple[Any, Any]:
-    """Return `(user_proxy, assistant)` for mock or installed AutoGen."""
+def _build_chat(live: bool) -> tuple[Any, Any]:
+    """Return `(user_proxy, assistant)`: a mock, or real AutoGen when ``live``."""
 
-    if not _HAS_AUTOGEN:
+    if not live:
 
         class _MockAssistant:
             def __init__(self, name: str):
@@ -41,13 +42,16 @@ def _build_chat() -> tuple[Any, Any]:
 
         return _MockUser(), _MockAssistant("assistant")
 
+    if not _HAS_AUTOGEN:
+        raise RuntimeError("--live needs the autogen package")
+
     llm_config = {"config_list": [{"model": "gpt-4o-mini"}]}
     assistant = AssistantAgent("assistant", llm_config=llm_config)
     user_proxy = UserProxyAgent("user_proxy")
     return user_proxy, assistant
 
 
-def governed_autogen_chat(message: str) -> Dict[str, Any]:
+def governed_autogen_chat(message: str, live: bool = False) -> Dict[str, Any]:
     kill_switch = KillSwitch()
     breaker = CircuitBreaker(failure_threshold=2, recovery_timeout=20.0)
     governor = CostGovernor(":memory:", soft_cap=1.5, hard_cap=3.0)
@@ -55,7 +59,7 @@ def governed_autogen_chat(message: str) -> Dict[str, Any]:
     if not kill_switch.check_task_allowed("autogen_chat")["allowed"]:
         return {"status": "blocked", "reason": "kill switch blocked task"}
 
-    user_proxy, assistant = _build_chat()
+    user_proxy, assistant = _build_chat(live)
 
     try:
         result = breaker.call(user_proxy.initiate_chat, assistant, message=message)
@@ -73,7 +77,9 @@ def governed_autogen_chat(message: str) -> Dict[str, Any]:
 
 
 def main() -> None:
-    result = governed_autogen_chat("Draft a minimal rollout safety policy for autonomous agents.")
+    result = governed_autogen_chat(
+        "Draft a minimal rollout safety policy for autonomous agents.", live="--live" in sys.argv[1:]
+    )
     print(f"Status: {result['status']}")
     print(f"Result: {result.get('result', result.get('reason'))}")
     if result.get("cost") is not None:

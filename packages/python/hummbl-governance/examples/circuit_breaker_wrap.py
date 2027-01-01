@@ -12,7 +12,8 @@ CLOSED (normal) -> OPEN (tripped) -> HALF_OPEN (testing) -> CLOSED (recovered).
 
 import random
 
-from hummbl_governance import CircuitBreaker, CircuitBreakerOpen
+from hummbl_governance import CircuitBreaker
+from hummbl_governance.circuit_breaker import CircuitBreakerOpen
 
 
 def unreliable_api_call() -> str:
