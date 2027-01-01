@@ -18,6 +18,24 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refuses every promotion. Use `Kernel.doctrine`, or pass a verifier. All releases up to
   1.6.0 are affected. Upgrade steps are in `docs/UPGRADING.md`.
 
+- **Risky changes need a way back (K9).** `guard_mutation` and `check_mutation` refuse a HIGH or
+  CRITICAL change without a valid `rollback_declaration`. At any risk level, if a declaration says
+  the change cannot be undone, an approval from the acceptor must state the same risk, as
+  `approve_mutation(..., accepts_risk=...)` records. Every refusal is in the gate log. **Breaking:** `guard_mutation` now raises `PermissionError` for these, and its
+  `enforce_k9` argument is gone.
+- **An approval must say yes to this change.** A `DECISION` receipt counted for any change, even
+  with `"approved": false`. Its payload must now hold `"approved": true` and the same
+  `mutation_type` and `target`. The new `Kernel.approve_mutation` records one. Approvals from a
+  `REVOKED` agent no longer count. **Breaking:** receipts without these fields are refused.
+- **Only an `OWNER` can approve a HIGH or CRITICAL change.** `operator_decision_receipt` was
+  accepted from any registered agent, including the one making the change. An agent that is not an
+  `OWNER` also cannot be the second approver of its own change. If you create your own
+  `MutationGate`, pass `receipt_reader`; without it these changes are refused.
+- **An agent cannot choose its own evidence grade (K5).** `create_receipt` records the grade of
+  the weakest claim. `evidence_grade` can lower it, not raise it.
+- **`check_receipt_integrity` checks every signature (K11).** An edited last receipt went unnoticed.
+  A signature that is not ASCII is now invalid. It raised `TypeError`.
+
 ### Added
 - **MCP Registry listing file (`server.json`) and a `hummbl-governance` command.** The command
   starts the core MCP server, the same as `hummbl-governance-mcp`, so `uvx hummbl-governance`

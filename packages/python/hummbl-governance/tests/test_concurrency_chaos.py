@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from hummbl_governance._types import CircuitBreakerState, KillSwitchMode, KillSwitchReason
 from hummbl_governance.circuit_breaker import CircuitBreaker, CircuitBreakerOpen
@@ -254,12 +255,21 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
             class _StubKernel:
                 authority = None
                 state_dir = Path(tmp)
+                identity = SimpleNamespace(resolve=lambda agent: SimpleNamespace(trust_tier="OWNER"))
 
                 def exercise_authority(self, *args: object, **kwargs: object) -> _StubCheck:
                     return _StubCheck()
 
             gate = MutationGate(
                 kernel=_StubKernel(),
+                receipt_reader=lambda receipt: {
+                    "agent_id": "operator" if receipt == "bus:dec-12345678" else "second",
+                    "payload": {
+                        "approved": True,
+                        "mutation_type": "doctrine_amendment",
+                        "target": "rules/doctrine.md",
+                    },
+                },
                 receipt_verifier=lambda rid: rid.startswith("bus:"),
             )
             same_req = MutationRequest(
@@ -282,6 +292,14 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
                 target="rules/doctrine.md",
                 operator_decision_receipt="bus:dec-12345678",
                 second_approver_receipt="bus:dec-87654321",
+                rollback_declaration={
+                    "schema_version": "1.0.0",
+                    "action_id": "act-1",
+                    "reversibility": "reversible",
+                    "rollback_plan": {"rollback_steps": [{"step_id": "1", "description": "Revert it"}]},
+                    "authority": {"declared_by": "agent-1"},
+                    "receipt": {"receipt_hash": "abc"},
+                },
             )
             res_distinct = gate.check(distinct_req)
             self.assertTrue(res_distinct.permitted)

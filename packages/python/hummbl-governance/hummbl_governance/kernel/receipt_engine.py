@@ -71,7 +71,8 @@ class Receipt:
         expected = hmac.new(
             secret, self.canonical_json().encode("utf-8"), hashlib.sha256
         ).hexdigest()
-        return hmac.compare_digest(self.signature, expected)
+        # As bytes: compare_digest raises TypeError on text that is not ASCII.
+        return hmac.compare_digest(self.signature.encode("utf-8", "replace"), expected.encode("ascii"))
 
 
 class ReceiptEngine:

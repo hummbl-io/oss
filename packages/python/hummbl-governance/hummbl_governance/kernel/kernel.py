@@ -15,6 +15,7 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
@@ -125,6 +126,7 @@ class Kernel:
             self,
             receipt_verifier=self.verify_decision_receipt,
             distinct_approver_verifier=self.verify_distinct_approvers,
+            receipt_reader=self._read_decision,
         )
 
         self.booted = False
@@ -263,7 +265,9 @@ class Kernel:
     ) -> Receipt:
         """Create a receipt with automatic sequence_id assignment.
 
-        This is the primary syscall for agent actions.
+        This is the primary syscall for agent actions. The kernel grades
+        ``payload["claims"]`` itself. ``evidence_grade`` can lower that grade,
+        never raise it, and is ignored when there are no claims.
         """
         if not self.booted:
             raise KernelPanic(
@@ -284,11 +288,11 @@ class Kernel:
         last_receipt = self.receipt.last_for_agent(agent_id)
         prev_hash = last_receipt.compute_hash() if last_receipt else ""
 
-        # K5: Grade evidence if claims present
-        grade = evidence_grade
-        if grade == "UNGRADED" and payload and payload.get("claims"):
-            acceptable, reasons = self.evidence.validate_receipt_claims(payload)
-            grade = "A" if acceptable else "C"
+        # K5: Record the kernel's own grade, or the caller's if it is lower.
+        grade = self.evidence.grade_receipt_claims(payload)
+        ranks = ("A", "B", "C")
+        if grade in ranks and evidence_grade in ranks:
+            grade = ranks[max(ranks.index(grade), ranks.index(evidence_grade))]
 
         receipt = self.receipt.create(
             agent_id=agent_id,
@@ -535,6 +539,37 @@ class Kernel:
             return False
         return issuer is not None and issuer.trust_tier == "OWNER"
 
+    def _read_decision(self, receipt_id: str) -> dict[str, Any] | None:
+        """Read a decision once, and return it only if that copy is valid."""
+        receipt = self.receipt.get_by_id(receipt_id)
+        if (
+            receipt is None
+            or receipt.action_type not in self._DECISION_ACTION_TYPES
+            or not self.receipt.validate(receipt)
+        ):
+            return None
+        return asdict(receipt)
+
+    def approve_mutation(
+        self, approver_id: str, mutation_type: str, target: str, *, accepts_risk: str | None = None
+    ) -> str:
+        """Record that ``approver_id`` approves one change to one target.
+
+        If the change cannot be undone, ``accepts_risk`` says what they accept.
+        It must be the ``risk_description`` in the rollback declaration.
+
+        Returns the receipt ID to pass as ``operator_decision_receipt`` or
+        ``second_approver_receipt``. Like ``create_receipt``, this does not
+        authenticate its caller.
+        """
+        payload: dict[str, Any] = {"approved": True, "mutation_type": mutation_type, "target": target}
+        if accepts_risk is not None:
+            if not isinstance(accepts_risk, str) or not accepts_risk.strip():
+                raise ValueError("accepts_risk must describe the risk")
+            payload["accepts_risk"] = accepts_risk
+        receipt = self.create_receipt(agent_id=approver_id, action_type="DECISION", payload=payload)
+        return self.store_receipt(receipt)
+
     def verify_distinct_approvers(
         self, first_receipt_id: str, second_receipt_id: str
     ) -> bool:
@@ -563,6 +598,7 @@ class Kernel:
         context: dict[str, Any] | None = None,
         operator_decision_receipt: str | None = None,
         second_approver_receipt: str | None = None,
+        rollback_declaration: dict[str, Any] | None = None,
     ) -> GateResult:
         """Check if a mutation is permitted through the pre-mutation gate.
 
@@ -578,6 +614,8 @@ class Kernel:
             context: Additional context for authority check.
             operator_decision_receipt: Bus receipt ID for HIGH/CRITICAL mutations.
             second_approver_receipt: Second approver receipt for CRITICAL mutations.
+            rollback_declaration: How to undo the change, or who accepts that it
+                cannot be undone. Needed for HIGH/CRITICAL mutations (K9).
 
         Returns:
             GateResult with permitted flag and reason.
@@ -590,6 +628,7 @@ class Kernel:
             context=context or {},
             operator_decision_receipt=operator_decision_receipt,
             second_approver_receipt=second_approver_receipt,
+            rollback_declaration=rollback_declaration,
         )
         return self.mutation_gate.check(request)
 
@@ -605,25 +644,16 @@ class Kernel:
         second_approver_receipt: str | None = None,
         *,
         rollback_declaration: dict[str, Any] | None = None,
-        enforce_k9: bool = False,
         enforce_k11: bool = False,
     ) -> T:
         """Execute a mutation only if the gate permits it.
 
-        When `rollback_declaration` is supplied (or `enforce_k9=True` on HIGH/CRITICAL
-        mutations), K9 reversibility validation runs before `action()`. When
-        `enforce_k11=True`, K11 receipt integrity verification runs after `action()`.
+        HIGH and CRITICAL mutations need a valid `rollback_declaration` (K9).
+        One supplied for a lower risk is checked too. When `enforce_k11=True`,
+        K11 receipt integrity verification runs after `action()`.
+
+        Raises PermissionError if the gate refuses. Refusals are in the gate log.
         """
-        risk = self.mutation_gate.classify(mutation_type)
-        if rollback_declaration is not None:
-            self.validate_rollback(rollback_declaration)
-        elif enforce_k9 and risk in ("HIGH", "CRITICAL"):
-            raise KernelPanic(
-                KernelInvariant.REVERSIBILITY,
-                f"K9 violation: {risk} mutation {mutation_type!r} on {target!r} "
-                "requires a rollback declaration",
-                agent_id=agent_id,
-            )
         request = MutationRequest(
             mutation_type=mutation_type,
             agent_id=agent_id,
@@ -632,6 +662,7 @@ class Kernel:
             context=context or {},
             operator_decision_receipt=operator_decision_receipt,
             second_approver_receipt=second_approver_receipt,
+            rollback_declaration=rollback_declaration,
         )
         result = self.mutation_gate.guard(request, action)
         if enforce_k11:
@@ -675,9 +706,9 @@ class Kernel:
         """Check receipt integrity for an agent with K11 enforcement.
 
         Loads the agent's receipts from the receipt store and runs
-        raise_on_integrity_violation(). Only sequence gaps (K4) and
-        hash-chain breaks (K1) raise KernelPanic; timestamp-only
-        anomalies are reported as warnings in the returned report.
+        raise_on_integrity_violation(). Sequence gaps (K4), hash-chain
+        breaks (K1) and invalid signatures (K3) raise KernelPanic;
+        timestamp-only anomalies are reported as warnings in the report.
 
         Args:
             agent_id: ID of the agent whose receipts are being checked.
@@ -686,8 +717,8 @@ class Kernel:
             Monitor report dict (if no KernelPanic was raised).
 
         Raises:
-            KernelPanic: With invariant=K11 if sequence gaps or
-                hash-chain breaks are detected.
+            KernelPanic: With invariant=K11 if sequence gaps, hash-chain
+                breaks or invalid signatures are detected.
         """
         safe_id = require_safe_id(agent_id, "agent_id")
         receipt_file = (self.receipt.receipts_dir / f"{safe_id}.jsonl").resolve()
@@ -713,25 +744,14 @@ class Kernel:
                 "receipt": {"receipt_hash": ""},
             }
 
-        import hashlib
-        import json
-
-        receipts: list[dict[str, Any]] = []
-        with open(receipt_file, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    receipt_dict = json.loads(line)
-                    # Stored receipts don't have a receipt_hash field;
-                    # compute it from the canonical form (excluding signature)
-                    # so the integrity monitor can verify the hash chain.
-                    canonical = dict(receipt_dict)
-                    canonical.pop("signature", None)
-                    canonical_str = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
-                    receipt_dict["receipt_hash"] = hashlib.sha256(
-                        canonical_str.encode("utf-8")
-                    ).hexdigest()
-                    receipts.append(receipt_dict)
+        # Read once, so every check below is about the same receipts.
+        stored_receipts = self.receipt.list_for_agent(agent_id)
+        receipts = [
+            # Stored receipts have no receipt_hash field. The monitor needs it
+            # to verify the chain.
+            {**asdict(stored), "receipt_hash": stored.compute_hash()}
+            for stored in stored_receipts
+        ]
 
         # Adjust for 1-based sequence IDs: SequenceEngine starts at 1,
         # but the integrity monitor's check_sequence expects 0-based.
@@ -740,7 +760,18 @@ class Kernel:
             for r in receipts:
                 r["sequence_id"] = r.get("sequence_id", 0) - 1
 
-        return raise_on_integrity_violation(receipts, agent_id)
+        # Check the stored receipts themselves, not the adjusted copies above.
+        invalid_signatures = [
+            {
+                "receipt_id": stored.receipt_id,
+                "receipt_sequence": stored.sequence_id,
+                "expected_signer": stored.agent_id,
+                "failure_reason": "signature does not match the receipt",
+            }
+            for stored in stored_receipts
+            if not self.receipt.validate(stored)
+        ]
+        return raise_on_integrity_violation(receipts, agent_id, invalid_signatures)
 
     def validate_doctrine_amendment(self, amendment: dict[str, Any]) -> None:
         """Validate a doctrine amendment with D7 enforcement.
