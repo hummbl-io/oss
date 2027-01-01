@@ -7,10 +7,8 @@
   "lifecycle": "public-preview",
   "public_launch": false,
   "admission": {
-    "decision": "hold",
-    "blockers": [
-      "registry-publish-authorization"
-    ]
+    "decision": "admit",
+    "blockers": []
   },
   "canonical_source": {
     "repository": "hummbl-io/oss",
