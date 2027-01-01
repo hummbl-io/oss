@@ -66,7 +66,7 @@ testpaths = ["tests"]
 [project.scripts]
 hummbl-bus-writer = "hummbl_bus.bus_writer:main"
 hummbl-bus-verifier = "hummbl_bus.bus_verifier:main"
-hummbl-bus-bridge = "hummbl_bus.bridge_server:run_server"
+hummbl-bus-bridge = "hummbl_bus.bridge_server:main"
 hummbl-bus-cli = "hummbl_bus.bus_writer_cli:main"
 
 [tool.ruff.lint]

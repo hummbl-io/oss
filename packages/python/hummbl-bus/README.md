@@ -17,6 +17,45 @@ review before this package becomes the canonical implementation.
 Latest drift snapshot:
 [`docs/DRIFT_RECONCILIATION_2026-05-24.md`](docs/DRIFT_RECONCILIATION_2026-05-24.md).
 
+## Install
+
+```bash
+pip install hummbl-bus
+```
+
+Requires Python 3.11+.
+
+## Quick start
+
+```python
+from pathlib import Path
+
+from hummbl_bus import post_message
+
+agents = {"alice", "bob"}
+post_message("bus.tsv", "alice", "bob", "STATUS", "Build finished", known_agent_ids=agents)
+
+print(Path("bus.tsv").read_text(encoding="utf-8"))
+```
+
+The bus refuses senders it does not know, so list your agents in `known_agent_ids`.
+
+For the command line, put the same names in a JSON file and set `BUS_AGENT_REGISTRY` to
+its path:
+
+```json
+{"agents": [{"id": "alice", "host_exempt": true}, {"id": "bob", "host_exempt": true}]}
+```
+
+```bash
+hummbl-bus-writer alice bob STATUS "Build finished" --bus /full/path/to/bus.tsv
+```
+
+`BUS_AGENT_REGISTRY` needs a version after 0.2.1. Give the full path of the bus file. It
+must be inside your home folder or a folder listed in `BUS_ALLOWED_ROOTS`. Without
+`"host_exempt": true`, each message needs a `host=` tag with a name the bus accepts, such
+as `host=unknown`.
+
 ## Features
 
 - Append-only TSV message format (immutable audit trail)

@@ -1019,7 +1019,10 @@ def _validate_sender_identity(
     if base_id in known:
         return
 
-    message = f"Unknown bus sender identity: {sender_id!r}"
+    message = (
+        f"Unknown bus sender identity: {sender_id!r}. Set {_AGENT_REGISTRY_ENV} to a "
+        'JSON file that lists it, such as {"agents": [{"id": "my-agent"}]}'
+    )
     if enforce:
         raise ValueError(message)
     logger.warning(message)
