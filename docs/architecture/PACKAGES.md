@@ -100,7 +100,7 @@ Tree versions and the nine listed live PyPI versions checked 2026-10-02 UTC. Mat
 
 | Package | Tree | Status |
 |---------|------|--------|
-| `@hummbl/mcp-server` | 1.3.0 | Live on npm since 2027-01-01. Base120 mental-models MCP server (stdio), the first version published from this tree. 1.2.1 and earlier were published from the private `hummbl-io/mcp-server` source. npm and MCP Registry publishing are manual owner steps. |
+| `@hummbl/mcp-server` | 1.3.0 | Live on npm since 2027-01-01. Base120 mental-models MCP server (stdio), the first version published from this tree. 1.2.1 was published from the private `hummbl-io/mcp-server` source. npm and MCP Registry publishing are manual owner steps. |
 ### In-tree technical canary — not publishable
 | Package | Tree | Status |
 |---------|------|--------|
