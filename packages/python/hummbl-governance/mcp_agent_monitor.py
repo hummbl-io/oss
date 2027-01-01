@@ -169,12 +169,12 @@ def _convergence_record(args: dict) -> dict:
     if not agent_id or not action_type:
         return {"error": "agent_id and action_type required"}
     metadata = args.get("metadata", {})
-    goal = _convergence_detector.record(agent_id, action_type, metadata=metadata)
+    goal, basis = _convergence_detector._record(agent_id, action_type, metadata)
     return {
         "agent_id": agent_id,
         "action_type": action_type,
         "classified_goal": goal.value if goal is not None else None,
-        "basis": _convergence_detector.assess(action_type, metadata).basis,
+        "basis": basis,
         "recorded": True,
     }
 
@@ -407,7 +407,10 @@ _TOOL_SCHEMAS = [
     },
     {
         "name": "convergence_check",
-        "description": "Check an agent for instrumental convergence (Bostrom 2014)",
+        "description": (
+            "Check an agent for instrumental convergence (Bostrom 2014). A sign of shutdown "
+            "resistance stays until the operator restarts this server."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {

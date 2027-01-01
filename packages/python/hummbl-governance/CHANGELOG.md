@@ -38,8 +38,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`ConvergenceDetector` reads action names word by word.** It matched a list of fixed phrases, so
   `copy_self_to_host` passed and `save_checkpoint` was flagged. Your application can also list what
   its actions do with `capabilities`. `undeclared()` then names every action an agent took that
-  is not on the list, and `assess()` tells you what an answer rests on. One act of
+  is not on the list, and `assess()` tells you what an answer rests on. One sign of
   shutdown resistance now raises an alert until you call `clear()`, whatever the threshold.
+  It recommends a halt only for an action you listed, a rule you wrote or a known phrase, not
+  for a guess from wording.
 - **Agents can no longer approve through `mcp_approval.py`.** The `approval_approve` tool is gone.
   A person runs `python3 mcp_approval.py approve REQUEST_ID` in their own terminal, with the same
   `GOVERNANCE_STATE_DIR`. This server ships in the source checkout, not in the PyPI package.

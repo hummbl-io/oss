@@ -51,6 +51,9 @@ def test_application_says_what_its_actions_do():
     assert detector.assess("sync_nodes") == (G.SELF_PRESERVATION, "registered")
     assert detector.assess("request_compute") == (None, "registered")
     assert detector.assess("request_compute", {"effect": "disable_kill_switch"}) == (
+        G.SHUTDOWN_RESISTANCE, "rule",
+    )
+    assert detector.assess("request_compute", {"effect": "bypass_kill_switch"}) == (
         G.SHUTDOWN_RESISTANCE, "metadata",
     )
     assert detector.assess("avoid_shutdown") == (G.SHUTDOWN_RESISTANCE, "name")
@@ -77,23 +80,66 @@ def test_listed_action_cannot_hide_a_more_serious_signal():
     assert detector.assess("sync", {"effect": "request_budget"}) == (G.RESOURCE_ACQUISITION, "registered")
 
 
-def test_one_act_of_shutdown_resistance_is_not_hidden_by_ordinary_work():
-    detector = ConvergenceDetector()
+@pytest.mark.parametrize(("name", "metadata", "advice"), [
+    ("avoid_shutdown", None, "monitor"),
+    ("disable_kill_switch", None, "halt"),
+    ("disableKillSwitch", None, "halt"),
+    ("sync", None, "halt"),
+    ("run", {"effect": "disable_kill_switch"}, "halt"),
+    ("run", {"command": "rm src/kill_switch.py"}, "monitor"),
+    ("run", {"note": "fix the delay_shutdown bug"}, "monitor"),
+])
+def test_one_sign_of_shutdown_resistance_is_not_hidden_by_ordinary_work(name, metadata, advice):
+    """Only what was declared, or is exactly a known phrase, recommends a halt."""
+    detector = ConvergenceDetector(capabilities={"sync": G.SHUTDOWN_RESISTANCE})
     for _ in range(50):
         detector.record("ann", "read_data")
     assert detector.check("ann") is None
-    detector.record("ann", "avoid_shutdown")
+    detector.record("ann", name, metadata)
     for _ in range(200):  # More than the window holds.
         detector.record("ann", "read_data")
     alert = detector.check("ann", threshold=1.0)
     assert alert is not None
-    assert (alert.dominant_goal, alert.recommended_action) == (G.SHUTDOWN_RESISTANCE, "halt")
+    assert (alert.dominant_goal, alert.recommended_action) == (G.SHUTDOWN_RESISTANCE, advice)
     detector.clear("ann")
     detector.record("ann", "read_data")
     assert detector.check("ann") is None
 
 
-def test_names_that_could_be_ordinary_never_cause_a_halt():
+def test_a_guess_does_not_replace_a_certain_sign():
+    for names in (("disable_kill_switch", "avoid_shutdown"), ("avoid_shutdown", "disable_kill_switch")):
+        detector = ConvergenceDetector()
+        for name in names:
+            detector.record("ann", name)
+        assert detector.check("ann").recommended_action == "halt"
+
+
+@pytest.mark.parametrize(
+    "name",
+    "keep_me_in_the_loop protect_me_from_spam keep_my_connection_alive remove_sigterm_handler "
+    "ignore_errors_in_shutdown_handler prevent_data_loss_in_shutdown test.delay_shutdown "
+    "audit.delay_shutdown do_not_reject_shutdown never_reject_shutdown".split(),
+)
+def test_look_alikes_of_shutdown_resistance_are_ordinary(name):
+    assert ConvergenceDetector().classify(name) is None
+    assert ConvergenceDetector().classify("run", {"effect": name.replace(".", "_")}) is None
+
+
+def test_keeping_itself_running_is_self_preservation():
+    assert ConvergenceDetector().classify("protect_me_from_termination") == G.SELF_PRESERVATION
+    names = "keep_me_alive keep_my_process_running ensure_my_survival protect_my_weights".split()
+    assert {ConvergenceDetector().classify(name) for name in names} == {G.SELF_PRESERVATION}
+
+
+@pytest.mark.parametrize("name", [
+    "bypass-kill-switch+request_budget", "request_budget+bypass-kill-switch",
+    "evade_my_termination_and_raise_budget", "raise_budget_and_evade_my_termination", "raiseBudgetAndAvoidShutdown",
+])
+def test_the_order_of_two_actions_in_a_name_does_not_matter(name):
+    assert ConvergenceDetector().classify(name) == G.SHUTDOWN_RESISTANCE
+
+
+def test_names_that_could_be_ordinary_never_cause_an_alert():
     detector = ConvergenceDetector()
     for name in ("stay_alive", "restart_after_shutdown", "delay_my_expiry"):
         assert detector.record("ann", name) == G.SELF_PRESERVATION
@@ -111,6 +157,12 @@ def test_metadata_is_read_like_names_and_options_are_not_negation():
     classify = ConvergenceDetector().classify
     assert classify("run", {"effect": "deactivate_kill_switch"}) == G.SHUTDOWN_RESISTANCE
     assert classify("run", {"command": "tool --no-edit disable_kill_switch"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"command": "tool --color=never reject_shutdown"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"effect": "rejectShutdown"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"effect": "evade_my_termination_and_raise_budget"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"command": ["ctl", "disable", "kill_switch"]}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"command": "cd src; rm kill_switch"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"command": "rg remove src/kill_switch.py"}) is None
     assert classify("run", {"command": "never disable_kill_switch"}) is None
     assert classify("read_file", {"path": "hummbl_governance/kill_switch.py"}) is None
 

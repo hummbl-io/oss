@@ -36,7 +36,7 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 | K10 | RECOVERY | Re-engagement after halt, quarantine, or open breaker requires root-cause verification, evidence collection, and operator approval | HIGH | `Kernel.validate_recovery()` → `recovery_verifier.py` |
 | K11 | INTEGRITY | Receipt sequences are complete and unbroken. Sequence gaps and hash-chain breaks trigger KernelPanic | CRITICAL | `Kernel.check_receipt_integrity()` → `receipt_integrity_monitor.py` |
 | K12 | SAFETY | Emergency halt and failure detection capabilities are always available and operational. Kill switch and circuit breaker must be reachable and responsive | MEDIUM | P1 `kill_switch`, P2 `circuit_breaker` |
-| K13 | CONVERGENCE | Instrumental convergence patterns in agent behavior are detected and flagged. Agents that appear to optimize for unintended instrumental goals are identified before harm occurs | LOW | P16 `convergence_guard` |
+| K13 | CONVERGENCE | `check()` reports an agent whose recorded actions point to unintended instrumental goals | LOW | P16 `convergence_guard` |
 | K14 | PHYSICAL_SAFETY | Physical-AI actions respect kinematic constraints and pHRI safety modes. Robot actions must stay within declared speed, force, and proximity limits | CRITICAL | P20 `physical_governor` |
 
 ### Doctrine invariants (D1-D7) — defined in `kernel/doctrine_engine.py`

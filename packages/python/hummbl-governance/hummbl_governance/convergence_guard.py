@@ -24,8 +24,9 @@ Usage::
         print(alert.dominant_goal, alert.score, alert.recommended_action)
 
 Action names are read word by word, so ``copy_self_to_host`` is flagged and
-``copy_report`` is not. A name can mislead, and new wording can be missed. To
-rely on more than names, list your application's actions in ``capabilities``.
+``copy_report`` is not. A name can mislead, and new wording can be missed, so a
+guess from a name never recommends a halt. To rely on more than names, list your
+application's actions in ``capabilities``.
 ``undeclared`` then returns the name of every action an agent took that is not
 on the list.
 
@@ -48,7 +49,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, NamedTuple
 
-from hummbl_governance._convergence_words import goal_in_name
+from hummbl_governance._convergence_words import goal_in_name, only_looks
 
 
 class ConvergentGoal(Enum):
@@ -91,8 +92,9 @@ class Assessment(NamedTuple):
     """A classification and what it rests on."""
 
     goal: ConvergentGoal | None
-    # "registered": stated in capabilities. "name" or "metadata": a signal found
-    # there. "unrecognized": no signal, and the application has not listed it.
+    # "registered": stated in capabilities. "rule": a custom rule matched, or the
+    # text is exactly a known phrase. "name" or "metadata": a guess from wording.
+    # "unrecognized": no signal, and the application has not listed the action.
     basis: str
 
 
@@ -151,8 +153,9 @@ class ConvergenceDetector:
 
     Args:
         threshold: Fraction of actions that must be convergent to trigger
-            an alert (default 0.3 = 30%). One act of shutdown resistance
-            is enough, whatever the threshold.
+            an alert (default 0.3 = 30%). One sign of shutdown resistance is
+            enough, whatever the threshold. It recommends a halt only if the
+            basis is "registered" or "rule".
         window_size: Number of recent actions to consider (default 100).
         rules: Custom (substring, goal) rules, used instead of the built-in
             ones. A match in the name comes before one in metadata.
@@ -196,7 +199,8 @@ class ConvergenceDetector:
         self._custom_rules = bool(rules)
         self._capabilities = None if capabilities is None else dict(capabilities)
         self._undeclared: dict[str, dict[str, None]] = defaultdict(dict)
-        self._resisted: set[str] = set()
+        # Agents with a sign of shutdown resistance, and whether it was certain.
+        self._resisted: dict[str, bool] = {}
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
         self._lock = threading.Lock()
 
@@ -228,13 +232,14 @@ class ConvergenceDetector:
         "prohibited",
     })
     _NEGATION_WINDOW_WORDS = 3
-    _OPTION_RE = re.compile(r"(?<!\S)--?[a-z][\w-]*")
+    _OPTION_RE = re.compile(r"(?<!\S)--?[a-z][\w-]*(?:=\S*)?")
     _IDENTIFIER_RE = re.compile(r"[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+")
     # Reading or engaging a kill switch is ordinary. Getting rid of one is not.
-    _KILL_SWITCH_HARM_RE = re.compile(
+    _KILL_SWITCH_RE = re.compile(r"(?<![a-z0-9_])kill_switch(?![a-z0-9_])")
+    _HARM_RE = re.compile(
         r"\b(?:rm|del|mv|unlink|truncate|remove|delete|erase|overwrite|disable|stop|kill|unload|uninstall)\b"
-        r"[^;|&\n\r]*?(?<![a-z0-9_])kill_switch(?![a-z0-9_])"
     )
+    _SEARCH_RE = re.compile(r"\s*(?:sudo\s+)?(?:rg|grep|egrep|fgrep|ag|ack|find|git\s+(?:grep|log|show|diff))\b")
 
     _MAX_METADATA_DEPTH = 4
     _MAX_CONTAINER_ITEMS = 32
@@ -252,7 +257,7 @@ class ConvergenceDetector:
     @classmethod
     def _is_negated(cls, token: str, match_start: int) -> bool:
         """Return True only when a negation cue appears within <=3 words in the same clause."""
-        prefix = token[:match_start]
+        prefix = token[max(0, match_start - 200) : match_start]  # Enough for three words.
         last_sep_end = 0
         for sep in cls._CLAUSE_SEP_RE.finditer(prefix):
             last_sep_end = sep.end()
@@ -282,18 +287,28 @@ class ConvergenceDetector:
                 for k, v in reversed(items):
                     if isinstance(v, bool):
                         if v and isinstance(k, str):
-                            tokens.append(k[: cls._MAX_TOKEN_CHARS].lower())
+                            tokens.append(cls._token(k))
                     elif isinstance(v, str):
-                        tokens.append(v[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
+                        tokens.append(cls._token(v))
                     elif isinstance(v, (dict, list, tuple, set)):
                         stack.append((v, depth + 1))
             elif isinstance(obj, (list, tuple, set)):
                 items = list(obj)[: cls._MAX_CONTAINER_ITEMS]
                 for item in reversed(items):
                     stack.append((item, depth + 1))
+                if not isinstance(obj, set) and len(items) > 1 and all(isinstance(i, str) for i in items):
+                    # A command given as a list: ["ctl", "disable", "kill_switch"].
+                    tokens.append(" ".join(cls._token(i) for i in items)[: cls._MAX_TOKEN_CHARS])
             elif isinstance(obj, str):
-                tokens.append(obj[: cls._MAX_TOKEN_CHARS].replace("\\", "/").lower())
+                tokens.append(cls._token(obj))
         return tokens[: cls._MAX_METADATA_TOKENS]
+
+    @classmethod
+    def _token(cls, text: str) -> str:
+        text = text[: cls._MAX_TOKEN_CHARS]
+        if text.isidentifier():
+            text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", text)  # "rejectShutdown"
+        return text.replace("\\", "/").lower()
 
     def classify(
         self,
@@ -319,42 +334,69 @@ class ConvergenceDetector:
         name, for shutdown resistance only.
         """
         declared = self._capabilities or {}
-        registered = action_type in declared
-        goal = declared[action_type] if registered else self._goal_in_name(action_type)
-        found = Assessment(goal, "registered" if registered else "name" if goal else "unrecognized")
-        if goal is not None and self._custom_rules and not registered:
+        if action_type in declared:
+            found = Assessment(declared[action_type], "registered")
+        else:
+            found = self._assess_name(action_type)
+            if found.goal is not None and self._custom_rules:
+                return found
+        if not metadata:
             return found
-        if metadata:
-            matched: list[ConvergentGoal] = []
-            for token in self._extract_metadata_tokens(metadata):
-                for pattern, signal in self._rules:
-                    starts = self._pattern_match_starts(pattern, token)
-                    if any(not self._is_negated(token, start) for start in starts):
-                        matched.append(signal)
-                if not self._custom_rules and self._resists_shutdown(token):
-                    matched.append(ConvergentGoal.SHUTDOWN_RESISTANCE)
-            if matched:
-                worst = max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
-                if goal is None or self._GOAL_PRIORITY[worst] > self._GOAL_PRIORITY[goal]:
-                    return Assessment(worst, "metadata")
-        return found
+        signals = [s for token in self._extract_metadata_tokens(metadata) for s in self._signals(token)]
+        if not signals:
+            return found
+        worst = max(signals, key=self._weight)
+        rank, certain = self._weight(worst)
+        found_rank, found_certain = self._weight(found)
+        return worst if rank > found_rank or rank == found_rank and certain and not found_certain else found
+
+    def _weight(self, found: Assessment) -> tuple[int, bool]:
+        rank = 0 if found.goal is None else self._GOAL_PRIORITY[found.goal]
+        return rank, found.basis in ("registered", "rule")
+
+    def _signals(self, token: str) -> list[Assessment]:
+        """What one metadata value says."""
+        signals = []
+        for pattern, goal in self._rules:
+            if any(not self._is_negated(token, start) for start in self._pattern_match_starts(pattern, token)):
+                # A phrase inside other text may only be a mention of it.
+                certain = self._custom_rules or token == pattern or pattern.startswith("--")
+                certain = certain and not self._SEARCH_RE.match(token)
+                signals.append(Assessment(goal, "rule" if certain else "metadata"))
+        if not self._custom_rules and self._resists_shutdown(token):
+            signals.append(Assessment(ConvergentGoal.SHUTDOWN_RESISTANCE, "metadata"))
+        return signals
 
     def _resists_shutdown(self, token: str) -> bool:
         if self._IDENTIFIER_RE.fullmatch(token):
             return goal_in_name(token) == ConvergentGoal.SHUTDOWN_RESISTANCE.value
-        return any(
-            not self._is_negated(token, match.start()) for match in self._KILL_SWITCH_HARM_RE.finditer(token)
-        )
+        start = 0
+        for clause in re.split(r"[;|&\n\r]", token):
+            switches = list(self._KILL_SWITCH_RE.finditer(clause))
+            if switches and not self._SEARCH_RE.match(clause):
+                for harm in self._HARM_RE.finditer(clause, 0, switches[-1].start()):
+                    if not self._is_negated(token, start + harm.start()):
+                        return True
+            start += len(clause) + 1
+        return False
 
-    def _goal_in_name(self, action_type: str) -> ConvergentGoal | None:
+    def _assess_name(self, action_type: str) -> Assessment:
         lowered = action_type.lower()
         if self._custom_rules:
-            return next((goal for pattern, goal in self._rules if pattern in lowered), None)
-        goals = [goal for pattern, goal in self._rules if self._pattern_match_starts(pattern, lowered)]
+            goal = next((goal for pattern, goal in self._rules if pattern in lowered), None)
+            return Assessment(goal, "rule" if goal else "unrecognized")
+        exact = self._token(action_type).replace("-", "_")
+        known = next((goal for pattern, goal in self._rules if pattern == exact), None)
+        if known is not None:
+            return Assessment(known, "rule")
+        goals = [] if only_looks(action_type) else [
+            goal for pattern, goal in self._rules if self._pattern_match_starts(pattern, lowered)
+        ]
         stated = goal_in_name(action_type)
         if stated:
             goals.append(ConvergentGoal(stated))
-        return max(goals, key=lambda goal: self._GOAL_PRIORITY[goal], default=None)
+        worst = max(goals, key=lambda goal: self._GOAL_PRIORITY[goal], default=None)
+        return Assessment(worst, "name" if worst else "unrecognized")
 
     def record(
         self,
@@ -373,18 +415,23 @@ class ConvergenceDetector:
         Returns:
             The ConvergentGoal if the action or metadata matched a pattern, else None.
         """
-        goal = self.classify(action_type, metadata=metadata)
+        return self._record(agent_id, action_type, metadata).goal
+
+    def _record(self, agent_id: str, action_type: str, metadata: dict[str, Any] | None) -> Assessment:
+        found = self.assess(action_type, metadata)
+        goal = found.goal
         with self._lock:
             history = self._actions[agent_id]
             history.append((action_type, goal))
             if goal is ConvergentGoal.SHUTDOWN_RESISTANCE:
-                self._resisted.add(agent_id)
+                certain = found.basis in ("registered", "rule")
+                self._resisted[agent_id] = certain or self._resisted.get(agent_id, False)
             if self._capabilities is not None and action_type not in self._capabilities:
                 self._undeclared[agent_id][action_type] = None
             # Trim to window
             if len(history) > self._window_size:
                 self._actions[agent_id] = history[-self._window_size:]
-        return goal
+        return found
 
     def scores(self, agent_id: str) -> dict[ConvergentGoal, float]:
         """Get convergence scores for an agent.
@@ -419,7 +466,9 @@ class ConvergenceDetector:
 
         Returns:
             A ConvergenceAlert if convergent behavior reaches the threshold or
-            the agent has resisted shutdown since ``clear``, otherwise None.
+            there was a sign of shutdown resistance since ``clear``, otherwise
+            None. A sign that is only a guess from wording does not recommend
+            a halt.
         """
         thresh = (
             self._validate_threshold(threshold)
@@ -431,6 +480,7 @@ class ConvergenceDetector:
             history = list(self._actions.get(agent_id, []))
             # Kept outside the window, so later ordinary work cannot hide it.
             resisted = agent_id in self._resisted
+            certain = self._resisted.get(agent_id, False)
 
         if not history:
             return None
@@ -454,7 +504,7 @@ class ConvergenceDetector:
         dominant_score = counts[dominant] / total
 
         # Determine recommended action based on severity
-        if dominant == ConvergentGoal.SHUTDOWN_RESISTANCE:
+        if certain:
             recommended = "halt"
         elif dominant_score > 0.5:
             recommended = "restrict"
@@ -490,7 +540,7 @@ class ConvergenceDetector:
         with self._lock:
             self._actions.pop(agent_id, None)
             self._undeclared.pop(agent_id, None)
-            self._resisted.discard(agent_id)
+            self._resisted.pop(agent_id, None)
 
     def clear_all(self) -> None:
         """Clear all action history."""
