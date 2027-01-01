@@ -40,6 +40,8 @@ primitives = [
 ]
 
 [project.scripts]
+# MCP clients run `uvx hummbl-governance`, so the package name must start a server.
+hummbl-governance = "hummbl_governance.mcp_server:main"
 hummbl-governance-mcp = "hummbl_governance.mcp_server:main"
 hummbl-compliance-mcp = "mcp_compliance:main"
 hummbl-sandbox-mcp = "mcp_sandbox:main"

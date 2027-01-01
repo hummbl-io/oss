@@ -10,6 +10,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **MCP Registry listing file (`server.json`) and a `hummbl-governance` command.** The command
+  starts the core MCP server, the same as `hummbl-governance-mcp`, so `uvx hummbl-governance`
+  works. The listing has not been submitted.
 - **Ask before spending:** `CostGovernor.try_spend(amount, purpose)` refuses an amount that
   would take the day's total over the hard cap, before the money moves. Until now the
   governor could only report an overspend after it had been recorded. The check and the

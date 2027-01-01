@@ -424,6 +424,8 @@ valid, error = mgr.validate_token(token)  # (True, None)
 
 ## MCP Servers
 
+<!-- mcp-name: io.github.hummbl-io/hummbl-governance -->
+
 hummbl-governance ships three [Model Context Protocol](https://modelcontextprotocol.io/) servers that expose governance primitives as tools to any MCP-compatible client (Claude Code, Claude Desktop, etc.).
 
 ### hummbl-governance (core)
