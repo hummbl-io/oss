@@ -24,6 +24,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
+- **README:** it opens with one working example, every Python example runs, and links work on
+  PyPI. The old first example stopped with `ZeroDivisionError`.
 - **Usage recorded with another timezone counts toward the right day:** `record_usage` filed
   a timestamp under its local date, while the budget is checked by UTC day, so spending near
   midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a
