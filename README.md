@@ -37,7 +37,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 `pyproject.toml` on this branch.
 | Package | Tree | PyPI | Status |
 |---------|------|------|--------|
-| `hummbl-governance` | 1.6.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.5.1 — tree bumped to 1.6.0 (fail-closed `authorize` change + hummbl-tuples bridge); 1.6.0 release pending tag per `docs/operations/RELEASE.md` |
+| `hummbl-governance` | 1.6.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.6.0 — governance primitives for AI agents. This branch also has unreleased changes, listed in the package changelog |
 | `base120` | 3.1.0 | [PyPI](https://pypi.org/project/base120/) | Live — 120 reasoning operators for structured thinking |
 | `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus |
 | `hummbl-cognition` | 0.2.0 | [PyPI](https://pypi.org/project/hummbl-cognition/) | Live — Cognitive Ledger Protocol and Open Brain server |
@@ -92,7 +92,7 @@ Node packages:
 | Package | Tree | npm | Status |
 |---------|------|-----|--------|
 | `@hummbl/mcp-base120` | 0.1.0-canary.0 | — | Private technical canary — read-only Base120 MCP catalog; not publishable while admission blockers remain |
-| `@hummbl/mcp-server` | 1.3.0 | — | Base120 mental-models MCP server (stdio); publish pending |
+| `@hummbl/mcp-server` | 1.3.0 | [npm](https://www.npmjs.com/package/@hummbl/mcp-server) | Live — Base120 mental-models MCP server (stdio). Add it to Claude Code: `claude mcp add hummbl -- npx -y @hummbl/mcp-server` |
 Lean (not a PyPI package, not in the Python CI matrix):
 `packages/lean/hummbl-formalization`.
 Explore the [formal reasoning exhibits](packages/lean/hummbl-formalization/README.md#exhibit-gallery):

@@ -71,7 +71,7 @@ Node packages:
 | Package | Path | Tree | npm | Description |
 |---------|------|------|-----|-------------|
 | @hummbl/mcp-base120 | `packages/node/mcp-base120/` | 0.1.0-canary.0 | Private canary | Read-only, no-egress Base120 MCP catalog |
-| @hummbl/mcp-server | `packages/node/mcp-server/` | 1.3.0 | Publish pending | Base120 mental-models MCP server (stdio); registry-ready |
+| @hummbl/mcp-server | `packages/node/mcp-server/` | 1.3.0 | Live | Base120 mental-models MCP server (stdio) |
 
 If you add a directory under `packages/python/`, update this table, the
 README package table, `docs/architecture/PACKAGES.md`, `.github/workflows/ci.yml`,
