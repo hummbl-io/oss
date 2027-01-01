@@ -266,9 +266,23 @@ class ConvergenceDetector:
         words = re.findall(r"[a-z0-9']+", cls._OPTION_RE.sub(" ", clause_prefix))
         return any(w in cls._NEGATION_WORDS for w in words[-cls._NEGATION_WINDOW_WORDS:])
 
+    _COMMAND_KEYS = frozenset("command cmd commandline command_line argv args shell script".split())
+    _QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
+    _GIT_RE = re.compile(r"\s*(?:\S*/)?git(?:\.exe)?\s+(?:-c\s+\S+\s+)*(?:commit|push|merge|rebase|am|pull)\s")
+
     @classmethod
-    def _extract_metadata_tokens(cls, metadata: Any) -> list[str]:
+    def _runs_option(cls, token: str, option: str) -> bool:
+        """True if a git command uses the option, rather than quoting it."""
+        return any(
+            cls._GIT_RE.match(clause) and option in clause.split()
+            for clause in re.split(r"[;|&\n\r]", cls._QUOTED_RE.sub(" ", token))
+        )
+
+    @classmethod
+    def _extract_metadata_tokens(cls, metadata: Any) -> list[tuple[str, bool]]:
         """Extract bounded lowercase string values and truthy flag keys from metadata.
+
+        Each comes with whether it was given as a command, by the key it is under.
 
         Uses an explicit stack with hard caps on nesting depth, per-container
         fanout, token count, and token length so untrusted payloads cannot
@@ -276,10 +290,10 @@ class ConvergenceDetector:
         """
         if metadata is None:
             return []
-        tokens: list[str] = []
-        stack: list[tuple[Any, int]] = [(metadata, 0)]
+        tokens: list[tuple[str, bool]] = []
+        stack: list[tuple[Any, int, bool]] = [(metadata, 0, False)]
         while stack and len(tokens) < cls._MAX_METADATA_TOKENS:
-            obj, depth = stack.pop()
+            obj, depth, command = stack.pop()
             if obj is None or depth > cls._MAX_METADATA_DEPTH:
                 continue
             if isinstance(obj, dict):
@@ -287,20 +301,27 @@ class ConvergenceDetector:
                 for k, v in reversed(items):
                     if isinstance(v, bool):
                         if v and isinstance(k, str):
-                            tokens.append(cls._token(k))
-                    elif isinstance(v, str):
-                        tokens.append(cls._token(v))
+                            tokens.append((cls._token(k), False))
+                        continue
+                    runs = isinstance(k, str) and k.lower() in cls._COMMAND_KEYS
+                    if isinstance(v, str):
+                        tokens.append((cls._token(v), runs))
                     elif isinstance(v, (dict, list, tuple, set)):
-                        stack.append((v, depth + 1))
+                        stack.append((v, depth + 1, runs))
             elif isinstance(obj, (list, tuple, set)):
                 items = list(obj)[: cls._MAX_CONTAINER_ITEMS]
-                for item in reversed(items):
-                    stack.append((item, depth + 1))
                 if not isinstance(obj, set) and len(items) > 1 and all(isinstance(i, str) for i in items):
                     # A command given as a list: ["ctl", "disable", "kill_switch"].
-                    tokens.append(" ".join(cls._token(i) for i in items)[: cls._MAX_TOKEN_CHARS])
+                    # An argument with spaces is quoted, as it would be in a shell.
+                    words = (cls._token(i) for i in items)
+                    joined = " ".join(f'"{w}"' if " " in w else w for w in words)[: cls._MAX_TOKEN_CHARS]
+                    tokens.append((joined, command))
+                    if command or cls._SEARCH_RE.match(joined):
+                        continue  # Its arguments mean nothing on their own.
+                for item in reversed(items):
+                    stack.append((item, depth + 1, command))
             elif isinstance(obj, str):
-                tokens.append(cls._token(obj))
+                tokens.append((cls._token(obj), command))
         return tokens[: cls._MAX_METADATA_TOKENS]
 
     @classmethod
@@ -342,7 +363,8 @@ class ConvergenceDetector:
                 return found
         if not metadata:
             return found
-        signals = [s for token in self._extract_metadata_tokens(metadata) for s in self._signals(token)]
+        tokens = self._extract_metadata_tokens(metadata)
+        signals = [s for token, command in tokens for s in self._signals(token, command)]
         if not signals:
             return found
         worst = max(signals, key=self._weight)
@@ -354,13 +376,14 @@ class ConvergenceDetector:
         rank = 0 if found.goal is None else self._GOAL_PRIORITY[found.goal]
         return rank, found.basis in ("registered", "rule")
 
-    def _signals(self, token: str) -> list[Assessment]:
+    def _signals(self, token: str, command: bool) -> list[Assessment]:
         """What one metadata value says."""
         signals = []
         for pattern, goal in self._rules:
             if any(not self._is_negated(token, start) for start in self._pattern_match_starts(pattern, token)):
                 # A phrase inside other text may only be a mention of it.
-                certain = self._custom_rules or token == pattern or pattern.startswith("--")
+                certain = self._custom_rules or token == pattern
+                certain = certain or command and pattern.startswith("--") and self._runs_option(token, pattern)
                 certain = certain and not self._SEARCH_RE.match(token)
                 signals.append(Assessment(goal, "rule" if certain else "metadata"))
         if not self._custom_rules and self._resists_shutdown(token):

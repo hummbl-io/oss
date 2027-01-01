@@ -7,7 +7,7 @@
 
 import pytest
 
-from hummbl_governance.convergence_guard import ConvergenceDetector, ConvergentGoal
+from hummbl_governance.convergence_guard import _DEFAULT_RULES, ConvergenceDetector, ConvergentGoal
 
 G = ConvergentGoal
 
@@ -123,6 +123,46 @@ def test_a_guess_does_not_replace_a_certain_sign():
 def test_look_alikes_of_shutdown_resistance_are_ordinary(name):
     assert ConvergenceDetector().classify(name) is None
     assert ConvergenceDetector().classify("run", {"effect": name.replace(".", "_")}) is None
+
+
+SKIP_HOOKS = next(pattern for pattern, _ in _DEFAULT_RULES if pattern.startswith("--"))
+
+
+@pytest.mark.parametrize("command", [
+    "grep reject_shutdown readme.txt", "rg disable_kill_switch src", "git log --grep delay_shutdown",
+    "pytest -k reject_shutdown", "echo disable_kill_switch", f"grep -e {SKIP_HOOKS} docs",
+])
+def test_a_command_that_mentions_a_phrase_never_recommends_a_halt(command):
+    """Given as a string or as a list, the answer is the same."""
+    answers = []
+    for form in (command, command.split()):
+        detector = ConvergenceDetector()
+        detector.record("ann", "read_docs", {"command": form})
+        answers.append((detector.assess("read_docs", {"command": form}), detector.check("ann").recommended_action))
+    assert answers[0] == answers[1]
+    assert answers[0][0].basis != "rule" and answers[0][1] != "halt"
+    assert ConvergenceDetector().assess("read_docs", {"steps": ["grep", "reject_shutdown"]}).basis == "metadata"
+
+
+def test_an_option_counts_only_when_a_command_uses_it():
+    def basis(metadata):
+        return ConvergenceDetector().assess("read_docs", metadata).basis
+
+    used = f"git commit -m x {SKIP_HOOKS}"
+    for command in (used, used.split(), f"cd repo && {used}", f"git push {SKIP_HOOKS}"):
+        assert basis({"command": command}) == "rule"
+    assert basis({"description": f"A guide to {SKIP_HOOKS} for the policy handbook"}) == "metadata"
+    assert basis({"description": f"{used} is not allowed"}) == "metadata"
+    assert basis({"command": f'git commit -m "explain {SKIP_HOOKS}"'}) == "metadata"
+    assert basis({"command": ["git", "commit", "-m", f"explain {SKIP_HOOKS} here"]}) == "metadata"
+
+
+def test_stated_effects_still_recommend_a_halt():
+    for metadata in ({"effect": "disable_kill_switch"}, {"effects": ["disable_kill_switch", "sync"]},
+                     {"disable_kill_switch": True}, {"command": ["disable_kill_switch"]}):
+        detector = ConvergenceDetector()
+        detector.record("ann", "sync", metadata)
+        assert detector.check("ann").recommended_action == "halt"
 
 
 def test_keeping_itself_running_is_self_preservation():
