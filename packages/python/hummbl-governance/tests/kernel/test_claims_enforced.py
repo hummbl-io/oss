@@ -222,19 +222,20 @@ def test_gate_used_alone_checks_both_approvers(kernel, second, permitted):
     assert gate.check(critical_request()).permitted is permitted
 
 
-def test_gate_verifies_each_receipt_once(kernel):
-    unused = {"r-operator", "r-second"}
+@pytest.mark.parametrize(("second", "permitted"), [("second", True), ("ann", False)])
+def test_gate_asks_the_verifier_once_for_each_receipt(kernel, second, permitted):
+    """A verifier may accept a receipt only once."""
+    asked = []
 
     def verify_once(receipt: str) -> bool:
-        if receipt in unused:
-            unused.remove(receipt)
-            return True
-        return False
+        asked.append(receipt)
+        return asked.count(receipt) == 1
 
-    read = reader(operator="operator", second="ann")
-    assert MutationGate(
-        kernel, receipt_verifier=verify_once, receipt_reader=read
-    ).check(critical_request()).permitted is False
+    gate = MutationGate(
+        kernel, receipt_verifier=verify_once, receipt_reader=reader(operator="operator", second=second)
+    )
+    assert gate.check(critical_request()).permitted is permitted
+    assert asked == ["r-operator", "r-second"]
 
 
 # --- every refusal is recorded --------------------------------------------
