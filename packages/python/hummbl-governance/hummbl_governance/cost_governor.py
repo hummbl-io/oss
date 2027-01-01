@@ -77,6 +77,28 @@ def _utc_iso(ts: datetime) -> str:
     return _to_utc(ts).isoformat().replace("+00:00", "Z")
 
 
+def _instant(text: str) -> str | None:
+    """Return a stored timestamp in a form that sorts in time order.
+
+    The stored text does not: "12:00:00.5Z" sorts before "12:00:00Z", and rows
+    written by earlier versions keep the offset they were given. A timestamp
+    that cannot be read returns None, so it matches no range and is never
+    deleted by ``cleanup``.
+    """
+    try:
+        ts = _to_utc(datetime.fromisoformat(text.replace("Z", "+00:00")))
+    except (AttributeError, OverflowError, TypeError, ValueError):
+        return None
+    return ts.isoformat(timespec="microseconds")
+
+
+def _connect(path: str, **options: Any) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, **options)
+    conn.row_factory = sqlite3.Row
+    conn.create_function("instant", 1, _instant, deterministic=True)
+    return conn
+
+
 _SPEND_PREFIX = "spend-"
 
 
@@ -168,10 +190,7 @@ class CostGovernor:
         with self._lock:
             if self._is_memory:
                 if self._shared_conn is None:
-                    self._shared_conn = sqlite3.connect(
-                        ":memory:", check_same_thread=False
-                    )
-                    self._shared_conn.row_factory = sqlite3.Row
+                    self._shared_conn = _connect(":memory:", check_same_thread=False)
                 try:
                     yield self._shared_conn
                 except BaseException:
@@ -182,8 +201,7 @@ class CostGovernor:
                 return
 
             db_str = str(self.db_path) if isinstance(self.db_path, Path) else self.db_path
-            conn = sqlite3.connect(db_str, timeout=30.0)
-            conn.row_factory = sqlite3.Row
+            conn = _connect(db_str, timeout=30.0)
             try:
                 yield conn
             finally:
@@ -380,7 +398,8 @@ class CostGovernor:
                     COALESCE(SUM(tokens_in), 0) as total_tokens_in,
                     COALESCE(SUM(tokens_out), 0) as total_tokens_out,
                     COUNT(*) as request_count
-                FROM usage WHERE provider = ? AND timestamp >= ? AND timestamp <= ?""",
+                FROM usage WHERE provider = ? AND instant(timestamp) >= instant(?)
+                    AND instant(timestamp) <= instant(?)""",
                 (provider, start_iso, end_iso),
             ).fetchone()
         return {
@@ -404,7 +423,8 @@ class CostGovernor:
                     COALESCE(SUM(tokens_in), 0) as total_tokens_in,
                     COALESCE(SUM(tokens_out), 0) as total_tokens_out,
                     COUNT(*) as request_count
-                FROM usage WHERE timestamp >= ? AND timestamp <= ?
+                FROM usage WHERE instant(timestamp) >= instant(?)
+                    AND instant(timestamp) <= instant(?)
                 GROUP BY provider, model ORDER BY total_cost DESC""",
                 (start_iso, end_iso),
             ).fetchall()
@@ -464,7 +484,9 @@ class CostGovernor:
             ) - timedelta(days=self.retention_days)
         before_iso = _utc_iso(before)
         with self._conn() as conn:
-            cursor = conn.execute("DELETE FROM usage WHERE timestamp < ?", (before_iso,))
+            cursor = conn.execute(
+                "DELETE FROM usage WHERE instant(timestamp) < instant(?)", (before_iso,)
+            )
             conn.commit()
             return cursor.rowcount
 
@@ -475,10 +497,10 @@ class CostGovernor:
         if start or end:
             conditions = []
             if start:
-                conditions.append("timestamp >= ?")
+                conditions.append("instant(timestamp) >= instant(?)")
                 params.append(_utc_iso(start))
             if end:
-                conditions.append("timestamp <= ?")
+                conditions.append("instant(timestamp) <= instant(?)")
                 params.append(_utc_iso(end))
             query += " WHERE " + " AND ".join(conditions)
         with self._conn() as conn:

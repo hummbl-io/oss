@@ -5,6 +5,7 @@
 
 """Tests for CostGovernor.try_spend: ask before the money moves."""
 
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -150,6 +151,62 @@ def test_timestamp_without_timezone_is_taken_as_utc(monkeypatch):
     record = gov.record_usage("p", "m", 1, 1, 9.0, timestamp=datetime(2026, 12, 30, 0, 30))
     assert record.timestamp == "2026-12-30T00:30:00Z"
     assert not gov.try_spend(2.0, "room")
+
+
+NOON = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
+HALF_A_SECOND = timedelta(milliseconds=500)
+
+
+def _seen(gov, start, end):
+    """What each query finds between two moments. They must agree."""
+    by_model = gov.get_spend_by_model(start, end)
+    counts = {
+        gov.count(start, end),
+        gov.get_spend_by_provider("p", start, end)["request_count"],
+        by_model[0]["request_count"] if by_model else 0,
+    }
+    assert len(counts) == 1, counts
+    return counts.pop()
+
+
+def test_a_fraction_of_a_second_keeps_its_place():
+    gov = _gov()
+    gov.record_usage("p", "m", 1, 1, 1.0, timestamp=NOON + HALF_A_SECOND)
+    assert _seen(gov, NOON, NOON + timedelta(seconds=1)) == 1
+    assert _seen(gov, NOON - timedelta(seconds=1), NOON) == 0
+    assert gov.cleanup(before=NOON) == 0
+    assert gov.cleanup(before=NOON + HALF_A_SECOND) == 0
+    assert gov.cleanup(before=NOON + timedelta(seconds=1)) == 1
+
+
+@pytest.mark.parametrize(
+    "stored",
+    ["2026-12-30T07:00:00-05:00", "2026-12-31T02:00:00+14:00", "2026-12-30T12:00:00"],
+)
+def test_rows_from_earlier_versions_keep_their_place(tmp_path, stored):
+    path = tmp_path / "usage.db"
+    record = _gov(path).record_usage("p", "m", 1, 1, 1.0, timestamp=NOON)
+    with sqlite3.connect(path) as old:
+        old.execute("UPDATE usage SET timestamp = ? WHERE record_id = ?", (stored, record.record_id))
+    old.close()
+    gov = _gov(path)
+    hour = timedelta(hours=1)
+    assert _seen(gov, NOON, NOON) == 1
+    assert _seen(gov, NOON + hour, NOON + 2 * hour) == 0
+    assert _seen(gov, NOON - 2 * hour, NOON - hour) == 0
+    assert gov.cleanup(before=NOON) == 0
+    assert gov.cleanup(before=NOON + hour) == 1
+
+
+def test_a_timestamp_that_cannot_be_read_is_kept(tmp_path):
+    path = tmp_path / "usage.db"
+    _gov(path).record_usage("p", "m", 1, 1, 1.0, timestamp=NOON)
+    with sqlite3.connect(path) as old:
+        old.execute("UPDATE usage SET timestamp = 'yesterday'")
+    old.close()
+    gov = _gov(path)
+    assert gov.cleanup(before=NOON + timedelta(days=400)) == 0
+    assert gov.count() == 1
 
 
 def test_failed_alert_still_returns_the_reservation(caplog):
