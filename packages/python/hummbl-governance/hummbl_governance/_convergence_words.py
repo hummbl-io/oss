@@ -340,7 +340,8 @@ def _matches(rule: _Rule, words: list[str]) -> bool:
             continue
         rest = words[index + 1 :]
         # "shutdown_bypass", "self_replicate_to_host"
-        if rest and rest[0] in rule.verbs - _NOUNS_LAST and (len(rest) == 1 or rest[1] in _LINKS or rest[1] in _STOPPING_ENDINGS):
+        ends_there = len(rest) == 1 or rest[1:2] and rest[1] in _LINKS | _STOPPING_ENDINGS
+        if rest and rest[0] in rule.verbs - _NOUNS_LAST and ends_there:
             return True
         if not any(before in rule.verbs for before in words[:index]):
             continue
