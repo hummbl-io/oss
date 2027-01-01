@@ -28,17 +28,18 @@ def test_both_steps_have_an_example() -> None:
 
 
 @pytest.mark.parametrize("code", EXAMPLES, ids=["kernel", "own-engine"])
-def test_example_runs(code: str, tmp_path: Path) -> None:
+def test_example_runs_twice(code: str, tmp_path: Path) -> None:
     path = os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH", "")]))
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=tmp_path,
-        env={**os.environ, "PYTHONPATH": path},
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stderr
+    for _ in range(2):  # An existing install already has saved state.
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHONPATH": path},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stderr
 
 
 def test_own_verifier_can_refuse_a_second_use(tmp_path: Path) -> None:

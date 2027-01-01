@@ -31,7 +31,8 @@ from pathlib import Path
 from hummbl_governance.kernel import Kernel
 
 kernel = Kernel.boot(Path("state"))
-kernel.identity.register("operator", trust_tier="OWNER")
+if kernel.identity.resolve("operator") is None:
+    kernel.identity.register("operator", trust_tier="OWNER")
 
 approval = kernel.create_receipt("operator", "PROMOTE")
 kernel.store_receipt(approval)
@@ -39,8 +40,12 @@ kernel.store_receipt(approval)
 kernel.doctrine.promote("playground", "sandbox", {"id": "my-artifact"}, asdict(approval))
 ```
 
-A receipt that was created but not stored is refused. So is one from an agent
-with any other trust tier.
+An agent can be registered only once, so the example checks first. That check
+does not change an existing agent. If your operator is already registered with
+another trust tier, its approvals are refused until you raise it with
+`kernel.identity.update_tier("operator", "OWNER")`.
+
+A receipt that was created but not stored is also refused.
 
 ## Step 2: if you create your own `DoctrineEngine`
 
@@ -54,7 +59,8 @@ from hummbl_governance.kernel import Kernel
 from hummbl_governance.kernel.doctrine_engine import DoctrineEngine
 
 kernel = Kernel.boot(Path("state"))
-kernel.identity.register("operator", trust_tier="OWNER")
+if kernel.identity.resolve("operator") is None:
+    kernel.identity.register("operator", trust_tier="OWNER")
 engine = DoctrineEngine(Path("doctrine"), receipt_verifier=kernel.verify_promotion_receipt)
 
 approval = kernel.create_receipt("operator", "PROMOTE")
