@@ -3,7 +3,7 @@
 # See LICENSE-MIT and LICENSE-APACHE.
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Coordination Bus -- Append-only TSV message bus with HMAC signing and policy levels.
+"""Coordination Bus -- Append-only TSV message bus with HMAC helpers.
 
 Provides a thread-safe, flock-based message bus for multi-agent coordination.
 Messages are append-only (no edits, no deletes) in 5-column TSV format:
@@ -19,6 +19,9 @@ Usage::
 
     msgs = bus.read_all()
     recent = bus.read_since("2026-03-20T00:00:00Z")
+
+``BusWriter`` does not sign or check messages. Use ``sign_message`` and
+``verify_message`` around it if you need to detect a changed message.
 
 Stdlib-only. Cross-platform file locking uses ``fcntl`` on POSIX and
 ``msvcrt`` on Windows.
@@ -223,7 +226,8 @@ class BusWriter:
     Args:
         bus_path: Path to the TSV file. Parent directories are created
             automatically if they do not exist.
-        policy: Security policy level (default PERMISSIVE).
+        policy: Security policy level (default PERMISSIVE). It is stored for
+            your code to read; the bus does not enforce it.
     """
 
     def __init__(
