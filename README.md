@@ -17,6 +17,13 @@ Inventory below is the tree at HEAD. PyPI "Live" means a wheel exists on
 the registry; it does not mean production-supported. Identity leftovers
 (PyPI org blurb, `arbiter-dev` fate, foreign install names on other surfaces)
 remain on `#79`.
+
+## Try a spending limit offline
+
+[Run the budget demo](packages/python/hummbl-governance/examples/BUDGET_STOP_DEMO.md)
+with Python 3.11 or newer. Four tasks use the simulated budget. The runner
+stops before task five. No API key, model or payment is needed.
+
 ## For researchers & scientists
 
 Using AI agents in analysis, literature review, or code pipelines and need **experimental controls** (tamper-evident provenance receipts, deterministic halt gates, and reproducible verification) with zero third-party runtime dependencies?
