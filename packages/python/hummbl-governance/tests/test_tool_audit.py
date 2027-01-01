@@ -365,7 +365,7 @@ class TestActionHashParity:
             finally:
                 log.close()
 
-    def test_custom_input_extractor_and_signature_error_fallback(self):
+    def test_custom_input_extractor_and_arity_mismatch_vs_callback_exceptions(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             log = AuditLog(tmpdir, require_signature=False)
             auditor = ToolCallAuditor(
@@ -386,19 +386,142 @@ class TestActionHashParity:
                 )
                 assert audited("/tmp/a.txt", mode="rb") == "/tmp/a.txt:rb"
 
-                bad_extractor = auditor.wrap(
+                # 1. Arity / signature mismatch (binding fails before callback body runs)
+                arity_extractor = auditor.wrap(
                     "read_file",
                     lambda path: path,
                     input_extractor=lambda only_one, missing_second: {"path": only_one},
                 )
-                assert bad_extractor("/tmp/b.txt") == "/tmp/b.txt"
+                assert arity_extractor("/tmp/b.txt") == "/tmp/b.txt"
+
+                # 2. Properly bound extractor raising TypeError inside its body
+                def body_type_error(path: str) -> dict[str, str]:
+                    raise TypeError("internal body type failure")
+
+                type_err_wrapped = auditor.wrap(
+                    "read_file",
+                    lambda path: path,
+                    input_extractor=body_type_error,
+                )
+                assert type_err_wrapped("/tmp/c.txt") == "/tmp/c.txt"
+
+                # 3. Properly bound extractor raising ValueError inside its body
+                def body_value_error(path: str) -> dict[str, str]:
+                    raise ValueError("internal body value failure")
+
+                val_err_wrapped = auditor.wrap(
+                    "read_file",
+                    lambda path: path,
+                    input_extractor=body_value_error,
+                )
+                assert val_err_wrapped("/tmp/d.txt") == "/tmp/d.txt"
+
+                # 4. Properly bound extractor raising KeyError inside its body
+                def body_key_error(payload: dict[str, str]) -> dict[str, str]:
+                    return {"path": payload["missing"]}
+
+                key_err_wrapped = auditor.wrap(
+                    "read_file",
+                    lambda payload: payload,
+                    input_extractor=body_key_error,
+                )
+                assert key_err_wrapped({"other": "x"}) == {"other": "x"}
 
                 entries = list(log.query_by_intent("intent-extractor", tuple_type="SYSTEM"))
-                assert len(entries) == 4
+                assert len(entries) == 10
+
+                # Valid extractor: matches transition receipt, no error fields
                 assert entries[0].tuple_data["action_hash"] == receipt.action_hash
                 assert entries[1].tuple_data["action_hash"] == receipt.action_hash
-                assert entries[2].tuple_data["action_hash"].startswith("sha256:")
-                assert entries[2].tuple_data["action_hash"] != receipt.action_hash
+                assert "hash_error" not in entries[0].tuple_data
+                assert "input_extractor_error" not in entries[0].tuple_data
+                assert "input_extractor_error" not in entries[1].tuple_data
+
+                # Arity mismatch: classified as signature_error and observable on both events
+                arity_pre, arity_post = entries[2].tuple_data, entries[3].tuple_data
+                assert arity_pre["action_hash"].startswith("sha256:")
+                assert arity_pre["action_hash"] != receipt.action_hash
+                assert arity_pre["hash_error"].startswith("input_extractor_signature_error: TypeError:")
+                assert arity_pre["input_extractor_error"] == arity_pre["hash_error"]
+                assert arity_post["input_extractor_error"] == arity_pre["hash_error"]
+                assert arity_post["outcome"] == "ok"
+
+                # Body TypeError: classified as callback_error (distinct from arity mismatch!)
+                type_pre, type_post = entries[4].tuple_data, entries[5].tuple_data
+                assert type_pre["action_hash"] != arity_pre["action_hash"]
+                assert type_pre["hash_error"] == (
+                    "input_extractor_callback_error: TypeError: internal body type failure"
+                )
+                assert type_pre["input_extractor_error"] == type_pre["hash_error"]
+                assert type_post["input_extractor_error"] == type_pre["hash_error"]
+                assert type_post["outcome"] == "ok"
+
+                # Body ValueError: consistent non-blocking fallback + observable error
+                val_pre, val_post = entries[6].tuple_data, entries[7].tuple_data
+                assert val_pre["hash_error"] == (
+                    "input_extractor_callback_error: ValueError: internal body value failure"
+                )
+                assert val_pre["input_extractor_error"] == val_pre["hash_error"]
+                assert val_post["input_extractor_error"] == val_pre["hash_error"]
+                assert val_post["outcome"] == "ok"
+
+                # Body KeyError: consistent non-blocking fallback + observable error
+                key_pre, key_post = entries[8].tuple_data, entries[9].tuple_data
+                assert key_pre["hash_error"].startswith("input_extractor_callback_error: KeyError:")
+                assert key_pre["input_extractor_error"] == key_pre["hash_error"]
+                assert key_post["input_extractor_error"] == key_pre["hash_error"]
+                assert key_post["outcome"] == "ok"
+            finally:
+                log.close()
+
+    def test_input_extractor_failure_still_enforces_capability_fence_and_rejects_non_callable(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log = AuditLog(tmpdir, require_signature=False)
+            auditor = ToolCallAuditor(
+                audit_log=log,
+                intent_id="intent-extractor-fence",
+                task_id="task-extractor-fence",
+                capability_fence=CapabilityFence(allowed=["tool:other"]),
+            )
+            try:
+                try:
+                    auditor.wrap("read_file", lambda x: x, input_extractor="not-callable")  # type: ignore[arg-type]
+                    assert False, "Expected TypeError for non-callable input_extractor"
+                except TypeError as exc:
+                    assert "callable" in str(exc)
+
+                ran = False
+
+                def guarded(path: str) -> str:
+                    nonlocal ran
+                    ran = True
+                    return path
+
+                def failing_extractor(path: str) -> dict[str, str]:
+                    raise ValueError("extractor failed")
+
+                wrapped = auditor.wrap(
+                    "read_file",
+                    guarded,
+                    capability="tool:read_file",
+                    input_extractor=failing_extractor,
+                )
+                try:
+                    wrapped("/tmp/secret.txt")
+                    assert False, "Expected CapabilityDenied"
+                except CapabilityDenied:
+                    pass
+
+                assert ran is False
+                entries = list(log.query_by_intent("intent-extractor-fence", tuple_type="SYSTEM"))
+                assert len(entries) == 2
+                assert entries[0].tuple_data["outcome"] == "denied"
+                assert entries[0].tuple_data["hash_error"] == (
+                    "input_extractor_callback_error: ValueError: extractor failed"
+                )
+                assert entries[0].tuple_data["input_extractor_error"] == entries[0].tuple_data["hash_error"]
+                assert entries[1].tuple_data["outcome"] == "denied"
+                assert entries[1].tuple_data["input_extractor_error"] == entries[0].tuple_data["hash_error"]
             finally:
                 log.close()
 
