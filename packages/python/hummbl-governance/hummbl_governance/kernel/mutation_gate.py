@@ -183,12 +183,13 @@ class MutationGate:
         """
         risk_level = self.classify(request.mutation_type)
 
-        # LOW mutations: log and permit
+        # LOW mutations: log and permit, unless they come with a bad declaration
         if risk_level == MutationLevel.LOW:
+            problem = self._k9_problem(request, risk_level)
             result = GateResult(
-                permitted=True,
+                permitted=not problem,
                 risk_level=risk_level,
-                reason="LOW risk mutation — logged without authority check",
+                reason=problem or "LOW risk mutation — logged without authority check",
             )
             self._log(request, result)
             return result

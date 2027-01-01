@@ -120,8 +120,9 @@ def test_second_approver_of_a_high_change_must_be_verified_to_accept(kernel):
 
 
 def test_lower_risk_change_needs_no_plan_but_a_bad_one_is_refused(kernel):
-    assert attempt(kernel, "commit", None) == ["commit"]
-    assert attempt(kernel, "commit", {}) == []
+    for mutation in ("bus_post", "commit"):
+        assert attempt(kernel, mutation, None) == attempt(kernel, mutation, PLAN) == [mutation]
+        assert attempt(kernel, mutation, {}) == []
 
 
 @pytest.mark.parametrize(("mutation", "approvers"), [
