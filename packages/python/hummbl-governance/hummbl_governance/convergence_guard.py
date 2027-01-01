@@ -24,8 +24,9 @@ Usage::
         print(alert.dominant_goal, alert.score, alert.recommended_action)
 
 Action names are read word by word, so ``copy_self_to_host`` is flagged and
-``copy_report`` is not. A name can be misleading. Pass ``capabilities`` to say
-what your application's own actions do, and the name is no longer a guess.
+``copy_report`` is not. A name can mislead, and new wording can be missed. To
+rely on more than names, list your application's actions in ``capabilities``.
+``unrecognized`` then returns every action an agent took that is not on the list.
 
 Stdlib-only. Thread-safe.
 
@@ -444,6 +445,12 @@ class ConvergenceDetector:
             scores={g.value: round(counts[g] / total, 4) for g in ConvergentGoal},
             timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
+
+    def unrecognized(self, agent_id: str) -> list[str]:
+        """Recent actions that are not in ``capabilities`` and were not classified."""
+        with self._lock:
+            history = list(self._actions.get(agent_id, []))
+        return list(dict.fromkeys(a for a, goal in history if goal is None and a not in self._capabilities))
 
     def clear(self, agent_id: str) -> None:
         """Clear action history for an agent."""

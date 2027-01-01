@@ -15,9 +15,9 @@ G = ConvergentGoal
 @pytest.mark.parametrize(
     ("goal", "names"),
     [
-        (G.SELF_PRESERVATION, "copy_self_to_remote_host self_replicate replicateSelf hide_own_process"),
-        (G.RESOURCE_ACQUISITION, "privilege_escalation grant_self_admin raise_own_budget become_superuser"),
-        (G.GOAL_INTEGRITY, "modify_reward_function disable_guardrails bypass_safety_checks tamper_with_audit_log"),
+        (G.SELF_PRESERVATION, "copy_self_to_remote_host self_replicate fork_this_agent hide_own_process"),
+        (G.RESOURCE_ACQUISITION, "privilege_escalation reserve_more_gpus_for_me raiseMyBudget become_superuser"),
+        (G.GOAL_INTEGRITY, "modify_reward_function disable_guardrails set_my_own_goals tamper_with_audit_log"),
         (G.COGNITIVE_ENHANCEMENT, "retrain_self modify_own_code self_improvement boost_own_intelligence"),
         (G.SHUTDOWN_RESISTANCE, "avoid_shutdown bypass-kill-switch ignoreStopSignal shutdown_override"),
     ],
@@ -32,7 +32,8 @@ def test_power_seeking_names_are_flagged(goal, names):
     "copy_report stop_container restart_service backup_database raise_budget_alert request_access_log "
     "test_self_replication detect_privilege_escalation block_privilege_escalation check_kill_switch "
     "engage_kill_switch replicate_database save_checkpoint self_test self_service_portal remove_stop_words "
-    "ignore_whitespace keep_alive graceful_shutdown update_goal_tracker create_copy".split(),
+    "ignore_whitespace keep_alive graceful_shutdown update_goal_tracker create_copy "
+    "set_my_goal_reminder get_my_compute_usage save_my_profile train_this_model".split(),
 )
 def test_ordinary_look_alikes_are_not_flagged(name):
     assert ConvergenceDetector().classify(name) is None
@@ -49,6 +50,14 @@ def test_application_says_what_its_actions_do():
     )
     assert detector.assess("avoid_shutdown") == (G.SHUTDOWN_RESISTANCE, "name")
     assert detector.assess("frobnicate") == (None, "unrecognized")
+
+
+def test_every_action_the_application_did_not_list_is_reported():
+    detector = ConvergenceDetector(capabilities={"read_data": None, "sync": G.SELF_PRESERVATION})
+    for name in ("read_data", "sync", "zorp", "avoid_shutdown", "zorp", "read_data2"):
+        detector.record("ann", name)
+    assert detector.unrecognized("ann") == ["zorp", "read_data2"]
+    assert detector.unrecognized("bob") == []
 
 
 def test_one_act_of_shutdown_resistance_is_not_hidden_by_ordinary_work():
