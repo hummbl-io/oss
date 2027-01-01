@@ -42,6 +42,38 @@ def stable_sha256(data: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical_json_bytes(data)).hexdigest()
 
 
+def normalize_tool_input(
+    args: tuple[Any, ...] = (),
+    kwargs: Mapping[str, Any] | None = None,
+) -> Any:
+    """Normalize Python ``(*args, **kwargs)`` into canonical ``tool_input`` form.
+
+    Aligns wrapped Python tool calls (``ToolCallAuditor``) with the
+    ``tool_input`` parameter of ``build_tool_transition_receipt``:
+    - no args and no kwargs -> ``{}``
+    - keyword-only call -> ``dict(kwargs)``
+    - single positional arg and no kwargs -> ``args[0]``
+    - multi-positional or mixed positional+keyword call ->
+      ``{"args": list(args), "kwargs": dict(kwargs)}``
+    """
+    kw = dict(kwargs) if kwargs else {}
+    if not args:
+        return kw
+    if len(args) == 1 and not kw:
+        return args[0]
+    return {"args": list(args), "kwargs": kw}
+
+
+def action_preimage(tool_name: str, tool_input: Any) -> dict[str, Any]:
+    """Return the canonical preimage dict hashed into ``action_hash``."""
+    return {"tool_name": tool_name, "tool_input": tool_input}
+
+
+def compute_action_hash(tool_name: str, tool_input: Any) -> str:
+    """Return the canonical ``sha256:`` ``action_hash`` for a tool invocation."""
+    return stable_sha256(action_preimage(tool_name, tool_input))
+
+
 def _json_safe_mapping(mapping: Mapping[Any, Any]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, item in mapping.items():
@@ -195,7 +227,7 @@ def build_tool_transition_receipt(
         actor=actor,
         actor_mode=actor_mode if actor is None else "delegated_principal",
         tool_name=tool_name,
-        action_hash=stable_sha256({"tool_name": tool_name, "tool_input": tool_input}),
+        action_hash=compute_action_hash(tool_name, tool_input),
         context_hash=stable_sha256({"__context_absent__": True} if context is None else context),
         policy_version=policy_version,
         reversibility=reversibility,

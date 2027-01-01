@@ -30,7 +30,11 @@ from typing import Any
 
 from hummbl_governance.audit_log import AuditLog
 from hummbl_governance.capability_fence import CapabilityDenied, CapabilityFence
-from hummbl_governance.transition_receipt import stable_sha256
+from hummbl_governance.transition_receipt import (
+    action_preimage,
+    normalize_tool_input,
+    stable_sha256,
+)
 
 
 class ToolCallAuditor:
@@ -59,6 +63,7 @@ class ToolCallAuditor:
         *,
         capability: str | None = None,
         context: Mapping[str, Any] | Callable[..., Mapping[str, Any]] | None = None,
+        input_extractor: Callable[..., Any] | None = None,
     ) -> Callable[..., Any]:
         """Wrap a tool function so each invocation emits transition-style metadata.
 
@@ -68,6 +73,10 @@ class ToolCallAuditor:
             capability: Optional capability string. Defaults to "tool:<tool_name>".
             context: Optional context payload or callable that builds context
                 from ``*args`` / ``**kwargs`` for transition hashes.
+            input_extractor: Optional callable ``(*args, **kwargs) -> Any`` that
+                projects call arguments into the canonical ``tool_input`` payload
+                hashed into ``action_hash``. Defaults to
+                :func:`hummbl_governance.transition_receipt.normalize_tool_input`.
 
         Returns:
             Callable with identical invocation signature.
@@ -79,9 +88,10 @@ class ToolCallAuditor:
             started_ms = time.perf_counter_ns() / 1_000_000
             transition_id = f"tool-call-{uuid.uuid4().hex}"
             call_context = self._coerce_context(context, args=args, kwargs=kwargs)
+            tool_input = self._coerce_tool_input(input_extractor, args=args, kwargs=kwargs)
 
             action_hash, action_hash_error = self._hash_payload(
-                {"tool_name": tool_name, "args": args, "kwargs": kwargs},
+                action_preimage(tool_name, tool_input),
             )
             context_payload = (
                 call_context if call_context is not None else {"__context_absent__": True}
@@ -271,6 +281,21 @@ class ToolCallAuditor:
             verification_id=None,
             amendment_of=None,
         )
+
+    @staticmethod
+    def _coerce_tool_input(
+        input_extractor: Callable[..., Any] | None,
+        *,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> Any:
+        """Resolve call arguments into canonical ``tool_input`` form."""
+        if input_extractor is None:
+            return normalize_tool_input(args, kwargs)
+        try:
+            return input_extractor(*args, **kwargs)
+        except TypeError:
+            return {"input_extractor_error": "input_extractor_signature_error"}
 
     @staticmethod
     def _coerce_context(
