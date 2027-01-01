@@ -174,6 +174,7 @@ def _convergence_record(args: dict) -> dict:
         "agent_id": agent_id,
         "action_type": action_type,
         "classified_goal": goal.value if goal is not None else None,
+        "basis": _convergence_detector.assess(action_type, metadata).basis,
         "recorded": True,
     }
 

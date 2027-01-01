@@ -131,7 +131,7 @@ What the code does when a rule is broken. `tests/kernel/test_enforcement_status.
 |---|---|---|---|---|---|
 | P14 | CO-1 | `coordination_bus` | Append-only TSV message bus with file locking. Includes helpers to sign and verify messages; the bus does not call them for you | — (infrastructure) | Infrastructure |
 | P15 | CO-2 | `lamport_clock` | Hardened logical clock for causal ordering of distributed agent events | K4 (TEMPORAL) | Evidence |
-| P16 | CO-3 | `convergence_guard` | Detect instrumental convergence patterns in agent behavior | K13 (CONVERGENCE) | Containment |
+| P16 | CO-3 | `convergence_guard` | Detect instrumental convergence patterns in agent behavior, from action names, metadata and what the application declares | K13 (CONVERGENCE) | Containment |
 
 ### Behavior & Health (P17-P19)
 
