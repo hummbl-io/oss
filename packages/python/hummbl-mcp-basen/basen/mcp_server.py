@@ -446,6 +446,10 @@ class ToolDefinition:
         }
 
 
+_DEFAULT_TOP_K = 3
+_MAX_TOP_K = 20
+
+
 MCP_TOOLS: list[ToolDefinition] = [
     ToolDefinition(
         name="basen_operator_lookup",
@@ -497,7 +501,7 @@ MCP_TOOLS: list[ToolDefinition] = [
         name="basen_recommend",
         description=(
             "Recommend operators for a problem description. Tier 0 read. "
-            "Returns ranked operator suggestions with rationale. "
+            "Returns operator suggestions with scores and definitions. "
             "Uses embeddings with an explicit keyword fallback when embeddings are unavailable. "
             "May contact the configured embedding endpoint and write local cache files."
         ),
@@ -515,10 +519,18 @@ MCP_TOOLS: list[ToolDefinition] = [
                 },
                 "top_k": {
                     "type": "integer",
-                    "description": "Number of recommendations to return.",
-                    "default": 3,
+                    "description": "Maximum number of recommendations to return.",
+                    "default": _DEFAULT_TOP_K,
                     "minimum": 1,
-                    "maximum": 20,
+                    "maximum": _MAX_TOP_K,
+                },
+                "keyword_matches_only": {
+                    "type": "boolean",
+                    "description": (
+                        "Return an empty list when keyword fallback has no matches. "
+                        "Does not filter embedding results."
+                    ),
+                    "default": False,
                 },
             },
             "required": ["problem_description"],
@@ -965,10 +977,24 @@ def _recommendation_result(body, args, registry, registry_observation, embedding
     }
 
 
+def _call_recommend(args: dict[str, Any]) -> dict[str, Any]:
+    """Enforce the public tool schema before registry, cache or model work."""
+    limit = args.get("top_k", _DEFAULT_TOP_K)
+    # Accept integral JSON numbers such as 2.0 without rewriting the recorded arguments.
+    integral = (isinstance(limit, int) and not isinstance(limit, bool)) or (
+        isinstance(limit, float) and limit.is_integer()
+    )
+    if not integral or not 1 <= limit <= _MAX_TOP_K:
+        raise JsonRpcError(INVALID_PARAMS, f"top_k must be an integer from 1 to {_MAX_TOP_K}")
+    if not isinstance(args.get("keyword_matches_only", False), bool):
+        raise JsonRpcError(INVALID_PARAMS, "keyword_matches_only must be a boolean")
+    return _tool_recommend(args)
+
+
 def _tool_recommend(args: dict[str, Any]) -> dict[str, Any]:
     desc = args.get("problem_description")
     variant = args.get("variant", "base120")
-    top_k = int(args.get("top_k", 3))
+    top_k = int(args.get("top_k", _DEFAULT_TOP_K))
     if not isinstance(desc, str) or not desc.strip():
         raise JsonRpcError(
             INVALID_PARAMS, "problem_description must be a non-empty string"
@@ -987,43 +1013,47 @@ def _tool_recommend(args: dict[str, Any]) -> dict[str, Any]:
             "variant": variant,
         }, args, registry, registry_observation, embedding_observation)
 
-    # Fallback: lowercased keyword tokens (>=4 chars) for naive overlap scoring.
+    rows = _keyword_recommendations(
+        desc, registry, top_k, matches_only=args.get("keyword_matches_only", False)
+    )
+    return _recommendation_result({
+        "problem_description": desc,
+        "recommendations": rows,
+        "method": "keyword-overlap-v0.1-fallback",
+        "variant": variant,
+    }, args, registry, registry_observation, embedding_observation)
+
+
+def _keyword_recommendations(
+    desc: str, registry: list[dict[str, Any]], top_k: int, *, matches_only: bool
+) -> list[dict[str, Any]]:
+    """Resolve keyword ties before truncation and capture only returned rows."""
     tokens = [
         t
         for t in "".join(c.lower() if c.isalnum() else " " for c in desc).split()
         if len(t) >= 4
     ]
     scored = [(op, _score_operator(op, tokens)) for op in registry]
-    scored.sort(key=lambda x: x[1], reverse=True)
-    top = scored[: max(1, top_k)]
-    return _recommendation_result({
-        "problem_description": desc,
-        "recommendations": [
-            {
-                "operator_id": op.get("id"),
-                "name": op.get("name"),
-                "family": op.get("domain"),
-                "score": score,
-                "definition": op.get("definition"),
-            }
-            for op, score in top
-            if score > 0
-        ]
-        or [
-            # Fallback: surface highest-coverage families if no token matched.
-            {
-                "operator_id": op.get("id"),
-                "name": op.get("name"),
-                "family": op.get("domain"),
-                "score": 0,
-                "definition": op.get("definition"),
-                "_note": "no keyword overlap; returning top of registry",
-            }
-            for op, _ in scored[:top_k]
-        ],
-        "method": "keyword-overlap-v0.1-fallback",
-        "variant": variant,
-    }, args, registry, registry_observation, embedding_observation)
+    query_name = " ".join(desc.casefold().split())
+    scored.sort(
+        key=lambda item: (item[1], " ".join(item[0]["name"].casefold().split()) == query_name),
+        reverse=True,
+    )
+    top = [(op, score) for op, score in scored[:max(1, top_k)] if score > 0]
+    if not top and not matches_only:
+        # Preserve registry order for the legacy zero-score placeholders.
+        top = [(op, 0) for op in registry[:top_k]]
+    return [
+        {
+            "operator_id": op["id"],
+            "name": op["name"],
+            "family": op.get("domain"),
+            "score": score,
+            "definition": op["definition"],
+            **({"_note": "no keyword overlap; returning top of registry"} if score == 0 else {}),
+        }
+        for op, score in top
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1281,7 +1311,7 @@ def _tool_apply(args: dict[str, Any]) -> dict[str, Any]:
 TOOL_HANDLERS = {
     "basen_operator_lookup": _tool_operator_lookup,
     "basen_family_browse": _tool_family_browse,
-    "basen_recommend": _tool_recommend,
+    "basen_recommend": _call_recommend,
     "basen_apply": _tool_apply,
 }
 

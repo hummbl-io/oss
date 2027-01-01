@@ -8,7 +8,7 @@ family browse, embedding-backed recommendations, and tiered apply modes.
 - **4 parameterized tools:**
   - `basen_operator_lookup(operator_id, variant)` — lookup by ID, such as `P1` or `SY20`
   - `basen_family_browse(family, variant)` — list operators in a family, such as `P`, `IN`, `CO`, `DE`, `RE`, or `SY`
-  - `basen_recommend(problem_description, variant, top_k)` — embedding-backed recommendations with keyword fallback
+  - `basen_recommend(problem_description, variant, top_k, keyword_matches_only)` — embedding-backed recommendations with keyword fallback
   - `basen_apply(operator_id, input, mode)` — apply an operator with `advisory`, `analytic`, or `empirical` mode
 - **127 URI-addressable resources:**
   - `basen://base120/operator/{P1..SY20}` — 120 operators
@@ -229,6 +229,39 @@ In practice:
 - Fallback behavior: if embeddings are unavailable, the server uses
   `keyword-overlap-v0.1-fallback`.
 
+The optional `top_k` limits the number of results and defaults to 3. Send an
+integer from 1 through 20. The numbers `2` and `2.0` work equally well.
+The string `"2"`, fractional numbers and booleans are invalid limits.
+The MCP tool rejects invalid limits and non-boolean
+`keyword_matches_only` values with JSON-RPC error `-32602` before loading the
+registry, accessing the cache or contacting the embedding service.
+
+### When keywords are the only evidence
+
+The fallback counts query tokens of at least four characters that occur as
+substrings in the operator name, definition or family name. A repeated token
+can contribute more than once. An exact operator name wins a positive-score
+tie, ignoring case and extra whitespace. Other ties retain registry order.
+For example, “Systems-of-Systems Coordination” returns SY20 first even with
+`top_k` set to 1.
+
+If no token matches, the default response includes the first registry entries
+with score 0 and a `_note`. Set `keyword_matches_only` to `true` to get an empty
+`recommendations` list instead. Both copies of `selected_operators` then stay
+empty. The flag leaves the embedding attempt, cache observations and all cosine
+scores unchanged, including zero and negative scores.
+
+```json
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"basen_recommend","arguments":{"problem_description":"What stop rules should trigger retreat?","top_k":2,"keyword_matches_only":true}}}
+```
+
+In the bundled registry, this question puts IN18 (Kill-Criteria & Stop Rules)
+first under keyword fallback. “Should our team push or retreat?” instead
+matches “team” in Red Teaming. A positive score alone cannot establish that
+an operator fits the decision.
+
+### Embedding cache
+
 The embedding cache binds the exact selected operator IDs and embedded text
 (name, family display name, definition), the configured model and endpoint,
 and the cache format version. Changing any of those inputs creates a cache
@@ -294,10 +327,9 @@ failed writing may leave partial bytes. Endpoint URLs, cache paths and exception
 strings are omitted from these observations. The fingerprint is an identity
 digest, not credential encryption or proof of a backend's weights.
 
-Recommendation remains Tier 0 with an inline tuple; these cache observations
-are separate from tuple persistence. Existing ranking, scores, method strings,
-cache format and top-k slicing behavior are retained for valid data. The new
-observation fields intentionally change recommendation response serialization.
+Recommendation remains Tier 0 with an inline tuple. Cache observations are
+separate from tuple persistence. The selection record follows the returned
+order after tie-breaking, limiting and any keyword filtering.
 
 ## Application records
 
@@ -396,7 +428,7 @@ packages/python/hummbl-mcp-basen/
 ## Relationship to hummbl-mcp-base120
 
 The `hummbl-mcp-base120` package (in `packages/python/hummbl-mcp-base120/`) is a simpler
-public SDK server with 5 tools (get, list, families, prompt, record) that wraps
+public SDK server with 6 tools (get, select, list, families, prompt, record) that wraps
 the `base120` PyPI package's `Engine` API.
 
 This package (`hummbl-mcp-basen`) is the advanced governance server with:
