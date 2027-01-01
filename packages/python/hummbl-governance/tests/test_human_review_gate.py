@@ -51,6 +51,9 @@ def _open_gate(gate, **kwargs):
         decision_summary="Deny loan application: score below threshold",
         decision_payload={"score": 420, "threshold": 550},
         art22_mode=Art22Mode.CONTRACT,
+        # These tests are about the gate. HIGH needs a reviewer credential:
+        # see test_approval_separation.py.
+        risk_level=RiskLevel.MEDIUM,
     )
     defaults.update(kwargs)
     return gate.request_review(**defaults)

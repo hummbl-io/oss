@@ -20,10 +20,10 @@ Features:
     - Thread-safe (RLock)
 
 Who may approve:
-    An agent cannot approve its own request. Names are only text, though, and an
-    agent can type another one. To prove that a reviewer decided, pass
-    ``reviewers`` and keep each reviewer's credential away from agents. This is
-    not a sandbox: code that can write to ``state_dir`` can change a decision.
+    An agent cannot approve its own request. HIGH and CRITICAL requests need a
+    reviewer from ``reviewers`` and that reviewer's credential. Keep credentials
+    and ``state_dir`` out of agents' reach. Pass ``action_risk`` so that your
+    application, not the agent, decides how risky each action is.
 
 Usage:
     from hummbl_governance import ApprovalManager, RiskLevel
@@ -66,7 +66,7 @@ import warnings
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator, Mapping
 from urllib import request as urlrequest
 from urllib.error import URLError
 
@@ -148,9 +148,12 @@ class ApprovalManager:
         default_timeout: Default approval timeout in seconds if not specified
             per-request. None means no expiry.
         reviewers: Who may approve, each with a credential verifier (see
-            ``OperatorReleaseAuthority.create_verifier``). When set, ``approve``
-            needs that reviewer's credential. None accepts any name except the
-            requesting agent's.
+            ``OperatorReleaseAuthority.create_verifier``). When set, every
+            approval needs that reviewer's credential. Without it, HIGH and
+            CRITICAL requests cannot be approved.
+        action_risk: The risk of each action, set by your application. A
+            request cannot be rated lower than this, and an action missing
+            from it is at least HIGH. None accepts the rating in the request.
 
     Examples:
         >>> mgr = ApprovalManager()
@@ -188,9 +191,11 @@ class ApprovalManager:
         auto_expire_interval: int = 0,
         default_timeout: float | None = None,
         reviewers: Iterable[OperatorReleaseAuthority] | None = None,
+        action_risk: Mapping[str, RiskLevel] | None = None,
     ):
         self._requests: dict[str, ApprovalRequest] = {}
         self._reviewers = None if reviewers is None else {r.operator_id: r for r in reviewers}
+        self._action_risk = None if action_risk is None else dict(action_risk)
         self._share_depth = 0
         self._seen_state: tuple[int, int, int] | None = None
         self._state_dir = state_dir
@@ -213,8 +218,9 @@ class ApprovalManager:
         if auto_expire_interval > 0:
             self._start_expire_loop(auto_expire_interval)
 
-        if state_dir is not None:
-            self._load_from_disk()
+        if state_dir is not None and self._state_file().exists():
+            with self._shared():
+                pass  # Loads the saved requests, without racing another process.
 
     # ------------------------------------------------------------------
     # Public API -- request lifecycle
@@ -250,6 +256,7 @@ class ApprovalManager:
         """
         if not isinstance(risk_level, RiskLevel):
             raise ValueError(f"Unknown RiskLevel: {risk_level}")
+        risk_level = self._effective_risk(action, risk_level)
 
         now = datetime.now(timezone.utc)
         effective_timeout = timeout_seconds if timeout_seconds is not None else self._default_timeout
@@ -273,13 +280,17 @@ class ApprovalManager:
 
         with self._shared():
             self._requests[request.request_id] = request
-            self._persist()
+            try:
+                self._persist()
+            except ApprovalError:
+                del self._requests[request.request_id]
+                raise
 
         # Notify outside the lock to avoid blocking on network I/O.
         channels = self._notify(request)
         with self._shared():
             request.notification_channels = channels
-            self._persist()
+            self._persist_or_log()
 
         self._emit_audit(request, event="approval_requested")
         logger.info(
@@ -484,7 +495,7 @@ class ApprovalManager:
                     except (ValueError, TypeError):
                         continue
             if expired_count > 0:
-                self._persist()
+                self._persist_or_log()
         if expired_count:
             logger.info("Expired %d stale approval requests", expired_count)
         return expired_count
@@ -556,6 +567,7 @@ class ApprovalManager:
             Dict with ``allowed`` (bool), ``status``, ``request_id``,
             and ``reason``.
         """
+        risk_level = self._effective_risk(action, risk_level)
         if not self.requires_approval(action, risk_level, threshold):
             return {
                 "allowed": True,
@@ -740,6 +752,13 @@ class ApprovalManager:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _effective_risk(self, action: str, claimed: RiskLevel) -> RiskLevel:
+        """The higher of the claimed risk and the application's own."""
+        if self._action_risk is None:
+            return claimed
+        known = self._action_risk.get(action, RiskLevel.HIGH)
+        return max(known, claimed, key=_RISK_ORDER.__getitem__)
+
     def _check_reviewer(
         self, request_id: str, decided_by: str, credential: str | None
     ) -> None:
@@ -749,11 +768,17 @@ class ApprovalManager:
         if request is None:
             raise ApprovalNotFoundError(request_id)
         agent_id = request.agent_id
+        risky = request.risk_level in (RiskLevel.HIGH, RiskLevel.CRITICAL)
         refusal = None
         if not isinstance(decided_by, str) or not _plain_name(decided_by):
             refusal = "A reviewer name is required"
         elif _plain_name(decided_by) == _plain_name(str(agent_id)):
             refusal = f"{agent_id} cannot approve its own request"
+        elif self._reviewers is None and risky:
+            refusal = (
+                f"A {request.risk_level.name} risk request needs a reviewer credential, "
+                "and no reviewers are configured"
+            )
         elif self._reviewers is not None:
             reviewer = self._reviewers.get(decided_by)
             try:
@@ -787,11 +812,16 @@ class ApprovalManager:
             if req.status == ApprovalStatus.EXPIRED:
                 raise ApprovalExpiredError(request_id)
 
+            before = dict(vars(req))
             req.status = new_status
             req.decided_by = decided_by
             req.decided_at = datetime.now(timezone.utc).isoformat()
             req.decision_reason = reason
-            self._persist()
+            try:
+                self._persist()
+            except ApprovalError:
+                vars(req).update(before)  # Not saved, so not decided.
+                raise
 
         event = {
             ApprovalStatus.APPROVED: "approval_granted",
@@ -820,7 +850,7 @@ class ApprovalManager:
                 req.decided_by = "system"
                 req.decision_reason = "Auto-expired (timeout)"
                 self._emit_audit(req, event="approval_expired")
-                self._persist()
+                self._persist_or_log()
         except (ValueError, TypeError) as exc:
             logger.warning("Could not parse expires_at for approval %s: %s", req.request_id, exc)
 
@@ -892,7 +922,10 @@ class ApprovalManager:
         return self._state_dir / "approval_state.json"  # type: ignore[union-attr]
 
     def _persist(self) -> None:
-        """Persist all requests to disk if state_dir is configured."""
+        """Persist all requests to disk if state_dir is configured.
+
+        Raises ApprovalError if they cannot be saved.
+        """
         if self._state_dir is None:
             return
         try:
@@ -913,7 +946,14 @@ class ApprovalManager:
             except OSError:
                 pass
         except OSError as e:
-            logger.error("Failed to persist approval state: %s", e)
+            raise ApprovalError(f"Cannot save the approval state: {e}") from e
+
+    def _persist_or_log(self) -> None:
+        """For changes that are safe to lose: expiry is worked out again later."""
+        try:
+            self._persist()
+        except ApprovalError as exc:
+            logger.error("%s", exc)
 
     def _load_from_disk(self) -> None:
         """Load persisted requests from disk."""
