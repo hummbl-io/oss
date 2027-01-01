@@ -68,7 +68,9 @@ irreversibility_acceptance = {
 }
 ```
 
-The acceptor must have approved this change, and cannot be the agent making it.
+The acceptor's approval must state this exact risk. Pass it to
+`approve_mutation` as `accepts_risk`. The agent making the change cannot be the
+acceptor.
 
 If you create your own `MutationGate`, pass `receipt_reader`, a function that
 returns a receipt as a dictionary with `agent_id` and `payload`.

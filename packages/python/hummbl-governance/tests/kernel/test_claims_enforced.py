@@ -48,11 +48,14 @@ def kernel(tmp_path):
         yield kernel
 
 
+RISK = "The data is gone for good"
+
+
 def irreversible(acceptor: str) -> dict:
     declaration = {k: v for k, v in PLAN.items() if k != "rollback_plan"}
     declaration["reversibility"] = "irreversible"
     declaration["irreversibility_acceptance"] = {
-        "risk_description": "The data is gone for good",
+        "risk_description": RISK,
         "acceptor_id": acceptor,
     }
     return declaration
@@ -64,7 +67,9 @@ def irreversible(acceptor: str) -> dict:
 def attempt(kernel: Kernel, mutation: str, declaration) -> list[str]:
     """Try a change that has every approval. Returns what was carried out."""
     done: list[str] = []
-    operator, second = (kernel.approve_mutation(n, mutation, "prod") for n in ("operator", "second"))
+    operator, second = (
+        kernel.approve_mutation(n, mutation, "prod", accepts_risk=RISK) for n in ("operator", "second")
+    )
     try:
         kernel.guard_mutation(
             mutation, "ann", "dev", "prod", lambda: done.append(mutation),
@@ -104,7 +109,9 @@ def test_risky_change_with_a_way_back_is_carried_out_and_recorded(kernel, mutati
 
 def test_second_approver_of_a_high_change_must_be_verified_to_accept(kernel):
     """Only an unverified second receipt names the acceptor."""
-    operator, second = (kernel.approve_mutation(n, "archive_repo", "prod") for n in ("operator", "second"))
+    operator, second = (
+        kernel.approve_mutation(n, "archive_repo", "prod", accepts_risk=RISK) for n in ("operator", "second")
+    )
     path = kernel.receipt.receipts_dir / "second.jsonl"
     path.write_text(path.read_text(encoding="utf-8").replace("DECISION", "REPORT"), encoding="utf-8")
     result = kernel.check_mutation(
@@ -114,6 +121,34 @@ def test_second_approver_of_a_high_change_must_be_verified_to_accept(kernel):
         rollback_declaration=irreversible("second"),
     )
     assert result.permitted is False
+
+
+@pytest.mark.parametrize("mutation", ["commit", "archive_repo", "production_deploy"])
+@pytest.mark.parametrize(("operator_accepts", "second_accepts", "acceptor", "permitted"), [
+    (RISK, None, "operator", True),
+    (None, RISK, "second", True),
+    (None, None, "operator", False),
+    (None, RISK, "operator", False),
+    ("A short outage", None, "operator", False),
+])
+def test_acceptor_must_have_accepted_this_risk(
+    kernel, mutation, operator_accepts, second_accepts, acceptor, permitted
+):
+    """Approving a change is not accepting that it cannot be undone."""
+    result = kernel.check_mutation(
+        mutation, "ann", "dev", "prod",
+        operator_decision_receipt=kernel.approve_mutation(
+            "operator", mutation, "prod", accepts_risk=operator_accepts),
+        second_approver_receipt=kernel.approve_mutation("second", mutation, "prod", accepts_risk=second_accepts),
+        rollback_declaration=irreversible(acceptor),
+    )
+    assert result.permitted is permitted
+
+
+@pytest.mark.parametrize("risk", ["", " ", True])
+def test_accepted_risk_must_be_described(kernel, risk):
+    with pytest.raises(ValueError, match="describe the risk"):
+        kernel.approve_mutation("operator", "archive_repo", "prod", accepts_risk=risk)
 
 
 def test_lower_risk_change_needs_no_plan_but_a_bad_one_is_refused(kernel):
@@ -147,7 +182,7 @@ def test_own_approval_counts_only_for_the_owner(kernel, mutation, approvers):
 
 
 def test_owner_cannot_accept_the_risk_of_its_own_change(kernel):
-    approval = kernel.approve_mutation("operator", "archive_repo", "prod")
+    approval = kernel.approve_mutation("operator", "archive_repo", "prod", accepts_risk=RISK)
     for declaration, permitted in ((PLAN, True), (irreversible("operator"), False)):
         assert kernel.check_mutation(
             "archive_repo", "operator", "dev", "prod",

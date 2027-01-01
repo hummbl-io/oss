@@ -20,8 +20,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Risky changes need a way back (K9).** `guard_mutation` and `check_mutation` refuse a HIGH or
   CRITICAL change without a valid `rollback_declaration`. At any risk level, if a declaration says
-  the change cannot be undone, someone who approved it must accept that. Every refusal is in the
-  gate log. **Breaking:** `guard_mutation` now raises `PermissionError` for these, and its
+  the change cannot be undone, an approval from the acceptor must state the same risk, as
+  `approve_mutation(..., accepts_risk=...)` records. Every refusal is in the gate log. **Breaking:** `guard_mutation` now raises `PermissionError` for these, and its
   `enforce_k9` argument is gone.
 - **An approval must say yes to this change.** A `DECISION` receipt counted for any change, even
   with `"approved": false`. Its payload must now hold `"approved": true` and the same

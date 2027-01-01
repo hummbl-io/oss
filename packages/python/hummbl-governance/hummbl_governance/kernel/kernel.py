@@ -550,18 +550,24 @@ class Kernel:
             return None
         return asdict(receipt)
 
-    def approve_mutation(self, approver_id: str, mutation_type: str, target: str) -> str:
+    def approve_mutation(
+        self, approver_id: str, mutation_type: str, target: str, *, accepts_risk: str | None = None
+    ) -> str:
         """Record that ``approver_id`` approves one change to one target.
+
+        If the change cannot be undone, ``accepts_risk`` says what they accept.
+        It must be the ``risk_description`` in the rollback declaration.
 
         Returns the receipt ID to pass as ``operator_decision_receipt`` or
         ``second_approver_receipt``. Like ``create_receipt``, this does not
         authenticate its caller.
         """
-        receipt = self.create_receipt(
-            agent_id=approver_id,
-            action_type="DECISION",
-            payload={"approved": True, "mutation_type": mutation_type, "target": target},
-        )
+        payload: dict[str, Any] = {"approved": True, "mutation_type": mutation_type, "target": target}
+        if accepts_risk is not None:
+            if not isinstance(accepts_risk, str) or not accepts_risk.strip():
+                raise ValueError("accepts_risk must describe the risk")
+            payload["accepts_risk"] = accepts_risk
+        receipt = self.create_receipt(agent_id=approver_id, action_type="DECISION", payload=payload)
         return self.store_receipt(receipt)
 
     def verify_distinct_approvers(

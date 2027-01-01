@@ -226,8 +226,8 @@ class MutationGate:
             result.authority_check = authority
             if not authority.permitted:
                 raise _Refused(f"Authority check failed: {authority.reason}")
-        approvers = self._require_approvals(request, risk_level)
-        self._require_way_back(request, risk_level, approvers)
+        approvals = self._require_approvals(request, risk_level)
+        self._require_way_back(request, risk_level, approvals)
         if risk_level == MutationLevel.LOW:
             return "LOW risk mutation — logged without authority check"
         result.receipt_id = getattr(result.authority_check, "_receipt_id", "")
@@ -248,8 +248,8 @@ class MutationGate:
         if credential is None:
             raise _Refused(f"AuthProvider failed to resolve credential for agent {request.agent_id!r}")
 
-    def _require_approvals(self, request: MutationRequest, risk_level: str) -> list[str]:
-        """Return who approved this change, or raise ``_Refused``.
+    def _require_approvals(self, request: MutationRequest, risk_level: str) -> list[tuple[str, object]]:
+        """Return who approved this change and the risk each accepts, or raise ``_Refused``.
 
         HIGH needs an ``OWNER``. CRITICAL needs a second person too. Below that,
         approvals matter only to someone accepting an irreversible change.
@@ -270,11 +270,12 @@ class MutationGate:
         if critical and operator == second:
             raise _Refused("CRITICAL risk mutation requires two distinct approver receipts (two-person rule)")
 
-        approvers = [
-            self._approver(receipt_id, label, request)
+        approvals = [
+            self._approval(receipt_id, label, request)
             for receipt_id, label in ((operator, "Operator DECISION"), (second, "Second approver"))
             if receipt_id
         ]
+        approvers = [approver for approver, _ in approvals]
         if risky and not self._is_owner(approvers[0]):
             raise _Refused(f"{risk_level} risk mutation needs a DECISION receipt from an OWNER, not {approvers[0]!r}")
         if critical and (
@@ -285,10 +286,10 @@ class MutationGate:
             raise _Refused("CRITICAL risk mutation requires two distinct approver identities (two-person rule)")
         if request.agent_id in approvers and not self._is_owner(request.agent_id):
             raise _Refused(f"{request.agent_id!r} cannot approve its own {risk_level} risk mutation")
-        return approvers
+        return approvals
 
-    def _approver(self, receipt_id: str, label: str, request: MutationRequest) -> str:
-        """Return who issued this approval of this change, or raise ``_Refused``."""
+    def _approval(self, receipt_id: str, label: str, request: MutationRequest) -> tuple[str, object]:
+        """Return who approved this change and the risk they accept, or raise ``_Refused``."""
         if not self._verify_decision_receipt(receipt_id):
             raise _Refused(f"{label} receipt not verified: {receipt_id}")
         if self._receipt_reader is None:
@@ -306,9 +307,11 @@ class MutationGate:
         for name in ("mutation_type", "target"):
             if payload.get(name) != getattr(request, name):
                 raise _Refused(f"{label} receipt is for {name} {payload.get(name)!r}, not {getattr(request, name)!r}")
-        return issuer
+        return issuer, payload.get("accepts_risk")
 
-    def _require_way_back(self, request: MutationRequest, risk_level: str, approvers: list[str]) -> None:
+    def _require_way_back(
+        self, request: MutationRequest, risk_level: str, approvals: list[tuple[str, object]]
+    ) -> None:
         """Raise ``_Refused`` unless the change can be undone, or an approver accepts it cannot (K9)."""
         declaration = request.rollback_declaration
         if declaration is None:
@@ -320,11 +323,12 @@ class MutationGate:
         except (ValidationError, ValueError) as exc:
             raise _Refused(f"Rollback declaration is invalid (K9): {exc}") from exc
         if declaration["reversibility"] == Reversibility.IRREVERSIBLE.value:
-            acceptor = declaration["irreversibility_acceptance"]["acceptor_id"]
+            acceptance = declaration["irreversibility_acceptance"]
+            acceptor = acceptance["acceptor_id"]
             if acceptor.strip().casefold() == str(request.agent_id).strip().casefold():
                 raise _Refused("The requesting agent cannot accept its own irreversible change (K9)")
-            if acceptor not in approvers:
-                raise _Refused(f"{acceptor!r} did not approve this, so cannot accept that it is irreversible (K9)")
+            if (acceptor, acceptance["risk_description"]) not in approvals:
+                raise _Refused(f"No approval from {acceptor!r} accepts this irreversible risk (K9)")
 
     def guard(
         self,
