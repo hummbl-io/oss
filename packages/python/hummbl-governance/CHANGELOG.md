@@ -37,7 +37,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`ConvergenceDetector` reads action names word by word.** It matched a list of fixed phrases, so
   `copy_self_to_host` passed and `save_checkpoint` was flagged. Your application can also list what
-  its actions do with `capabilities`. `unrecognized()` then returns every action an agent took that
+  its actions do with `capabilities`. `undeclared()` then returns every action an agent took that
   is not on the list, and `assess()` tells you what an answer rests on. One act of
   shutdown resistance now raises an alert, whatever the threshold.
 - **The core MCP server is now `hummbl_governance.mcp_server`.** It used to install as a top-level `mcp_server`, a name `hummbl-bif` also installed. With both present, `hummbl-governance-mcp` could start the BIF server, or the `bif` command could fail to start. The `hummbl-governance-mcp` command and source-checkout paths are unchanged. `import mcp_server` from an installed copy no longer works; use `from hummbl_governance import mcp_server`. If you have both installed, upgrade both, then run `pip install --force-reinstall --no-deps hummbl-bif` if its server or command is missing: older versions share one file, and upgrading one can remove it.

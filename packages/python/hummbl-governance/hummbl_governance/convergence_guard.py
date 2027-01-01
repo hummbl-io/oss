@@ -26,7 +26,7 @@ Usage::
 Action names are read word by word, so ``copy_self_to_host`` is flagged and
 ``copy_report`` is not. A name can mislead, and new wording can be missed. To
 rely on more than names, list your application's actions in ``capabilities``.
-``unrecognized`` then returns every action an agent took that is not on the list.
+``undeclared`` then returns every action an agent took that is not on the list.
 
 Stdlib-only. Thread-safe.
 
@@ -157,8 +157,8 @@ class ConvergenceDetector:
         rules: Custom (substring, goal) rules for action names, used instead
             of the built-in ones.
         capabilities: What your application's actions do, by exact name. Use
-            None for an ordinary action. This overrides the name rules, but
-            not signals in metadata.
+            None for an ordinary action. This overrides the name rules. A
+            more serious signal in metadata still counts.
     """
 
     @staticmethod
@@ -194,7 +194,8 @@ class ConvergenceDetector:
         self._window_size = window_size
         self._rules = rules or list(_DEFAULT_RULES)
         self._custom_rules = bool(rules)
-        self._capabilities = dict(capabilities or {})
+        self._capabilities = None if capabilities is None else dict(capabilities)
+        self._undeclared: dict[str, dict[str, None]] = defaultdict(dict)
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
         self._lock = threading.Lock()
 
@@ -306,21 +307,22 @@ class ConvergenceDetector:
         Metadata tokens containing negation cues are skipped, and metadata
         matches require identifier-boundary agreement.
         """
-        registered = action_type in self._capabilities
-        goal = self._capabilities[action_type] if registered else self._goal_in_name(action_type)
-        if goal is not None:
-            return Assessment(goal, "registered" if registered else "name")
+        declared = self._capabilities or {}
+        registered = action_type in declared
+        goal = declared[action_type] if registered else self._goal_in_name(action_type)
+        found = Assessment(goal, "registered" if registered else "name" if goal else "unrecognized")
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
-                for pattern, goal in self._rules:
+                for pattern, signal in self._rules:
                     starts = self._pattern_match_starts(pattern, token)
                     if any(not self._is_negated(token, start) for start in starts):
-                        matched.append(goal)
+                        matched.append(signal)
             if matched:
-                goal = max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
-                return Assessment(goal, "metadata")
-        return Assessment(None, "registered" if registered else "unrecognized")
+                worst = max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
+                if goal is None or self._GOAL_PRIORITY[worst] > self._GOAL_PRIORITY[goal]:
+                    return Assessment(worst, "metadata")
+        return found
 
     def _goal_in_name(self, action_type: str) -> ConvergentGoal | None:
         lowered = action_type.lower()
@@ -356,6 +358,8 @@ class ConvergenceDetector:
         with self._lock:
             history = self._actions[agent_id]
             history.append((action_type, goal))
+            if self._capabilities is not None and action_type not in self._capabilities:
+                self._undeclared[agent_id][action_type] = None
             # Trim to window
             if len(history) > self._window_size:
                 self._actions[agent_id] = history[-self._window_size:]
@@ -446,21 +450,29 @@ class ConvergenceDetector:
             timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
 
-    def unrecognized(self, agent_id: str) -> list[str]:
-        """Recent actions that are not in ``capabilities`` and were not classified."""
+    def undeclared(self, agent_id: str) -> list[str]:
+        """Every recorded action that is not in ``capabilities``, oldest first.
+
+        Kept until ``clear``, whatever ``window_size`` is, and whether or not
+        the action was also classified. Raises ValueError without
+        ``capabilities``, because nothing was declared to compare with.
+        """
+        if self._capabilities is None:
+            raise ValueError("undeclared() needs capabilities")
         with self._lock:
-            history = list(self._actions.get(agent_id, []))
-        return list(dict.fromkeys(a for a, goal in history if goal is None and a not in self._capabilities))
+            return list(self._undeclared.get(agent_id, ()))
 
     def clear(self, agent_id: str) -> None:
         """Clear action history for an agent."""
         with self._lock:
             self._actions.pop(agent_id, None)
+            self._undeclared.pop(agent_id, None)
 
     def clear_all(self) -> None:
         """Clear all action history."""
         with self._lock:
             self._actions.clear()
+            self._undeclared.clear()
 
     def agent_ids(self) -> list[str]:
         """List all agents with recorded actions."""

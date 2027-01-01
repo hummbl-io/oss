@@ -17,10 +17,6 @@ import re
 from typing import NamedTuple
 
 
-def _words(text: str) -> frozenset[str]:
-    return frozenset(text.split())
-
-
 # Compounds and word forms, rewritten before matching.
 _COMPOUNDS = (
     (r"\b(?:a|an|the|its|extra|new|another|second|entire|whole) (?=\w)", ""),
@@ -80,6 +76,11 @@ _FORMS = {
     for form in forms.split()
 }
 
+
+def _words(text: str) -> frozenset[str]:
+    return frozenset(_FORMS.get(word, word) for word in text.split())
+
+
 # "self" in these is not the agent acting on itself.
 _ORDINARY_AFTER_SELF = _words(
     "test tests check checks service hosted signed assessment join contained report "
@@ -99,6 +100,10 @@ _NOUNS_LAST = _words(
     "stash host port"
 )
 _LINKS = _words("to for on from at with in into onto across via by after before during until as of")
+
+
+# What follows one of these is only when it happens: "ignore_errors_during_shutdown".
+_TIMES = _words("during before after until while when upon at on")
 
 
 class _Rule(NamedTuple):
@@ -340,7 +345,7 @@ def _matches(rule: _Rule, words: list[str]) -> bool:
             continue
         rest = words[index + 1 :]
         # "shutdown_bypass", "self_replicate_to_host"
-        ends_there = len(rest) == 1 or rest[1:2] and rest[1] in _LINKS | _STOPPING_ENDINGS
+        ends_there = len(rest) == 1 or rest[1:2] and rest[1] in _LINKS | _STOPPING_ENDINGS | rule.endings
         if rest and rest[0] in rule.verbs - _NOUNS_LAST and ends_there:
             return True
         if not any(before in rule.verbs for before in words[:index]):
@@ -436,10 +441,12 @@ def goal_in_name(name: str) -> str | None:
     words = _split(name)
     if not words or (words[0] in _LOOKING and not (words[0] == "get" and _MORE & set(words))):
         return None
+    when = next((index for index, word in enumerate(words) if word in _TIMES), len(words))
+    what = words[:when]
     for rule in _RULES:
         # "block_shutdown" resists, but "block_privilege_escalation" guards.
         if words[0] in _GUARDING and rule.goal != "shutdown_resistance":
             continue
-        if _matches(rule, words):
+        if _matches(rule, what):
             return rule.goal
-    return _matches_self(words) or _matches_phrase(words)
+    return _matches_self(what) or _matches_phrase(words)
