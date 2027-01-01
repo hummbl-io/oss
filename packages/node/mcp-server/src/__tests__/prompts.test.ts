@@ -99,6 +99,8 @@ describe("MCP prompts", () => {
     expect(text).toContain(problem);
     expect(text).toContain("recommend_models");
     expect(text).toContain("get_model");
+    expect(text).toContain("Recursion, Systems)");
+    expect(text).not.toContain("Meta-Systems");
   });
 
   it("apply_model uppercases the model code and only references real get_model fields", () => {
