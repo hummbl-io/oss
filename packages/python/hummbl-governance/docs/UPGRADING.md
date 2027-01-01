@@ -29,6 +29,10 @@ Pass `rollback_declaration` with every HIGH or CRITICAL change. An unknown
 change type is HIGH.
 
 ```python
+from pathlib import Path
+
+from hummbl_governance.kernel import Kernel
+
 rollback_declaration = {
     "schema_version": "1.0.0",
     "action_id": "archive-old-repo",
@@ -37,14 +41,15 @@ rollback_declaration = {
     "authority": {"declared_by": "agent"},
     "receipt": {"receipt_hash": "hash of the approval receipt"},
 }
+Kernel.boot(Path("state")).validate_rollback(rollback_declaration)  # Raises if it is wrong.
 ```
 
 If it cannot be undone, use `"reversibility": "irreversible"` and replace
 `rollback_plan` with `irreversibility_acceptance`. Its `acceptor_id` must be
 someone who issued an approval receipt for the change, and not the agent.
 
-An approval receipt from the agent making the change counts only if that agent is
-an `OWNER`. Use a receipt from someone else.
+The `operator_decision_receipt` must come from an agent with trust tier `OWNER`.
+An agent cannot be the second approver of its own change unless it is an `OWNER`.
 
 ## Step 1: promote through the Kernel
 

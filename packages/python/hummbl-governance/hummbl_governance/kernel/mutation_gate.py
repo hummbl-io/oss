@@ -326,10 +326,10 @@ class MutationGate:
                 self._log(request, result)
                 return result
 
-        # An agent cannot approve its own change.
+        # The approvers must be the right people.
         # K9: HIGH and CRITICAL mutations need a way back, or an approver who
         # accepts that there is none.
-        problem = self._own_approval_problem(request, risk_level) or self._k9_problem(
+        problem = self._approver_problem(request, risk_level) or self._k9_problem(
             request, risk_level
         )
         if problem:
@@ -386,16 +386,20 @@ class MutationGate:
             return []
         return [self._receipt_issuer(r) for r in receipts if r and self._verify_decision_receipt(r)]
 
-    def _own_approval_problem(self, request: MutationRequest, risk_level: str) -> str:
-        """Refuse an agent's own approval, unless that agent is the OWNER."""
-        if risk_level not in (MutationLevel.HIGH, MutationLevel.CRITICAL):
+    def _approver_problem(self, request: MutationRequest, risk_level: str) -> str:
+        """Say why these people cannot approve this change, or return ""."""
+        if risk_level not in (MutationLevel.HIGH, MutationLevel.CRITICAL) or self._receipt_issuer is None:
             return ""
-        if request.agent_id not in self._approvers(request):
-            return ""
-        identity = self.kernel.identity.resolve(request.agent_id)
-        if identity is not None and identity.trust_tier == "OWNER":
-            return ""
-        return f"{request.agent_id!r} cannot approve its own {risk_level} risk mutation"
+        operator = self._receipt_issuer(request.operator_decision_receipt or "")
+        if not self._is_owner(operator):
+            return f"{risk_level} risk mutation needs a DECISION receipt from an OWNER, not {operator!r}"
+        if request.agent_id in self._approvers(request) and not self._is_owner(request.agent_id):
+            return f"{request.agent_id!r} cannot approve its own {risk_level} risk mutation"
+        return ""
+
+    def _is_owner(self, agent_id: str | None) -> bool:
+        identity = self.kernel.identity.resolve(agent_id) if agent_id else None
+        return identity is not None and identity.trust_tier == "OWNER"
 
     def _k9_problem(self, request: MutationRequest, risk_level: str) -> str:
         """Say why the rollback declaration is not good enough, or return ""."""

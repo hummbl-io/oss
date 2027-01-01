@@ -22,8 +22,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CRITICAL change without a valid `rollback_declaration`. If it cannot be undone, someone who
   approved it must accept that. Refusals are in the gate log. **Breaking:** `guard_mutation` now
   raises `PermissionError` for these, and its `enforce_k9` argument is gone.
-- **An agent cannot approve its own HIGH or CRITICAL change.** Its own approval receipt now counts
-  only if its trust tier is `OWNER`.
+- **Only an `OWNER` can approve a HIGH or CRITICAL change.** `operator_decision_receipt` was
+  accepted from any registered agent, including the one making the change. An agent also cannot be
+  the second approver of its own change.
 - **An agent cannot choose its own evidence grade (K5).** `create_receipt` records the grade of
   the weakest claim. `evidence_grade` can lower it, not raise it.
 - **`check_receipt_integrity` checks every signature (K11).** An edited last receipt went unnoticed.

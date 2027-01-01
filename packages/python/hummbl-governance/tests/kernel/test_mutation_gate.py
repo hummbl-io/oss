@@ -63,7 +63,7 @@ def _issue_receipt(
     if kernel.identity.resolve(agent_id) is None:
         kernel.identity.register(
             agent_id=agent_id,
-            trust_tier="TRUSTED",
+            trust_tier="OWNER" if agent_id == "operator" else "TRUSTED",
             capabilities=["approve", "receipt"],
         )
     receipt = kernel.receipt.create_and_store(

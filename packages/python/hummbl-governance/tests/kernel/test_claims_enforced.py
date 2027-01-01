@@ -41,7 +41,7 @@ WEAK = {"text": "It is fine"}
 def kernel(tmp_path):
     kernel = Kernel.boot(tmp_path)
     for name in ("ann", "operator", "second"):
-        kernel.identity.register(name)
+        kernel.identity.register(name, trust_tier="OWNER" if name == "operator" else "TRUSTED")
     allowed = AuthorityCheck(permitted=True, reason="Within scope")
     with patch.object(kernel, "exercise_authority", return_value=allowed):
         yield kernel
@@ -148,6 +148,16 @@ def test_own_approval_counts_only_for_the_owner(kernel, mutation, approvers):
     assert permitted() is False
     kernel.identity.update_tier("ann", "OWNER")
     assert permitted() is True
+
+
+def test_operator_decision_must_come_from_an_owner(kernel):
+    receipt = kernel.create_receipt("second", "DECISION")
+    kernel.store_receipt(receipt)
+    result = kernel.check_mutation(
+        "archive_repo", "ann", "dev", "prod",
+        operator_decision_receipt=receipt.receipt_id, rollback_declaration=PLAN,
+    )
+    assert (result.permitted, "from an OWNER" in result.reason) == (False, True)
 
 
 # --- K5: the kernel's own grade -------------------------------------------
