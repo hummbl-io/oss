@@ -399,10 +399,16 @@ class HumanReviewGate:
         status = self._mgr.check_status(receipt.approval_request_id)
         ap_status = status.get("status", "PENDING")
 
-        if ap_status == "APPROVED":
-            return self._finalise(gate_id, "APPROVED", None, "")
-        if ap_status in ("DENIED", "CANCELLED"):
-            return self._finalise(gate_id, "DENIED", None, "")
+        if ap_status in ("APPROVED", "DENIED", "CANCELLED"):
+            # Decided elsewhere, such as in a reviewer's own terminal.
+            decision = self._mgr.get_request(receipt.approval_request_id)
+            return self._finalise(
+                gate_id,
+                "APPROVED" if ap_status == "APPROVED" else "DENIED",
+                decision.decided_by,
+                decision.decision_reason or "",
+                decision.decided_at,
+            )
         if ap_status == "EXPIRED":
             return self._finalise(gate_id, "TIMEOUT", None, "")
 
@@ -559,9 +565,10 @@ class HumanReviewGate:
         outcome: str,
         reviewer_id: str | None,
         reviewer_notes: str,
+        decided_at: str | None = None,
     ) -> HumanReviewGateReceipt:
         """Create and persist a terminal receipt for a gate."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = decided_at or datetime.now(timezone.utc).isoformat()
         with self._lock:
             current = self._in_memory.get(gate_id)
             if current is None:

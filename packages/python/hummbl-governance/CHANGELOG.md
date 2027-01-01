@@ -52,6 +52,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A decision that cannot be saved is not made.** `approve`, `deny`, `cancel` and
   `request_approval` raise `ApprovalError` and leave the request as it was. They used to log the
   failure and report success.
+- **Saved decisions that cannot be read are never written over.** `ApprovalManager` raises
+  `ApprovalError` if its state file is damaged or cannot be read. It used to log this and carry on
+  without them, and the next save replaced the file.
 - **The human review gate no longer opens when the approval was refused.** `HumanReviewGate` logged
   the refusal and recorded `APPROVED` anyway, including after the request had expired.
 - **A decision made in another process is now seen.** Managers sharing a `state_dir` each kept their

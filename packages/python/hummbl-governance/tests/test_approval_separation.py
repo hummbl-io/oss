@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import io
 import subprocess
 import sys
@@ -153,6 +154,32 @@ def test_decision_that_cannot_be_saved_is_not_made(tmp_path, monkeypatch, decisi
     assert status(ApprovalManager(tmp_path), request_id) == status(manager, request_id) != "PENDING"
 
 
+def test_failed_read_cannot_undo_a_decision(tmp_path, monkeypatch):
+    ours = ApprovalManager(tmp_path)
+    request_id = ask(ours)
+    ApprovalManager(tmp_path).deny(request_id, "reviewer")
+    load = json.load
+    monkeypatch.setattr(json, "load", lambda f: (_ for _ in ()).throw(OSError("busy")))
+    for use in (ours.list_all, lambda: ask(ours, "bob")):
+        with pytest.raises(ApprovalError, match="busy"):
+            use()
+    monkeypatch.setattr(json, "load", load)
+    ask(ours, "bob")
+    assert status(ours, request_id) == status(ApprovalManager(tmp_path), request_id) == "DENIED"
+
+
+@pytest.mark.parametrize("value", [Path("x"), {1, 2}])
+def test_request_that_cannot_be_written_is_not_kept(tmp_path, value):
+    manager = ApprovalManager(tmp_path)
+    first = ask(manager)
+    before = (tmp_path / "approval_state.json").read_bytes()
+    with pytest.raises(ApprovalError, match="Cannot save"):
+        manager.request_approval("ann", "a", "", RiskLevel.MEDIUM, "j", metadata={"v": value})
+    assert [r["request_id"] for r in manager.list_all()] == [first]
+    assert (tmp_path / "approval_state.json").read_bytes() == before
+    manager.approve(first, "reviewer")
+
+
 # --- human review gate ---------------------------------------------------
 
 
@@ -162,6 +189,17 @@ def open_gate(manager: ApprovalManager, risk=RiskLevel.MEDIUM):
         "ann", "subject", "refuse a loan", {}, Art22Mode.CONTRACT, risk_level=risk
     )
     return gate, receipt.gate_id
+
+
+@pytest.mark.parametrize(("decision", "outcome"), [("approve", "APPROVED"), ("deny", "DENIED")])
+def test_gate_records_who_decided_elsewhere(tmp_path, decision, outcome):
+    gate, gate_id = open_gate(ApprovalManager(tmp_path))
+    request_id = gate.check_gate(gate_id).approval_request_id
+    decided = getattr(ApprovalManager(tmp_path), decision)(request_id, "reviewer", reason="checked")
+    receipt = gate.check_gate(gate_id)
+    assert receipt.outcome == outcome
+    assert (receipt.reviewer_id, receipt.reviewer_notes) == ("reviewer", "checked")
+    assert receipt.timestamp_decided == decided.decided_at
 
 
 def test_gate_stays_closed_when_the_approval_is_refused(reviewer):

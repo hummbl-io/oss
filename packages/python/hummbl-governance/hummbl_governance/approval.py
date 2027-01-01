@@ -914,8 +914,10 @@ class ApprovalManager:
         """Changes whenever a process replaces the state file."""
         try:
             stat = self._state_file().stat()
-        except OSError:
+        except FileNotFoundError:
             return None
+        except OSError as exc:
+            raise ApprovalError(f"Cannot read the approval state: {exc}") from exc
         return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
     def _state_file(self) -> Path:
@@ -940,12 +942,15 @@ class ApprovalManager:
                 f.flush()
                 os.fsync(f.fileno())
             tmp.replace(self._state_file())
-            self._seen_state = self._state_stamp()
+            try:
+                self._seen_state = self._state_stamp()
+            except ApprovalError:
+                self._seen_state = None  # Saved. Read it again next time.
             try:
                 self._state_file().chmod(0o600)
             except OSError:
                 pass
-        except OSError as e:
+        except (OSError, TypeError, ValueError, RecursionError) as e:
             raise ApprovalError(f"Cannot save the approval state: {e}") from e
 
     def _persist_or_log(self) -> None:
@@ -956,37 +961,28 @@ class ApprovalManager:
             logger.error("%s", exc)
 
     def _load_from_disk(self) -> None:
-        """Load persisted requests from disk."""
-        if self._state_dir is None:
+        """Load the saved requests, all of them or none.
+
+        Raises ApprovalError if any cannot be read. Carrying on would let the
+        next save write over decisions this manager never saw.
+        """
+        stamp = self._state_stamp()
+        if stamp is None:
             return
-        path = self._state_file()
-        if not path.exists():
-            return
-        self._seen_state = self._state_stamp()
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-            if not isinstance(data, dict):
-                logger.error("Approval state file corrupt: root JSON must be an object")
-                return
-            raw_requests = data.get("requests", [])
-            if not isinstance(raw_requests, list):
-                logger.error("Approval state file corrupt: 'requests' must be a list")
-                return
-            for req_data in raw_requests:
-                if not isinstance(req_data, dict):
-                    logger.warning("Skipping non-object approval request record")
-                    continue
-                req = ApprovalRequest.from_dict(req_data)
-                known = self._requests.get(req.request_id)
-                if known is None:
-                    self._requests[req.request_id] = req
-                elif known.is_pending:
-                    # Update in place: callers may hold this request.
-                    vars(known).update(vars(req))
-            logger.info("Loaded %d approval requests from disk", len(self._requests))
-        except (json.JSONDecodeError, KeyError, TypeError, ValueError, OSError) as e:
-            logger.error("Approval state file corrupt: %s", e)
+            with open(self._state_file(), encoding="utf-8") as f:
+                loaded = [ApprovalRequest.from_dict(item) for item in json.load(f)["requests"]]
+        except (OSError, AttributeError, KeyError, TypeError, ValueError, RecursionError) as exc:
+            raise ApprovalError(f"Cannot read the approval state: {exc!r}") from exc
+        for req in loaded:
+            known = self._requests.get(req.request_id)
+            if known is None:
+                self._requests[req.request_id] = req
+            elif known.is_pending:
+                # Update in place: callers may hold this request.
+                vars(known).update(vars(req))
+        self._seen_state = stamp
+        logger.info("Loaded %d approval requests from disk", len(self._requests))
 
     # ------------------------------------------------------------------
     # Background expiration
