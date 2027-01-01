@@ -161,6 +161,7 @@ scopes:
     status: scoped
     surface: [src/, scripts/]
     native: [package.json, package-lock.json, CHANGELOG.md, README.md,
+             LICENSE, LICENSE-APACHE, LICENSE-MIT,
              product.json, server.json, tsconfig.json, vitest.config.ts]
     repo_internal_candidates: []
     hygiene: []

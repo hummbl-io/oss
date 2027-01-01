@@ -18,8 +18,8 @@
     "path": "packages/node/mcp-server"
   },
   "rights": {
-    "package_license": "Apache-2.0",
-    "software_license": "Apache-2.0",
+    "package_license": "MIT OR Apache-2.0",
+    "software_license": "MIT OR Apache-2.0",
     "embedded_content": [
       {
         "content_id": "base120-corpus",

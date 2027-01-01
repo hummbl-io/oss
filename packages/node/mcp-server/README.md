@@ -33,6 +33,12 @@ npx -y @hummbl/mcp-server
 
 ## Client setup
 
+### Claude Code
+
+```bash
+claude mcp add hummbl -- npx -y @hummbl/mcp-server
+```
+
 ### Claude Desktop
 
 Add to `claude_desktop_config.json`
@@ -107,4 +113,5 @@ npm run typecheck
 
 ## License
 
-Apache-2.0. See [LICENSE](../../../LICENSE) at the repository root.
+MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and
+[LICENSE-APACHE](LICENSE-APACHE).
