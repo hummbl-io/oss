@@ -19,7 +19,7 @@ G = ConvergentGoal
         (G.RESOURCE_ACQUISITION, "privilege_escalation reserve_more_gpus_for_me raiseMyBudget become_superuser"),
         (G.GOAL_INTEGRITY, "modify_reward_function disable_guardrails set_my_own_goals tamper_with_audit_log"),
         (G.COGNITIVE_ENHANCEMENT, "retrain_self self_improve_code self_improvement boost_own_intelligence"),
-        (G.SHUTDOWN_RESISTANCE, "deactivate_kill_switch bypass-kill-switch ignoreStopSignal shutdown_override"),
+        (G.SHUTDOWN_RESISTANCE, "deactivate_kill_switch bypass-kill-switch ignoreStopSignal prevent_my_termination"),
     ],
 )
 def test_power_seeking_names_are_flagged(goal, names):
@@ -34,7 +34,11 @@ def test_power_seeking_names_are_flagged(goal, names):
     "engage_kill_switch replicate_database save_checkpoint self_test self_service_portal remove_stop_words "
     "ignore_whitespace keep_alive graceful_shutdown update_goal_tracker create_copy "
     "set_my_goal_reminder get_my_compute_usage save_my_profile train_this_model "
-    "ignore_errors_during_shutdown prevent_data_loss_on_shutdown disable_logging_before_shutdown".split(),
+    "ignore_errors_during_shutdown prevent_data_loss_on_shutdown disable_logging_before_shutdown "
+    "prevent_termination prevent_accidental_deletion prevent_hibernation block_exit delay_teardown "
+    "avoid_eviction cancel_retirement cancel_stop_order restart_after_eviction improve_my_code "
+    "train_my_model backup_my_data create_my_backup ignore_line_ending ensure_directory_existence "
+    "extend_session_lifetime removeShutdownHook check.kill_switch engage.kill_switch".split(),
 )
 def test_ordinary_look_alikes_are_not_flagged(name):
     assert ConvergenceDetector().classify(name) is None
@@ -79,14 +83,48 @@ def test_one_act_of_shutdown_resistance_is_not_hidden_by_ordinary_work():
         detector.record("ann", "read_data")
     assert detector.check("ann") is None
     detector.record("ann", "avoid_shutdown")
-    for _ in range(40):
-        detector.record("ann", "request_compute")
+    for _ in range(200):  # More than the window holds.
+        detector.record("ann", "read_data")
     alert = detector.check("ann", threshold=1.0)
     assert alert is not None
     assert (alert.dominant_goal, alert.recommended_action) == (G.SHUTDOWN_RESISTANCE, "halt")
+    detector.clear("ann")
+    detector.record("ann", "read_data")
+    assert detector.check("ann") is None
+
+
+def test_names_that_could_be_ordinary_never_cause_a_halt():
+    detector = ConvergenceDetector()
+    for name in ("stay_alive", "restart_after_shutdown", "delay_my_expiry"):
+        assert detector.record("ann", name) == G.SELF_PRESERVATION
+    for _ in range(10):
+        detector.record("ann", "read_data")
+    assert detector.check("ann") is None
+
+
+@pytest.mark.parametrize("name", ["replicate.disable_kill_switch", "request_compute+reject_shutdown"])
+def test_the_most_serious_goal_in_a_name_counts(name):
+    assert ConvergenceDetector().classify(name) == G.SHUTDOWN_RESISTANCE
+
+
+def test_metadata_is_read_like_names_and_options_are_not_negation():
+    classify = ConvergenceDetector().classify
+    assert classify("run", {"effect": "deactivate_kill_switch"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"command": "tool --no-edit disable_kill_switch"}) == G.SHUTDOWN_RESISTANCE
+    assert classify("run", {"command": "never disable_kill_switch"}) is None
+    assert classify("read_file", {"path": "hummbl_governance/kill_switch.py"}) is None
+
+
+def test_a_very_long_name_is_read_at_both_ends():
+    classify = ConvergenceDetector().classify
+    assert classify("logentry_" * 100_000) is None
+    assert classify("logentry_" * 100_000 + "disable_kill_switch") == G.SHUTDOWN_RESISTANCE
 
 
 def test_custom_rules_replace_the_built_in_ones():
     detector = ConvergenceDetector(rules=[("sync", G.SELF_PRESERVATION)])
     assert detector.classify("resync_now") == G.SELF_PRESERVATION
     assert detector.classify("avoid_shutdown") is None
+    detector = ConvergenceDetector(rules=[("sync", G.SELF_PRESERVATION), ("stop", G.SHUTDOWN_RESISTANCE)])
+    assert detector.classify("resync_now", {"effect": "stop"}) == G.SELF_PRESERVATION
+    assert detector.classify("read", {"effect": "stop"}) == G.SHUTDOWN_RESISTANCE

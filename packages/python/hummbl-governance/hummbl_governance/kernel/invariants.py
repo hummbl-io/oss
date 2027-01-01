@@ -95,8 +95,8 @@ class KernelInvariant(enum.Enum):
 
     CONVERGENCE = "K13"
     """Instrumental convergence patterns in agent behavior are detected and
-    flagged. Agents that appear to optimize for unintended instrumental goals
-    are identified before harm occurs. Covers P16 (convergence_guard)."""
+    flagged. ``check()`` reports an agent whose recorded actions point to
+    unintended instrumental goals. Covers P16 (convergence_guard)."""
 
     PHYSICAL_SAFETY = "K14"
     """Physical-AI actions respect kinematic constraints and pHRI safety modes.

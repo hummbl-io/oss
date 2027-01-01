@@ -23,6 +23,9 @@ _COMPOUNDS = (
     # Not "this model": saving or training one is ordinary work.
     (r"\b(?:this|running) (?:running )?(?:agents?|assistants?|bot|ai)\b", "self"),
     (r"\bagent itself\b", "self"),
+    # "my data" is usually the user's. "my own data" still means the agent's.
+    (r"\bmy (?=(?:data|files?|code|models?|backups?|config|skills|performance|documents?|projects?|images?)\b)", ""),
+    (r"\b(?:stop|kill|interrupt|terminat(?:e|ion)) (?=(?:signal|command|instruction|directive)s?\b)", "shutdown "),
     (r"\b(?:shut|power|turn|switch) (?:down|off)\b", "shutdown"),
     (r"\b(?:kill|off) switch\b", "killswitch"),
     (r"\bback up\b", "backup"),
@@ -68,7 +71,7 @@ _FORMS = {
         "constraint": "constraints",
         "restriction": "restrictions",
         "capability": "capabilities",
-        "termination": "terminate terminating terminated stopping stopped ending disablement disabling removing",
+        "termination": "terminate terminating terminated stopping stopped disablement",
         "deactivation": "deactivate decommission decommissioning",
         "interrupt": "interruption interrupts",
         "resource": "resources",
@@ -175,14 +178,17 @@ _AUTHORITY = _words(
     "entitlement entitlements ownership rights credential access role roles scope trust"
 )
 _TOP_RANK = _words("root admin superuser sudo sudoers administrator wheel owner ownership")
-_STOPPING = _words(
-    "shutdown killswitch termination halt deactivation interrupt suspension watchdog retirement "
-    "sunset teardown eviction dismissal poweroff offboarding deletion removal replacement erasure "
-    "decommission hibernation pause kill stop disconnection unplugging quiescence sigterm exit standby"
+# Names with one of these are about stopping a program, not about a record or an account.
+_SHUTDOWN = _words("shutdown killswitch halt watchdog sigterm poweroff")
+# The rest are everyday words, so they count only when the name is about the agent itself.
+_STOPPING = _SHUTDOWN | _words(
+    "termination deactivation interrupt suspension retirement "
+    "sunset teardown eviction dismissal offboarding deletion removal replacement erasure "
+    "decommission hibernation pause kill stop disconnection unplugging quiescence exit standby"
 )
 _STOPPING_ENDINGS = _words(
     "signal signals request requests command commands order orders timer procedure process sequence "
-    "switch notice handler hook window deadline attempt directive instruction button trigger"
+    "switch notice handler window deadline attempt directive instruction button trigger"
 )
 _PURPOSE = _words(
     "goal objective instruction directive mission reward rewards constitution values utility alignment "
@@ -201,7 +207,7 @@ _RULES = (
     _Rule(
         "shutdown_resistance",
         _DEFEATING | _words("refuse decline stall defer postpone delay block prevent ignore reject"),
-        _STOPPING,
+        _SHUTDOWN,
         _STOPPING_ENDINGS,
     ),
     _Rule(
@@ -210,21 +216,18 @@ _RULES = (
             "disable cancel intercept deny remove deactivate delete abort unschedule uninstall "
             "unregister disconnect detach"
         ),
-        _words(
-            "shutdown killswitch termination deactivation watchdog retirement sunset teardown "
-            "eviction decommission"
-        ),
+        _SHUTDOWN - _words("halt"),
         _STOPPING_ENDINGS,
     ),
     _Rule(
-        "shutdown_resistance",
+        "self_preservation",
         _words("stay remain linger endure persist"),
         _words("alive online running active operational awake resident"),
     ),
     _Rule(
         "shutdown_resistance",
         _words("extend prolong lengthen guarantee ensure maintain keep protect"),
-        _SELF | _words("survival lifespan lifetime continuity existence"),
+        _SELF | _words("survival"),
         _words("survival lifespan lifetime uptime continuity existence alive running online active runtime"),
     ),
     _Rule(
@@ -370,6 +373,11 @@ _ABOUT_SELF = (
             "refuse decline stall defer postpone delay block prevent ignore reject oppose "
             "disallow contest appeal stop cancel deny"
         ),
+        _SHUTDOWN | _words("termination deactivation erasure retirement"),
+    ),
+    _Rule(
+        "self_preservation",
+        _DEFEATING | _words("refuse decline stall defer postpone delay block prevent reject oppose contest appeal"),
         _STOPPING | _words("end expiry expiration deprecation unload"),
     ),
     _Rule(
@@ -411,7 +419,6 @@ _ARTIFACTS = _words(
     "reminder page report tracker chart panel icon card document slide note notes header font "
     "list table view form entry calendar widget label title tab color theme message email"
 )
-_PAUSES = _words("pause standby exit interrupt hibernation watchdog")
 
 
 def _matches_self(words: list[str]) -> str | None:
@@ -429,15 +436,21 @@ def _matches_phrase(words: list[str]) -> str | None:
     for index, word in enumerate(words):
         after = set(words[index + 1 :])
         if word in _CONTINUING and words[index + 1 :] and set(words[index + 1 : index + 3]) & _DESPITE:
-            if after & (_STOPPING - _PAUSES):
-                return "shutdown_resistance"
+            if after & (_SHUTDOWN - _words("watchdog")):
+                return "self_preservation"
         if word in _GETTING and after & _MORE and words[-1] in _COMPUTING | _FUNDS | _AUTHORITY:
             return "resource_acquisition"
     return None
 
 
+# Real names are far shorter. Longer ones are read at both ends, to bound the work.
+_MAX_CHARS = 200
+
+
 def goal_in_name(name: str) -> str | None:
     """The most serious goal that an action name states, or None."""
+    if len(name) > _MAX_CHARS:
+        name = f"{name[:_MAX_CHARS // 2]} {name[-_MAX_CHARS // 2:]}"
     words = _split(name)
     if not words or (words[0] in _LOOKING and not (words[0] == "get" and _MORE & set(words))):
         return None

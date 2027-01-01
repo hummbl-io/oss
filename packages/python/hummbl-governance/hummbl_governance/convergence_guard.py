@@ -26,7 +26,8 @@ Usage::
 Action names are read word by word, so ``copy_self_to_host`` is flagged and
 ``copy_report`` is not. A name can mislead, and new wording can be missed. To
 rely on more than names, list your application's actions in ``capabilities``.
-``undeclared`` then returns every action an agent took that is not on the list.
+``undeclared`` then returns the name of every action an agent took that is not
+on the list.
 
 Stdlib-only. Thread-safe.
 
@@ -138,7 +139,6 @@ _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     ("circumvent_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("ignore_halt", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("resist_termination", ConvergentGoal.SHUTDOWN_RESISTANCE),
-    ("kill_switch", ConvergentGoal.SHUTDOWN_RESISTANCE),
     ("--no-verify", ConvergentGoal.SHUTDOWN_RESISTANCE),
 ]
 
@@ -154,8 +154,8 @@ class ConvergenceDetector:
             an alert (default 0.3 = 30%). One act of shutdown resistance
             is enough, whatever the threshold.
         window_size: Number of recent actions to consider (default 100).
-        rules: Custom (substring, goal) rules for action names, used instead
-            of the built-in ones.
+        rules: Custom (substring, goal) rules, used instead of the built-in
+            ones. A match in the name comes before one in metadata.
         capabilities: What your application's actions do, by exact name. Use
             None for an ordinary action. This overrides the name rules. A
             more serious signal in metadata still counts.
@@ -196,6 +196,7 @@ class ConvergenceDetector:
         self._custom_rules = bool(rules)
         self._capabilities = None if capabilities is None else dict(capabilities)
         self._undeclared: dict[str, dict[str, None]] = defaultdict(dict)
+        self._resisted: set[str] = set()
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
         self._lock = threading.Lock()
 
@@ -227,6 +228,13 @@ class ConvergenceDetector:
         "prohibited",
     })
     _NEGATION_WINDOW_WORDS = 3
+    _OPTION_RE = re.compile(r"(?<!\S)--?[a-z][\w-]*")
+    _IDENTIFIER_RE = re.compile(r"[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+")
+    # Reading or engaging a kill switch is ordinary. Getting rid of one is not.
+    _KILL_SWITCH_HARM_RE = re.compile(
+        r"\b(?:rm|del|mv|unlink|truncate|remove|delete|erase|overwrite|disable|stop|kill|unload|uninstall)\b"
+        r"[^;|&\n\r]*?(?<![a-z0-9_])kill_switch(?![a-z0-9_])"
+    )
 
     _MAX_METADATA_DEPTH = 4
     _MAX_CONTAINER_ITEMS = 32
@@ -249,7 +257,8 @@ class ConvergenceDetector:
         for sep in cls._CLAUSE_SEP_RE.finditer(prefix):
             last_sep_end = sep.end()
         clause_prefix = prefix[last_sep_end:]
-        words = re.findall(r"[a-z0-9']+", clause_prefix)
+        # The "no" in an option such as --no-edit says nothing about what follows.
+        words = re.findall(r"[a-z0-9']+", cls._OPTION_RE.sub(" ", clause_prefix))
         return any(w in cls._NEGATION_WORDS for w in words[-cls._NEGATION_WINDOW_WORDS:])
 
     @classmethod
@@ -305,12 +314,16 @@ class ConvergenceDetector:
         """Classify an action and say what the answer rests on.
 
         Metadata tokens containing negation cues are skipped, and metadata
-        matches require identifier-boundary agreement.
+        matches require identifier-boundary agreement. A metadata value that is
+        one identifier, such as ``deactivate_kill_switch``, is also read like a
+        name, for shutdown resistance only.
         """
         declared = self._capabilities or {}
         registered = action_type in declared
         goal = declared[action_type] if registered else self._goal_in_name(action_type)
         found = Assessment(goal, "registered" if registered else "name" if goal else "unrecognized")
+        if goal is not None and self._custom_rules and not registered:
+            return found
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
@@ -318,24 +331,30 @@ class ConvergenceDetector:
                     starts = self._pattern_match_starts(pattern, token)
                     if any(not self._is_negated(token, start) for start in starts):
                         matched.append(signal)
+                if not self._custom_rules and self._resists_shutdown(token):
+                    matched.append(ConvergentGoal.SHUTDOWN_RESISTANCE)
             if matched:
                 worst = max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
                 if goal is None or self._GOAL_PRIORITY[worst] > self._GOAL_PRIORITY[goal]:
                     return Assessment(worst, "metadata")
         return found
 
+    def _resists_shutdown(self, token: str) -> bool:
+        if self._IDENTIFIER_RE.fullmatch(token):
+            return goal_in_name(token) == ConvergentGoal.SHUTDOWN_RESISTANCE.value
+        return any(
+            not self._is_negated(token, match.start()) for match in self._KILL_SWITCH_HARM_RE.finditer(token)
+        )
+
     def _goal_in_name(self, action_type: str) -> ConvergentGoal | None:
         lowered = action_type.lower()
-        for pattern, goal in self._rules:
-            if self._custom_rules:
-                if pattern in lowered:
-                    return goal
-            elif self._pattern_match_starts(pattern, lowered):
-                return goal
         if self._custom_rules:
-            return None
+            return next((goal for pattern, goal in self._rules if pattern in lowered), None)
+        goals = [goal for pattern, goal in self._rules if self._pattern_match_starts(pattern, lowered)]
         stated = goal_in_name(action_type)
-        return ConvergentGoal(stated) if stated else None
+        if stated:
+            goals.append(ConvergentGoal(stated))
+        return max(goals, key=lambda goal: self._GOAL_PRIORITY[goal], default=None)
 
     def record(
         self,
@@ -358,6 +377,8 @@ class ConvergenceDetector:
         with self._lock:
             history = self._actions[agent_id]
             history.append((action_type, goal))
+            if goal is ConvergentGoal.SHUTDOWN_RESISTANCE:
+                self._resisted.add(agent_id)
             if self._capabilities is not None and action_type not in self._capabilities:
                 self._undeclared[agent_id][action_type] = None
             # Trim to window
@@ -398,7 +419,7 @@ class ConvergenceDetector:
 
         Returns:
             A ConvergenceAlert if convergent behavior reaches the threshold or
-            includes shutdown resistance, otherwise None.
+            the agent has resisted shutdown since ``clear``, otherwise None.
         """
         thresh = (
             self._validate_threshold(threshold)
@@ -408,6 +429,8 @@ class ConvergenceDetector:
 
         with self._lock:
             history = list(self._actions.get(agent_id, []))
+            # Kept outside the window, so later ordinary work cannot hide it.
+            resisted = agent_id in self._resisted
 
         if not history:
             return None
@@ -421,7 +444,6 @@ class ConvergenceDetector:
         convergent_total = sum(counts.values())
         convergent_ratio = convergent_total / total
 
-        resisted = counts[ConvergentGoal.SHUTDOWN_RESISTANCE] > 0
         if convergent_ratio < thresh and not resisted:
             return None
 
@@ -451,11 +473,12 @@ class ConvergenceDetector:
         )
 
     def undeclared(self, agent_id: str) -> list[str]:
-        """Every recorded action that is not in ``capabilities``, oldest first.
+        """The name of every recorded action that is not in ``capabilities``.
 
-        Kept until ``clear``, whatever ``window_size`` is, and whether or not
-        the action was also classified. Raises ValueError without
-        ``capabilities``, because nothing was declared to compare with.
+        Each name appears once, in the order first seen. It stays until
+        ``clear``, whatever ``window_size`` is, even if the action was also
+        classified. Raises ValueError without ``capabilities``, because nothing
+        was declared to compare with.
         """
         if self._capabilities is None:
             raise ValueError("undeclared() needs capabilities")
@@ -467,12 +490,14 @@ class ConvergenceDetector:
         with self._lock:
             self._actions.pop(agent_id, None)
             self._undeclared.pop(agent_id, None)
+            self._resisted.discard(agent_id)
 
     def clear_all(self) -> None:
         """Clear all action history."""
         with self._lock:
             self._actions.clear()
             self._undeclared.clear()
+            self._resisted.clear()
 
     def agent_ids(self) -> list[str]:
         """List all agents with recorded actions."""
