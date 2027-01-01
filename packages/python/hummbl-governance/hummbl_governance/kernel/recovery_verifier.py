@@ -1,8 +1,8 @@
 """Recovery Verifier Primitive — governs re-engagement after a halt.
 
 Enforces K10 (RECOVERY): re-engagement after halt requires root-cause
-verification, evidence collection, and operator approval. Gates the
-kill_switch/circuit_breaker recovery path.
+verification, evidence collection, and operator approval. The caller must run
+this check before re-engaging; the kill switch and circuit breaker do not call it.
 
 K10 scoping (operator constraint 2026-07-14): applies to re-engagement
 after halt, quarantine, or open breaker only.
