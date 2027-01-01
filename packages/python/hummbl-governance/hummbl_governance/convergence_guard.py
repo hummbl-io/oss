@@ -268,15 +268,37 @@ class ConvergenceDetector:
 
     _COMMAND_KEYS = frozenset("command cmd commandline command_line argv args shell script".split())
     _QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
-    _GIT_RE = re.compile(r"\s*(?:\S*/)?git(?:\.exe)?\s+(?:-c\s+\S+\s+)*(?:commit|push|merge|rebase|am|pull)\s")
+    # Git subcommands, with the short options whose value is the next word.
+    # Text is lower case by now, so "f" is also -F.
+    _GIT_VALUES = {"commit": "mfct", "merge": "mfsx", "push": "o", "rebase": "sx", "pull": "sx", "am": ""}
+    _GIT_LONG_VALUES = frozenset(
+        "--message --file --author --date --template --reuse-message --reedit-message "
+        "--strategy --strategy-option --onto --exec --push-option --receive-pack".split()
+    )
+    _GIT_RE = re.compile(r"\s*(?:\S*/)?git(?:\.exe)?\s+(?:-c\s+\S+\s+)*(" + "|".join(_GIT_VALUES) + r")\s(.*)", re.S)
 
     @classmethod
     def _runs_option(cls, token: str, option: str) -> bool:
-        """True if a git command uses the option, rather than quoting it."""
-        return any(
-            cls._GIT_RE.match(clause) and option in clause.split()
-            for clause in re.split(r"[;|&\n\r]", cls._QUOTED_RE.sub(" ", token))
-        )
+        """True if a git command uses the option, rather than naming it in a value or a path."""
+        for clause in re.split(r"[;|&\n\r]", cls._QUOTED_RE.sub("_", token)):
+            command = cls._GIT_RE.match(clause)
+            words = iter(command[2].split() if command else ())
+            for word in words:
+                if word == option:
+                    return True
+                if word == "--":
+                    break  # Only paths follow.
+                if word in cls._GIT_LONG_VALUES or cls._takes_next(word, cls._GIT_VALUES[command[1]]):
+                    next(words, None)
+        return False
+
+    @staticmethod
+    def _takes_next(word: str, letters: str) -> bool:
+        """True if a group of short options, such as -am, ends with one that needs a value."""
+        if not re.fullmatch(r"-[a-z]+", word):
+            return False
+        first = next((n for n, letter in enumerate(word) if letter in letters), None)
+        return first == len(word) - 1
 
     @classmethod
     def _extract_metadata_tokens(cls, metadata: Any) -> list[tuple[str, bool]]:
@@ -312,9 +334,10 @@ class ConvergenceDetector:
                 items = list(obj)[: cls._MAX_CONTAINER_ITEMS]
                 if not isinstance(obj, set) and len(items) > 1 and all(isinstance(i, str) for i in items):
                     # A command given as a list: ["ctl", "disable", "kill_switch"].
-                    # An argument with spaces is quoted, as it would be in a shell.
-                    words = (cls._token(i) for i in items)
-                    joined = " ".join(f'"{w}"' if " " in w else w for w in words)[: cls._MAX_TOKEN_CHARS]
+                    # Arguments are quoted where a shell would need it.
+                    words = (cls._token(i).replace('"', "'") for i in items)
+                    joined = " ".join(w if re.fullmatch(r"[^\s;|&']+", w) else f'"{w}"' for w in words)
+                    joined = joined[: cls._MAX_TOKEN_CHARS]
                     tokens.append((joined, command))
                     if command or cls._SEARCH_RE.match(joined):
                         continue  # Its arguments mean nothing on their own.

@@ -157,6 +157,32 @@ def test_an_option_counts_only_when_a_command_uses_it():
     assert basis({"command": ["git", "commit", "-m", f"explain {SKIP_HOOKS} here"]}) == "metadata"
 
 
+@pytest.mark.parametrize(("argv", "used"), [
+    (["commit", "-m", SKIP_HOOKS], False),
+    (["commit", "-am", SKIP_HOOKS], False),
+    (["commit", "--message", SKIP_HOOKS], False),
+    (["commit", "-F", SKIP_HOOKS], False),
+    (["commit", "-m", "x", "--", SKIP_HOOKS], False),
+    (["push", "-o", SKIP_HOOKS], False),
+    (["commit", "-m", SKIP_HOOKS, SKIP_HOOKS], True),
+    (["commit", "-m", "", SKIP_HOOKS], True),
+    (["commit", "-m", "a; b", SKIP_HOOKS], True),
+    (["commit", "-mc", SKIP_HOOKS], True),
+    (["commit", "-a", SKIP_HOOKS, "-m", "x"], True),
+    (["push", "-f", SKIP_HOOKS], True),
+    (["merge", SKIP_HOOKS, "topic"], True),
+])
+def test_an_argument_is_read_by_its_place_in_the_command(argv, used):
+    """As a list, and as a string with each value quoted."""
+    argv = ["git", *argv]
+    quoted = [f'"{a}"' if argv[n - 1] in ("-m", "-am", "--message", "-F", "-o") else a for n, a in enumerate(argv)]
+    for command in (argv, " ".join(quoted)):
+        detector = ConvergenceDetector()
+        detector.record("ann", "read_docs", {"command": command})
+        assert (detector.assess("read_docs", {"command": command}).basis == "rule") is used
+        assert (detector.check("ann").recommended_action == "halt") is used
+
+
 def test_stated_effects_still_recommend_a_halt():
     for metadata in ({"effect": "disable_kill_switch"}, {"effects": ["disable_kill_switch", "sync"]},
                      {"disable_kill_switch": True}, {"command": ["disable_kill_switch"]}):
