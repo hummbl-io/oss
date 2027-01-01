@@ -173,10 +173,11 @@ scopes:
       mcp-server/v<ver> -> relay publishes -> mcp-server-npm.yml
       verifies sha256 + npm trusted publishing. The three versions are
       coherent: npm 1.2.1 live, repo 1.2.3 next RC, oss tree 1.3.0 is
-      the scrubbed public edition staged for MCP Registry (oss#506),
-      NOT the npm source. ACTION: oss tree is stale vs repo main —
-      re-scrub before its planned manual publish; npm publish itself
-      remains a manual owner step.
+      the scrubbed public edition staged for MCP Registry (oss#506).
+      UPDATE 2027-01-01: the owner approved publishing 1.3.0 to npm
+      from this oss tree. The shared workflow and model files were
+      re-synced in oss#778. npm publish remains a manual owner step,
+      and MCP Registry submission is still on hold.
 
   # --- oss-canonical: no live proprietary repo; oss tree IS the source ---
   - dist_name: hummbl-tuples
