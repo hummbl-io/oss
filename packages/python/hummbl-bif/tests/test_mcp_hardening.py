@@ -1,4 +1,4 @@
-"""Regression tests for hummbl-bif mcp_server atomic writes, corrupt JSON, and RPC guards."""
+"""Regression tests for hummbl-bif bif_server atomic writes, corrupt JSON, and RPC guards."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-import mcp_server as srv
+import bif_server as srv
 
 
 def test_save_and_load_session_atomic_fsync_and_corrupt_json_resilience(

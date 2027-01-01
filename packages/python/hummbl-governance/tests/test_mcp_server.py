@@ -18,13 +18,12 @@ from pathlib import Path
 import pytest
 
 # ---------------------------------------------------------------------------
-# Path setup so we can import the top-level mcp_server module
+# Path setup so tests run from a source checkout
 # ---------------------------------------------------------------------------
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-import mcp_server  # noqa: E402
-from hummbl_governance import KillSwitchMode  # noqa: E402
+from hummbl_governance import KillSwitchMode, mcp_server  # noqa: E402
 from .kill_switch_helpers import operator_switch, release  # noqa: E402
 
 

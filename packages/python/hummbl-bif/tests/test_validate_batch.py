@@ -1,6 +1,6 @@
 """Tests for bif_validate_batch tool."""
 
-from mcp_server import tool_bif_validate_batch
+from bif_server import tool_bif_validate_batch
 
 # A well-formed batch that should pass all checks
 GOOD_BATCH = """# Anthropic API — Core Reference

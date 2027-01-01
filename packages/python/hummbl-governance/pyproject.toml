@@ -40,7 +40,7 @@ primitives = [
 ]
 
 [project.scripts]
-hummbl-governance-mcp = "mcp_server:main"
+hummbl-governance-mcp = "hummbl_governance.mcp_server:main"
 hummbl-compliance-mcp = "mcp_compliance:main"
 hummbl-sandbox-mcp = "mcp_sandbox:main"
 hummbl-identity-mcp = "mcp_identity:main"
@@ -65,7 +65,6 @@ py-modules = [
     "mcp_physical",
     "mcp_reasoning",
     "mcp_sandbox",
-    "mcp_server",
 ]
 
 [tool.setuptools.package-data]

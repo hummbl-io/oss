@@ -2,8 +2,8 @@
 
 import json
 
-import mcp_server
-from mcp_server import tool_bif_start_session
+import bif_server
+from bif_server import tool_bif_start_session
 
 
 class TestStartSession:
@@ -55,12 +55,12 @@ class TestStartSession:
 
     def test_session_file_created(self):
         result = tool_bif_start_session({"domain": "TestDomain"})
-        session_file = mcp_server.SESSIONS_DIR / f"{result['session_id']}.json"
+        session_file = bif_server.SESSIONS_DIR / f"{result['session_id']}.json"
         assert session_file.exists()
 
     def test_session_file_has_correct_content(self):
         result = tool_bif_start_session({"domain": "TestDomain"})
-        session_file = mcp_server.SESSIONS_DIR / f"{result['session_id']}.json"
+        session_file = bif_server.SESSIONS_DIR / f"{result['session_id']}.json"
         session = json.loads(session_file.read_text())
         assert session["domain"] == "TestDomain"
         assert session["completed_batches"] == []

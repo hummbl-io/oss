@@ -16,7 +16,7 @@ import pytest
 MCP_PATH = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(MCP_PATH))
 
-MODULES = ["mcp_server", "mcp_approval", "mcp_compliance", "mcp_sandbox"]
+MODULES = ["hummbl_governance.mcp_server", "mcp_approval", "mcp_compliance", "mcp_sandbox"]
 
 
 @pytest.mark.parametrize("name", MODULES)

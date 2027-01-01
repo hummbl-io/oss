@@ -1,6 +1,6 @@
 """Tests for bif_session_status tool."""
 
-from mcp_server import tool_bif_session_status, tool_bif_start_session
+from bif_server import tool_bif_session_status, tool_bif_start_session
 
 
 class TestSessionStatus:
@@ -65,7 +65,7 @@ class TestSessionStatus:
 
     def test_next_batch_is_none_when_all_done(self):
         """If target_batches=1 and batch 1 is complete, next_batch should be None."""
-        from mcp_server import _load_session, _save_session
+        from bif_server import _load_session, _save_session
 
         created = tool_bif_start_session({"domain": "TestDomain", "target_batches": 1})
         sid = created["session_id"]
@@ -106,18 +106,18 @@ class TestSessionIdPathTraversal:
 
     def test_traversal_does_not_create_file_outside_sessions_dir(self, tmp_path):
         """The rejected path join must never actually be attempted."""
-        import mcp_server
+        import bif_server
 
         canary = tmp_path / "canary.json"
         assert not canary.exists()
         tool_bif_session_status({"session_id": "../canary"})
         assert not canary.exists()
         # also confirm nothing leaked into SESSIONS_DIR itself
-        assert list(mcp_server.SESSIONS_DIR.iterdir()) == []
+        assert list(bif_server.SESSIONS_DIR.iterdir()) == []
 
     def test_valid_uuid_style_session_id_still_works(self):
         """Normal internally-generated session_ids (uuid4()[:8]) must still pass."""
-        from mcp_server import _SESSION_ID_RE
+        from bif_server import _SESSION_ID_RE
 
         created = tool_bif_start_session({"domain": "TestDomain"})
         sid = created["session_id"]

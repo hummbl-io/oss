@@ -101,7 +101,7 @@ mirrors:
     ecosystem: pypi
     canonical_repo: hummbl-io/bif  # internal repo — fleet members only
     canonical_ref: main
-    code_paths: [bif_cli.py, mcp_server.py, tests, examples, templates,
+    code_paths: [bif_cli.py, bif_server.py, mcp_server.py, tests, examples, templates,
                  governance.yml]
     oss_path: packages/python/hummbl-bif
     oss_native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md,

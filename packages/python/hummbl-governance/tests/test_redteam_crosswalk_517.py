@@ -265,7 +265,7 @@ class TestFinding2UninvokedAdmissionAndAuthority:
         # Standalone MCP/API server wiring remains tracked separately:
         server_targets = [
             PACKAGE_ROOT / "api_server.py",
-            PACKAGE_ROOT / "mcp_server.py",
+            PACKAGE_ROOT / "hummbl_governance" / "mcp_server.py",
             PACKAGE_ROOT / "mcp_sandbox.py",
             PACKAGE_ROOT / "mcp_identity.py",
             PACKAGE_ROOT / "mcp_agent_monitor.py",
@@ -351,7 +351,7 @@ class TestFinding2UninvokedAdmissionAndAuthority:
     def test_authority_engine_and_mutation_gate_not_wired_into_mcp_or_api_servers(self) -> None:
         server_files = [
             PACKAGE_ROOT / "api_server.py",
-            PACKAGE_ROOT / "mcp_server.py",
+            PACKAGE_ROOT / "hummbl_governance" / "mcp_server.py",
             PACKAGE_ROOT / "mcp_sandbox.py",
             PACKAGE_ROOT / "mcp_identity.py",
             PACKAGE_ROOT / "mcp_agent_monitor.py",

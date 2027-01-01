@@ -1,6 +1,6 @@
 """Tests for bif_list_templates tool."""
 
-from mcp_server import tool_bif_list_templates
+from bif_server import tool_bif_list_templates
 
 
 class TestListTemplates:

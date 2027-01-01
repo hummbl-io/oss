@@ -34,7 +34,7 @@ scopes:
     edition: sanitized
     license_boundary: "repo LicenseRef-Proprietary -> public MIT OR Apache-2.0"
     status: scoped
-    surface: [bif_cli.py, mcp_server.py, governance.yml, tests/, examples/,
+    surface: [bif_cli.py, bif_server.py, mcp_server.py, governance.yml, tests/, examples/,
               templates/]
     native: [pyproject.toml, OWNERS, PROVENANCE.md, SECURITY.md, README.md,
              CHANGELOG.md, LICENSE, LICENSE-APACHE,
