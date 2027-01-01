@@ -90,6 +90,16 @@ both releases and the provenance gap before the next bus release.
 7. Workflow triggered and completed — `build`, `publish`, and `verify-publish` jobs pass
 8. Verify on PyPI: artifact exists, version matches, "Uploaded using Trusted Publishing? Yes", and PEP 740 provenance resolves (HTTP 200) at `https://pypi.org/integrity/<package>/<version>/<filename>/provenance`
 
+### MCP Registry listing for hummbl-governance
+
+`packages/python/hummbl-governance/server.json` is prepared for the MCP Registry and has
+not been submitted. Do not submit it for 1.6.0: that release lacks the `hummbl-governance`
+command and the README `mcp-name` line, so the listing would be rejected or would not start.
+
+1. Bump both versions in `server.json` with `pyproject.toml`. A test checks that they match.
+2. Publish the release to PyPI and confirm `uvx hummbl-governance@<version>` starts.
+3. Get owner approval, then submit the listing.
+
 ## Workflow-enforced gates
 
 The publish workflow (`publish-pypi.yml`) enforces these checks automatically:
