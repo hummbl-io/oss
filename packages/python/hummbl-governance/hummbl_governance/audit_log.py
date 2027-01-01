@@ -28,6 +28,7 @@ Stdlib-only. Zero third-party dependencies.
 
 from __future__ import annotations
 
+import copy
 import gzip
 import hmac
 import json
@@ -38,6 +39,7 @@ import shutil
 import threading
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from hashlib import sha256
@@ -51,6 +53,55 @@ logger = logging.getLogger(__name__)
 DEFAULT_RETENTION_DAYS = 180
 ROTATION_SIZE_BYTES = 10 * 1024 * 1024  # 10MB
 _SAFE_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_UTC_Z_TIMESTAMP_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$"
+)
+_ISO_FRAC_TIMESTAMP_RE = re.compile(
+    r"^(?P<head>\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2})"
+    r"(?:[.,](?P<frac>\d+))?"
+    r"(?P<tz>Z|z|[+-]\d{2}:?\d{2}(?::?\d{2})?)?$"
+)
+
+
+def _parse_utc_instant(raw: str) -> tuple[datetime, str] | None:
+    """Parse an ISO-8601 timestamp into a comparable ``(utc_second, frac)`` key.
+
+    ``utc_second`` is a UTC-aware ``datetime`` at whole-second granularity and
+    ``frac`` is the fractional digit string with trailing zeros stripped, which
+    compares lexicographically in exact numeric order over ``[0, 1)`` for any
+    fractional precision (including sub-microsecond digits).
+
+    Naive ISO-8601 dates/datetimes are interpreted as UTC for backward
+    compatibility with prefix-style ``since`` filters. Returns ``None`` if
+    ``raw`` cannot be parsed as an ISO-8601 timestamp.
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    match = _ISO_FRAC_TIMESTAMP_RE.fullmatch(raw)
+    if match is not None:
+        head = match.group("head")
+        frac = (match.group("frac") or "").rstrip("0")
+        tz = match.group("tz") or "+00:00"
+        if tz in ("Z", "z"):
+            tz = "+00:00"
+        try:
+            dt = datetime.fromisoformat(f"{head}{tz}").astimezone(timezone.utc)
+        except (ValueError, OverflowError):
+            return None
+        return (dt.replace(microsecond=0), frac)
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    try:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+    except OverflowError:
+        return None
+    frac = f"{dt.microsecond:06d}".rstrip("0")
+    return (dt.replace(microsecond=0), frac)
 
 # Error codes
 E_AUDIT_INCOMPLETE = "E_AUDIT_INCOMPLETE"
@@ -136,6 +187,11 @@ class AuditLog:
         self._entry_index: dict[str, AuditEntry] | None = None
         self._index_lock = threading.RLock()
 
+    @property
+    def has_hmac_key(self) -> bool:
+        """Return True when an HMAC key is configured for signing/verification."""
+        return self._hmac_key is not None
+
     def _get_current_file(self) -> Path:
         """Get current log file path (daily rotation)."""
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -204,6 +260,10 @@ class AuditLog:
         capability_token_id: str | None = None,
         verification_id: str | None = None,
         amendment_of: str | None = None,
+        *,
+        auto_sign: bool = False,
+        entry_id: str | None = None,
+        timestamp: str | None = None,
     ) -> tuple[bool, str | None]:
         """Append entry to audit log.
 
@@ -218,44 +278,96 @@ class AuditLog:
             capability_token_id: Cross-link to authorizing DCT entry.
             verification_id: Cross-link from ATTEST to EVIDENCE entry.
             amendment_of: entry_id of the entry being amended.
+            auto_sign: If True and hmac_key is configured and signature is None,
+                compute and attach the canonical HMAC-SHA256 signature on the
+                constructed AuditEntry before writing.
+            entry_id: Optional caller-supplied entry_id (enables pre-signing
+                AuditLog.canonical_bytes(entry) before calling append()).
+            timestamp: Optional caller-supplied ISO-8601 UTC timestamp (enables
+                pre-signing AuditLog.canonical_bytes(entry) before append()).
 
         Returns:
             Tuple of (success, error_code).
         """
+        if auto_sign and self._hmac_key is None:
+            return False, E_AUDIT_IMMUTABLE
+
+        if timestamp is not None:
+            if (
+                not isinstance(timestamp, str)
+                or not _UTC_Z_TIMESTAMP_RE.fullmatch(timestamp)
+            ):
+                return False, E_AUDIT_INCOMPLETE
+            try:
+                datetime.fromisoformat(timestamp[:-1] + "+00:00")
+            except ValueError:
+                return False, E_AUDIT_INCOMPLETE
+            resolved_timestamp = timestamp
+        else:
+            resolved_timestamp = (
+                datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            )
+
+        if entry_id is not None:
+            if not isinstance(entry_id, str) or not entry_id.strip():
+                return False, E_AUDIT_INCOMPLETE
+            resolved_entry_id = entry_id
+        else:
+            resolved_entry_id = str(uuid.uuid4())
+
+        will_auto_sign = (
+            auto_sign and signature is None and self._hmac_key is not None
+        )
         error = self._validate_append(
-            tuple_type, signature, require_signature, verification_id, amendment_of,
+            tuple_type,
+            signature,
+            False if will_auto_sign else require_signature,
+            verification_id,
+            amendment_of,
         )
         if error:
             return False, error
 
-        entry = AuditEntry(
-            timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            entry_id=str(uuid.uuid4()),
-            intent_id=intent_id,
-            task_id=task_id,
-            tuple_type=tuple_type,
-            tuple_data=tuple_data,
-            signature=signature,
-            contract_id=contract_id,
-            capability_token_id=capability_token_id,
-            verification_id=verification_id,
-            amendment_of=amendment_of,
-        )
+        snapshot_data = copy.deepcopy(tuple_data)
 
-        if self._hmac_key is not None and signature is not None:
-            if not isinstance(signature, str):
-                return False, E_AUDIT_SIGNATURE_INVALID
-            expected = self._compute_signature(entry)
-            if not hmac.compare_digest(
-                expected.encode("utf-8", errors="surrogateescape"),
-                signature.encode("utf-8", errors="surrogateescape"),
-            ):
-                return False, E_AUDIT_SIGNATURE_INVALID
+        with self._lock, self._buffer_lock:
+            if entry_id is not None:
+                if (
+                    any(e.entry_id == resolved_entry_id for e in self._buffer)
+                    or self.query_by_entry_id(resolved_entry_id) is not None
+                ):
+                    return False, E_AUDIT_IMMUTABLE
 
-        if self._enable_async:
-            return self._append_async(entry)
-        else:
-            return self._append_sync(entry)
+            entry = AuditEntry(
+                timestamp=resolved_timestamp,
+                entry_id=resolved_entry_id,
+                intent_id=intent_id,
+                task_id=task_id,
+                tuple_type=tuple_type,
+                tuple_data=snapshot_data,
+                signature=signature,
+                contract_id=contract_id,
+                capability_token_id=capability_token_id,
+                verification_id=verification_id,
+                amendment_of=amendment_of,
+            )
+
+            if will_auto_sign:
+                entry = replace(entry, signature=self._compute_signature(entry))
+            elif self._hmac_key is not None and signature is not None:
+                if not isinstance(signature, str):
+                    return False, E_AUDIT_SIGNATURE_INVALID
+                expected = self._compute_signature(entry)
+                if not hmac.compare_digest(
+                    expected.encode("utf-8", errors="surrogateescape"),
+                    signature.encode("utf-8", errors="surrogateescape"),
+                ):
+                    return False, E_AUDIT_SIGNATURE_INVALID
+
+            if self._enable_async:
+                return self._append_async(entry)
+            else:
+                return self._append_sync(entry)
 
     def _append_sync(self, entry: AuditEntry) -> tuple[bool, str | None]:
         """Synchronous append with atomic write."""
@@ -400,6 +512,7 @@ class AuditLog:
         since: str | None = None,
     ) -> Iterator[AuditEntry]:
         """Internal query implementation."""
+        since_instant = _parse_utc_instant(since) if since else None
         files = sorted(
             self._base_dir.glob(f"{self._file_prefix}-*.jsonl*"), reverse=True
         )
@@ -417,8 +530,16 @@ class AuditLog:
                             continue
                         if tuple_type and entry.tuple_type != tuple_type:
                             continue
-                        if since and entry.timestamp < since:
-                            continue
+                        if since:
+                            if since_instant is not None:
+                                entry_instant = _parse_utc_instant(entry.timestamp)
+                                if entry_instant is not None:
+                                    if entry_instant < since_instant:
+                                        continue
+                                elif entry.timestamp < since:
+                                    continue
+                            elif entry.timestamp < since:
+                                continue
                         yield entry
             except (IOError, OSError):
                 continue
