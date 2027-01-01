@@ -8,6 +8,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Fixed
+- **`hummbl-bus-bridge` reads its options.** The command ignored `--help`, `--port` and
+  `--bind-all` and always started a server on the default port. On Windows it also stopped
+  with `UnicodeEncodeError` when its output was redirected.
+- **The README has a quick start, and the "Unknown bus sender identity" error says what to
+  do.** A new install refused every agent name that was not built in, without explaining how
+  to add one.
 - MCP server stdio encoding: `mcp_server.py` now reconfigures `sys.stdin` and
   `sys.stdout` to UTF-8 at startup. On Windows, these default to the system
   codepage (CP1252), which corrupted non-ASCII JSON-RPC payloads (em-dashes,

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The README's Core API example runs. It used `operator.description` and `operator.id`, which do not exist; the names are `operator.definition` and `operator.code`.
+
 ### Changed
 
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.

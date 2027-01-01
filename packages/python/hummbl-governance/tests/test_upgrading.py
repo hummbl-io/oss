@@ -20,14 +20,21 @@ from hummbl_governance.kernel.doctrine_engine import DoctrineEngine
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = (ROOT / "docs" / "UPGRADING.md").read_text(encoding="utf-8")
-EXAMPLES = re.findall(r"^```python\n(.*?)^```", GUIDE, re.S | re.M)
+SECTIONS = re.split(r"^## ", GUIDE, flags=re.M)[1:]
+EXAMPLES = [
+    pytest.param(code, id=f"{section.splitlines()[0]}-{number}")
+    for section in SECTIONS
+    for number, code in enumerate(re.findall(r"^```python\n(.*?)^```", section, re.S | re.M))
+]
 
 
-def test_both_steps_have_an_example() -> None:
-    assert len(EXAMPLES) == 2
+def test_every_step_has_an_example() -> None:
+    steps = [section for section in SECTIONS if section.startswith("Step ")]
+    assert len(steps) >= 2
+    assert all("```python" in step for step in steps)
 
 
-@pytest.mark.parametrize("code", EXAMPLES, ids=["kernel", "own-engine"])
+@pytest.mark.parametrize("code", EXAMPLES)
 def test_example_runs_twice(code: str, tmp_path: Path) -> None:
     path = os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH", "")]))
     for _ in range(2):  # An existing install already has saved state.

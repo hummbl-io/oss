@@ -40,10 +40,31 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its actions do with `capabilities`. `undeclared()` then returns every action an agent took that
   is not on the list, and `assess()` tells you what an answer rests on. One act of
   shutdown resistance now raises an alert, whatever the threshold.
+- **Agents can no longer approve through `mcp_approval.py`.** The `approval_approve` tool is gone.
+  A person runs `python3 mcp_approval.py approve REQUEST_ID` in their own terminal, with the same
+  `GOVERNANCE_STATE_DIR`. This server ships in the source checkout, not in the PyPI package.
+- **`HumanReviewGate.record_reviewer_decision` raises when an approval is refused.** See Fixed.
 - **The core MCP server is now `hummbl_governance.mcp_server`.** It used to install as a top-level `mcp_server`, a name `hummbl-bif` also installed. With both present, `hummbl-governance-mcp` could start the BIF server, or the `bif` command could fail to start. The `hummbl-governance-mcp` command and source-checkout paths are unchanged. `import mcp_server` from an installed copy no longer works; use `from hummbl_governance import mcp_server`. If you have both installed, upgrade both, then run `pip install --force-reinstall --no-deps hummbl-bif` if its server or command is missing: older versions share one file, and upgrading one can remove it.
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
+- **An agent can no longer approve its own request.** `ApprovalManager.approve` raises
+  `ApprovalNotAuthorizedError` if the reviewer is the requesting agent or has a blank name.
+  HIGH and CRITICAL requests also need a reviewer from the new `reviewers` argument, and that
+  reviewer's credential. Without `reviewers` they can be denied but not approved.
+- **The application decides how risky an action is.** Pass `action_risk` and an agent cannot rate
+  its action lower to avoid approval. Unlisted actions are at least HIGH.
+- **A decision that cannot be saved is not made.** `approve`, `deny`, `cancel` and
+  `request_approval` raise `ApprovalError` and leave the request as it was. They used to log the
+  failure and report success.
+- **Saved decisions that cannot be read are never written over.** `ApprovalManager` raises
+  `ApprovalError` if its state file is damaged or cannot be read. It used to log this and carry on
+  without them, and the next save replaced the file.
+- **The human review gate no longer opens when the approval was refused.** `HumanReviewGate` logged
+  the refusal and recorded `APPROVED` anyway, including after the request had expired.
+- **A decision made in another process is now seen.** Managers sharing a `state_dir` each kept their
+  own copy, so a waiting agent never saw the decision and could write over it. If the folder cannot
+  be opened or locked, `ApprovalManager` now raises `ApprovalError`.
 - **`store_receipt(strict_law=True)` raises `KernelPanic` on a law violation.** It raised
   `TypeError`, so callers handling kernel errors missed it. The receipt was not stored
   in either case.

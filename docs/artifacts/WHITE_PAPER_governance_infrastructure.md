@@ -80,7 +80,7 @@ HUMMBL identifies eight governance primitives that constitute the minimum viable
 | --------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
 | **Kill switch**             | Halts all agent activity in 4 escalating modes                             | That a human can stop the system                  |
 | **Circuit breaker**         | Trips after repeated failures, cuts power to the failing component         | That cascading failures are contained             |
-| **Delegation token**        | HMAC-signed capability token with scope, expiry, chain depth               | That an action was authorized by a specific human |
+| **Delegation token**        | HMAC-signed capability token with scope and expiry                         | That an action was authorized by a specific human |
 | **Coordination bus**        | Append-only message log for agent-to-agent and agent-to-human coordination | That agents coordinated rather than acted alone   |
 | **Receipt chain (KRINEIA)** | SHA-256 hash-chained record of every governance event                      | That the event log has not been tampered with     |
 | **Agent registry**          | Identity registry that rejects unapproved agent identities                 | That the agent who acted is who it claims to be   |
