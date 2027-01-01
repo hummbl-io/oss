@@ -16,7 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `PROMOTE` receipt with a valid signature, issued by an agent with trust tier `OWNER`.
   **Breaking:** a `DoctrineEngine` created without the new `receipt_verifier` argument
   refuses every promotion. Use `Kernel.doctrine`, or pass a verifier. All releases up to
-  1.6.0 are affected.
+  1.6.0 are affected. Upgrade steps are in `docs/UPGRADING.md`.
 
 ### Added
 - **Ask before spending:** `CostGovernor.try_spend(amount, purpose)` refuses an amount that
