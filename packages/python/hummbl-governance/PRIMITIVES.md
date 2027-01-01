@@ -84,7 +84,7 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 | ID | Family | Module | Description | Invariant enforced | Layer |
 |---|---|---|---|---|---|
 | P6 | IA-1 | `identity` | Agent registry with configurable aliases, trust tiers, and canonicalization | K3 (IDENTITY) | Authority |
-| P7 | IA-2 | `delegation` | HMAC-SHA256 or Ed25519 signed capability tokens for agent delegation chains with scope, expiry, chain-depth | K6 (AUTHORITY) | Authority |
+| P7 | IA-2 | `delegation` | HMAC-SHA256 or Ed25519 signed capability tokens with scope and expiry. Delegation depth is tracked separately by DelegationContext (P48) | K6 (AUTHORITY) | Authority |
 
 ### Audit & Compliance (P8-P10)
 
@@ -106,7 +106,7 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 
 | ID | Family | Module | Description | Invariant enforced | Layer |
 |---|---|---|---|---|---|
-| P14 | CO-1 | `coordination_bus` | Append-only TSV message bus with flock locking and HMAC signing | — (infrastructure) | Infrastructure |
+| P14 | CO-1 | `coordination_bus` | Append-only TSV message bus with file locking. Includes helpers to sign and verify messages; the bus does not call them for you | — (infrastructure) | Infrastructure |
 | P15 | CO-2 | `lamport_clock` | Hardened logical clock for causal ordering of distributed agent events | K4 (TEMPORAL) | Evidence |
 | P16 | CO-3 | `convergence_guard` | Detect instrumental convergence patterns in agent behavior | K13 (CONVERGENCE) | Containment |
 
@@ -148,8 +148,8 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 |---|---|---|---|---|---|---|
 | P27 | CanonRegistry | Governs promotion from draft to canonical status. 6 levels: draft, reviewed, validated, adopted, canonical, deprecated | D5 | `kernel/canon_registry.py` | `canon_registry.schema.json` | ✅ Implemented |
 | P28 | Rollback | Enforces reversibility: every governed action declares a rollback path or is marked irreversible with risk acceptance | K9 | `kernel/rollback.py` | `rollback.schema.json` | ✅ Implemented; Kernel API exposed (mandatory at call sites that invoke `validate_rollback()`) |
-| P29 | RecoveryVerifier | Gates re-engagement after halt with root-cause verification, evidence, and operator approval | K10 | `kernel/recovery_verifier.py` | `recovery_verifier.schema.json` | ✅ Implemented; Kernel API exposed (mandatory at call sites that invoke `validate_recovery()`) |
-| P30 | ReceiptIntegrityMonitor | Detects receipt sequence gaps, hash chain breaks, retroactive insertion, and invalid signatures. Raises KernelPanic | K11 | `kernel/receipt_integrity_monitor.py` | `receipt_integrity_monitor.schema.json` | ✅ Implemented; Kernel API exposed (mandatory at call sites that invoke `check_receipt_integrity()`) |
+| P29 | RecoveryVerifier | Checks a recovery record for root cause, evidence and operator approval when your application calls it. The kill switch does not call it | K10 | `kernel/recovery_verifier.py` | `recovery_verifier.schema.json` | ✅ Implemented; Kernel API exposed (mandatory at call sites that invoke `validate_recovery()`) |
+| P30 | ReceiptIntegrityMonitor | Detects receipt sequence gaps, hash chain breaks and out-of-order timestamps. ReceiptEngine verifies signatures. Gaps and breaks raise KernelPanic; timestamps are only reported | K11 | `kernel/receipt_integrity_monitor.py` | `receipt_integrity_monitor.schema.json` | ✅ Implemented; Kernel API exposed (mandatory at call sites that invoke `check_receipt_integrity()`) |
 | P31 | Contestability | Allows affected parties to flag AI-mediated decisions for human review, suspending effects until review completes | D6 | `kernel/contestability.py` | `contestability.schema.json` | ✅ Implemented |
 | P34 | AuthoritySweeper | Provides callable sweep validation/build/run functions for expired authority grants. Finds expired grants, builds revocation records, validates them. No scheduler integration — callers must invoke `run_sweep()` periodically | K6 | `kernel/authority_sweeper.py` | `authority_sweeper.schema.json` | ✅ Implemented (callable, not scheduled) |
 | P35 | RegulatorExport | Produces compliance evidence in regulator-accepted formats (EU AI Act technical file per Annex IV, EU declaration of conformity per Annex V, GPAI documentation per Annex XI, SOC 2 audit packet, ISO 42001 AIMS evidence, NIST AI RMF evidence package). Wraps ComplianceMapper reports with operator approval (D5), hash-chained integrity, and statutory boundary disclaimers. Closes GAP-E1 and partially GAP-E4 from the 2026-09-04 governance assessment | D5 | `regulator_export.py` | `regulator_export.schema.json` | ✅ Implemented (7 formats, 8 frameworks, 40 tests) |

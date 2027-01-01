@@ -70,6 +70,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from the kill switch alone in that case. `CircuitBreaker.state` is unchanged.
 - **README:** it opens with one working example, every Python example runs, and links work on
   PyPI. The old first example stopped with `ZeroDivisionError`.
+- **Descriptions of P7, P14, P29 and P30 match the code.** They said delegation tokens carry
+  chain depth, the message bus signs messages, a halt cannot be released without a recovery
+  check, and the receipt monitor finds invalid signatures. None of these is true in 1.6.0.
+  The code is unchanged.
 
 ## [1.6.0] — 2026-12-20
 

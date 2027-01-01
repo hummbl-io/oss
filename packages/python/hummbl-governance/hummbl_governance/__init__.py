@@ -10,7 +10,7 @@ Standalone, stdlib-only Python package providing:
 - AuditLog: Append-only JSONL governance audit log with rotation and retention
 - AgentRegistry: Configurable agent identity, aliases, and trust tiers
 - SchemaValidator: Stdlib-only JSON Schema validator (Draft 2020-12 subset)
-- BusWriter: Append-only TSV coordination bus with cross-platform locking and HMAC signing
+- BusWriter: Append-only TSV coordination bus with cross-platform locking and HMAC helpers
 - ComplianceMapper: Map governance traces to 18 compliance frameworks via
   declarative registry (SOC2, GDPR, OWASP Agentic, NIST AI RMF, EU AI Act,
   ISO 27001, ISO 42001, NIST CSF, NIST COSAiS, CoSAI, HIPAA, MAS FEAT,
