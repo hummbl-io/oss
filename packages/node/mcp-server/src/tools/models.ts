@@ -484,6 +484,7 @@ export function registerPublicModelTools(server: McpServer): void {
     "get_related_models",
     {
       title: "Get Related Mental Models",
+      annotations: { readOnlyHint: true },
       description: "Get all models related to a specific model with relationship details",
       inputSchema: z.object({
         code: z.string().describe("Model code (e.g., P1, DE7)"),
@@ -555,6 +556,7 @@ export function registerModelTools(server: McpServer): void {
     "add_relationship",
     {
       title: "Add Model Relationship",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       description: "Add a relationship between two mental models with evidence.",
       inputSchema: z.object({
         source_code: z
@@ -645,6 +647,7 @@ export function registerModelTools(server: McpServer): void {
     "get_recommendation_history",
     {
       title: "Get Recommendation History",
+      annotations: { readOnlyHint: true },
       description:
         "Fetch the caller's past recommendation calls (problems submitted and the model codes that were returned), newest first. Useful for 'what did we explore last time?' and for avoiding re-recommending the same models.",
       inputSchema: z.object({

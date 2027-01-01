@@ -1,8 +1,10 @@
 /**
  * HUMMBL Base120 Mental Models Framework
- * Version: 1.0-beta (Definitive Reference)
- * Validation Date: October 16, 2025
- * Quality Score: 9.2/10
+ * Historical reference label: 1.0-beta (Definitive Reference)
+ * Historical validation date: October 16, 2025
+ * Historical reported quality score: 9.2/10 (not re-evaluated here)
+ * Canonical string alignment: October 1, 2026
+ * Source alignment does not establish updated validation or quality scores.
  */
 
 import type {
@@ -43,7 +45,8 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
       {
         code: "P4",
         name: "Lens Shifting",
-        definition: "Deliberately adopt different interpretive frameworks to reveal hidden aspects",
+        definition:
+          "Deliberately adopt different interpretive frameworks to reveal hidden aspects of a situation",
         priority: 1,
       },
       {
@@ -133,7 +136,7 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
         code: "P18",
         name: "Boundary Object Selection",
         definition:
-          "Choose representations that bridge multiple perspectives while remaining meaningful",
+          "Choose representations that bridge multiple perspectives while remaining meaningful to each",
         priority: 4,
       },
       {
@@ -314,7 +317,8 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
       {
         code: "CO5",
         name: "Emergence",
-        definition: "Recognize higher-order behavior arising from component interactions",
+        definition:
+          "Recognize higher-order behavior arising from component interactions beyond individual properties",
         priority: 2,
       },
       {
@@ -395,7 +399,8 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
       {
         code: "CO18",
         name: "Knowledge Graphing",
-        definition: "Represent information as interconnected entities and relationships",
+        definition:
+          "Represent information as interconnected entities and relationships rather than isolated documents",
         priority: 3,
       },
       {
@@ -677,7 +682,7 @@ export const TRANSFORMATIONS: Record<string, Transformation> = {
   SY: {
     key: "SY",
     name: "Systems",
-    description: "Understand how parts interact, create emergent behavior, and shape dynamics.",
+    description: "Understand systems of systems, coordination, and emergent dynamics.",
     models: [
       {
         code: "SY1",
