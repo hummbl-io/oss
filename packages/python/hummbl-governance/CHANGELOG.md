@@ -26,10 +26,24 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Agents can no longer approve through `mcp_approval.py`.** The `approval_approve` tool is gone.
+  A person runs `python3 mcp_approval.py approve REQUEST_ID` in their own terminal, with the same
+  `GOVERNANCE_STATE_DIR`. This server ships in the source checkout, not in the PyPI package.
+- **`HumanReviewGate.record_reviewer_decision` raises when an approval is refused.** See Fixed.
 - **The core MCP server is now `hummbl_governance.mcp_server`.** It used to install as a top-level `mcp_server`, a name `hummbl-bif` also installed. With both present, `hummbl-governance-mcp` could start the BIF server, or the `bif` command could fail to start. The `hummbl-governance-mcp` command and source-checkout paths are unchanged. `import mcp_server` from an installed copy no longer works; use `from hummbl_governance import mcp_server`. If you have both installed, upgrade both, then run `pip install --force-reinstall --no-deps hummbl-bif` if its server or command is missing: older versions share one file, and upgrading one can remove it.
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
+- **An agent can no longer approve its own request.** `ApprovalManager.approve` raises
+  `ApprovalNotAuthorizedError` if the reviewer is the requesting agent or has a blank name.
+  Names are only text, so an agent can still type a different one. To prevent that, pass the new
+  `reviewers` argument: `approve` then needs the named reviewer's credential. An action the agent
+  rates below the approval threshold still needs no approval.
+- **The human review gate no longer opens when the approval was refused.** `HumanReviewGate` logged
+  the refusal and recorded `APPROVED` anyway, including after the request had expired.
+- **A decision made in another process is now seen.** Managers sharing a `state_dir` each kept their
+  own copy, so a waiting agent never saw the decision and could write over it. If the folder cannot
+  be opened or locked, `ApprovalManager` now raises `ApprovalError`.
 - **Usage recorded with another timezone counts toward the right day:** `record_usage` filed
   a timestamp under its local date, while the budget is checked by UTC day, so spending near
   midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a

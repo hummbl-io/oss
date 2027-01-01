@@ -7,13 +7,20 @@
 """MCP Server for HITL Approvals.
 
 Exposes the ApprovalManager primitive as MCP tools via stdio JSON-RPC,
-enabling any MCP-compatible AI agent to request, check, approve, and deny
-human-in-the-loop approval requests.
+enabling any MCP-compatible AI agent to request, check, deny and cancel
+human-in-the-loop approval requests. Agents cannot approve: a person does that
+in their own terminal, with the same GOVERNANCE_STATE_DIR as the server.
 
 Zero third-party dependencies. Uses only Python stdlib + hummbl_governance.
 
 Usage:
-    python3 mcp_approval.py
+    python3 mcp_approval.py                        # the server, for agents
+    python3 mcp_approval.py approve REQUEST_ID     # for a person
+    python3 mcp_approval.py deny REQUEST_ID        # for a person
+
+The approve command needs an interactive terminal, which stops an agent's
+ordinary tool calls. It is not a sandbox: an agent that can write to
+GOVERNANCE_STATE_DIR can change a decision, so keep that folder out of its reach.
 
 Configure in Claude Code settings.json:
     {
@@ -48,7 +55,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from hummbl_governance import ApprovalManager, RiskLevel
+from hummbl_governance import ApprovalError, ApprovalManager, RiskLevel
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -130,19 +137,6 @@ TOOLS = [
                 "request_id": {"type": "string", "description": "Approval request ID"},
             },
             "required": ["request_id"],
-        },
-    },
-    {
-        "name": "approval_approve",
-        "description": "Approve a pending approval request. Requires reviewer identity.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "request_id": {"type": "string", "description": "Approval request ID"},
-                "decided_by": {"type": "string", "description": "Reviewer identity"},
-                "reason": {"type": "string", "description": "Reason for approval"},
-            },
-            "required": ["request_id", "decided_by"],
         },
     },
     {
@@ -261,9 +255,12 @@ def _handle_check_status(args: dict) -> dict:
 
 
 def _handle_approve(args: dict) -> dict:
-    mgr = _get_manager()
-    req = mgr.approve(args["request_id"], decided_by=args["decided_by"], reason=args.get("reason"))
-    return req.to_dict()
+    # No longer listed. Answer older clients instead of "Unknown tool".
+    return {
+        "error": "Agents cannot approve requests. A person can run: "
+        "python3 mcp_approval.py approve REQUEST_ID",
+        "error_type": "ApprovalNotAuthorizedError",
+    }
 
 
 def _handle_deny(args: dict) -> dict:
@@ -406,5 +403,44 @@ def main():
             send_error(msg_id, -32603, f"Internal error: {e}")
 
 
+# ---------------------------------------------------------------------------
+# Command for the person who decides
+# ---------------------------------------------------------------------------
+def review(argv: list[str]) -> int:
+    """Show one request and record a person's decision. Returns an exit code."""
+    if len(argv) != 2 or argv[0] not in ("approve", "deny"):
+        print("Usage: python3 mcp_approval.py approve|deny REQUEST_ID", file=sys.stderr)
+        return 2
+    if not sys.stdin.isatty():
+        print("A person must run this in an interactive terminal.", file=sys.stderr)
+        return 2
+    decision, request_id = argv
+    mgr = _get_manager()
+    try:
+        req = mgr.get_request(request_id)
+        # repr() shows control characters as text, so a request can't redraw the screen.
+        for label, value in (
+            ("Agent", req.agent_id),
+            ("Action", req.action),
+            ("Arguments", req.action_args),
+            ("Risk", req.risk_level.name),
+            ("Reason", req.justification),
+            ("Status", req.status.name),
+        ):
+            print(f"{label + ':':<11}{value!r}")
+        name = input("Your name: ")
+        if input(f"Type {decision} to confirm: ").strip().lower() != decision:
+            print("Nothing was changed.")
+            return 1
+        decide = mgr.approve if decision == "approve" else mgr.deny
+        print(f"Recorded: {decide(request_id, decided_by=name).status.name}")
+        return 0
+    except (ApprovalError, EOFError) as exc:
+        print(f"Nothing was changed. {exc}", file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit(review(sys.argv[1:]))
     main()

@@ -66,6 +66,7 @@ from hummbl_governance.approval import (
     ApprovalExpiredError,
     ApprovalNotFoundError,
     ApprovalAlreadyDecidedError,
+    ApprovalNotAuthorizedError,
 )
 from hummbl_governance._types import ApprovalStatus, RiskLevel, ApprovalRequest
 from hummbl_governance.transition_receipt import (
@@ -381,6 +382,7 @@ __all__ = [
     "ApprovalExpiredError",
     "ApprovalNotFoundError",
     "ApprovalAlreadyDecidedError",
+    "ApprovalNotAuthorizedError",
     "ToolTransitionReceipt",
     "build_tool_transition_receipt",
     "verify_tool_transition_receipt",

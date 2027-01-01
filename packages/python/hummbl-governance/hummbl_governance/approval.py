@@ -19,6 +19,12 @@ Features:
     - Audit-log integration (emits governance events on every state change)
     - Thread-safe (RLock)
 
+Who may approve:
+    An agent cannot approve its own request. Names are only text, though, and an
+    agent can type another one. To prove that a reviewer decided, pass
+    ``reviewers`` and keep each reviewer's credential away from agents. This is
+    not a sandbox: code that can write to ``state_dir`` can change a decision.
+
 Usage:
     from hummbl_governance import ApprovalManager, RiskLevel
 
@@ -54,15 +60,22 @@ import smtplib
 import ssl
 import threading
 import time
+import unicodedata
 import uuid
 import warnings
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable, Iterator
 from urllib import request as urlrequest
 from urllib.error import URLError
 
+from hummbl_governance._file_lock import acquire_file_lock, release_file_lock
 from hummbl_governance._types import ApprovalRequest, ApprovalStatus, RiskLevel
+from hummbl_governance.kill_switch import (
+    KillSwitchAuthorizationError,
+    OperatorReleaseAuthority,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +112,17 @@ class ApprovalAlreadyDecidedError(ApprovalError):
         )
 
 
+class ApprovalNotAuthorizedError(ApprovalError):
+    """Raised when the person or agent approving is not allowed to."""
+
+
+def _plain_name(name: str) -> str:
+    """Fold case, spacing, width and invisible characters, so "ann" is " ANN "."""
+    text = unicodedata.normalize("NFKC", name).casefold()
+    visible = "".join(c for c in text if unicodedata.category(c) not in ("Cf", "Cc"))
+    return " ".join(visible.split())
+
+
 # Risk-level ordering for policy comparisons.
 _RISK_ORDER = {
     RiskLevel.LOW: 0,
@@ -123,6 +147,10 @@ class ApprovalManager:
             0 disables background expiration (use expire_stale() manually).
         default_timeout: Default approval timeout in seconds if not specified
             per-request. None means no expiry.
+        reviewers: Who may approve, each with a credential verifier (see
+            ``OperatorReleaseAuthority.create_verifier``). When set, ``approve``
+            needs that reviewer's credential. None accepts any name except the
+            requesting agent's.
 
     Examples:
         >>> mgr = ApprovalManager()
@@ -159,8 +187,12 @@ class ApprovalManager:
         audit_log: Any | None = None,
         auto_expire_interval: int = 0,
         default_timeout: float | None = None,
+        reviewers: Iterable[OperatorReleaseAuthority] | None = None,
     ):
         self._requests: dict[str, ApprovalRequest] = {}
+        self._reviewers = None if reviewers is None else {r.operator_id: r for r in reviewers}
+        self._share_depth = 0
+        self._seen_state: tuple[int, int, int] | None = None
         self._state_dir = state_dir
         self._webhook_url = webhook_url
         self._slack_webhook_url = slack_webhook_url
@@ -239,13 +271,13 @@ class ApprovalManager:
             metadata=metadata or {},
         )
 
-        with self._lock:
+        with self._shared():
             self._requests[request.request_id] = request
             self._persist()
 
         # Notify outside the lock to avoid blocking on network I/O.
         channels = self._notify(request)
-        with self._lock:
+        with self._shared():
             request.notification_channels = channels
             self._persist()
 
@@ -264,13 +296,16 @@ class ApprovalManager:
         request_id: str,
         decided_by: str,
         reason: str | None = None,
+        credential: str | None = None,
     ) -> ApprovalRequest:
         """Approve a pending request.
 
         Args:
             request_id: The request to approve.
-            decided_by: Reviewer identity.
+            decided_by: Reviewer identity. Cannot be the requesting agent.
             reason: Optional reason for approval.
+            credential: The reviewer's credential. Needed when the manager was
+                given ``reviewers``.
 
         Returns:
             Updated ApprovalRequest.
@@ -279,7 +314,10 @@ class ApprovalManager:
             ApprovalNotFoundError: If request_id is unknown.
             ApprovalExpiredError: If the request has expired.
             ApprovalAlreadyDecidedError: If the request is already terminal.
+            ApprovalNotAuthorizedError: If the requesting agent, a blank name,
+                or a reviewer without a valid credential tries to approve.
         """
+        self._check_reviewer(request_id, decided_by, credential)
         return self._decide(
             request_id, ApprovalStatus.APPROVED, decided_by, reason
         )
@@ -345,7 +383,7 @@ class ApprovalManager:
         Raises:
             ApprovalNotFoundError: If request_id is unknown.
         """
-        with self._lock:
+        with self._shared():
             req = self._requests.get(request_id)
             if req is None:
                 raise ApprovalNotFoundError(request_id)
@@ -365,7 +403,7 @@ class ApprovalManager:
         Raises:
             ApprovalNotFoundError: If request_id is unknown.
         """
-        with self._lock:
+        with self._shared():
             req = self._requests.get(request_id)
             if req is None:
                 raise ApprovalNotFoundError(request_id)
@@ -403,7 +441,7 @@ class ApprovalManager:
 
     def list_pending(self) -> list[dict[str, Any]]:
         """List all pending approval requests (auto-expires stale first)."""
-        with self._lock:
+        with self._shared():
             self.expire_stale()
             return [
                 req.to_dict()
@@ -413,7 +451,7 @@ class ApprovalManager:
 
     def list_all(self, limit: int | None = None) -> list[dict[str, Any]]:
         """List all requests (newest first)."""
-        with self._lock:
+        with self._shared():
             reqs = sorted(
                 self._requests.values(),
                 key=lambda r: r.created_at,
@@ -431,7 +469,7 @@ class ApprovalManager:
         """
         now = datetime.now(timezone.utc)
         expired_count = 0
-        with self._lock:
+        with self._shared():
             for req in self._requests.values():
                 if req.is_pending and req.expires_at is not None:
                     try:
@@ -453,7 +491,7 @@ class ApprovalManager:
 
     def get_stats(self) -> dict[str, Any]:
         """Get aggregate statistics."""
-        with self._lock:
+        with self._shared():
             total = len(self._requests)
             by_status: dict[str, int] = {}
             by_risk: dict[str, int] = {}
@@ -702,6 +740,33 @@ class ApprovalManager:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _check_reviewer(
+        self, request_id: str, decided_by: str, credential: str | None
+    ) -> None:
+        """Refuse an approval from the requesting agent or an unproven reviewer."""
+        with self._shared():
+            request = self._requests.get(request_id)
+        if request is None:
+            raise ApprovalNotFoundError(request_id)
+        agent_id = request.agent_id
+        refusal = None
+        if not isinstance(decided_by, str) or not _plain_name(decided_by):
+            refusal = "A reviewer name is required"
+        elif _plain_name(decided_by) == _plain_name(str(agent_id)):
+            refusal = f"{agent_id} cannot approve its own request"
+        elif self._reviewers is not None:
+            reviewer = self._reviewers.get(decided_by)
+            try:
+                if reviewer is None:
+                    refusal = f"{decided_by} is not a configured reviewer"
+                else:
+                    reviewer.authenticate(credential)
+            except KillSwitchAuthorizationError:
+                refusal = f"The credential for {decided_by} is missing or wrong"
+        if refusal:
+            logger.warning("Approval refused: request=%s %s", request_id, refusal)
+            raise ApprovalNotAuthorizedError(refusal, request_id)
+
     def _decide(
         self,
         request_id: str,
@@ -710,7 +775,7 @@ class ApprovalManager:
         reason: str | None,
     ) -> ApprovalRequest:
         """Apply a decision to a request (shared by approve/deny/cancel)."""
-        with self._lock:
+        with self._shared():
             req = self._requests.get(request_id)
             if req is None:
                 raise ApprovalNotFoundError(request_id)
@@ -785,6 +850,44 @@ class ApprovalManager:
     # Persistence
     # ------------------------------------------------------------------
 
+    @contextmanager
+    def _shared(self) -> Iterator[None]:
+        """Work on the newest saved state, one process at a time.
+
+        A reviewer often decides in another process. Without this, each process
+        would keep its own copy and could write over the other's decision.
+        """
+        with self._lock:
+            if self._state_dir is None or self._share_depth:
+                yield
+                return
+            try:
+                self._state_dir.mkdir(parents=True, exist_ok=True)
+                handle = (self._state_dir / ".approval.lock").open("a+b")
+            except OSError as exc:
+                raise ApprovalError(f"Cannot open the approval state: {exc}") from exc
+            with handle:
+                try:
+                    acquire_file_lock(handle)
+                except OSError as exc:
+                    raise ApprovalError(f"Cannot lock the approval state: {exc}") from exc
+                self._share_depth += 1
+                try:
+                    if self._state_stamp() != self._seen_state:
+                        self._load_from_disk()
+                    yield
+                finally:
+                    self._share_depth -= 1
+                    release_file_lock(handle)
+
+    def _state_stamp(self) -> tuple[int, int, int] | None:
+        """Changes whenever a process replaces the state file."""
+        try:
+            stat = self._state_file().stat()
+        except OSError:
+            return None
+        return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
     def _state_file(self) -> Path:
         return self._state_dir / "approval_state.json"  # type: ignore[union-attr]
 
@@ -804,6 +907,7 @@ class ApprovalManager:
                 f.flush()
                 os.fsync(f.fileno())
             tmp.replace(self._state_file())
+            self._seen_state = self._state_stamp()
             try:
                 self._state_file().chmod(0o600)
             except OSError:
@@ -818,6 +922,7 @@ class ApprovalManager:
         path = self._state_file()
         if not path.exists():
             return
+        self._seen_state = self._state_stamp()
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
@@ -833,7 +938,12 @@ class ApprovalManager:
                     logger.warning("Skipping non-object approval request record")
                     continue
                 req = ApprovalRequest.from_dict(req_data)
-                self._requests[req.request_id] = req
+                known = self._requests.get(req.request_id)
+                if known is None:
+                    self._requests[req.request_id] = req
+                elif known.is_pending:
+                    # Update in place: callers may hold this request.
+                    vars(known).update(vars(req))
             logger.info("Loaded %d approval requests from disk", len(self._requests))
         except (json.JSONDecodeError, KeyError, TypeError, ValueError, OSError) as e:
             logger.error("Approval state file corrupt: %s", e)
