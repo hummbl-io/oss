@@ -35,13 +35,13 @@ Environment variables:
                             cap if that is lower)
     GOVERNANCE_HARD_CAP   - Daily USD; DENY starts here (default: 100)
 
-A blank cap counts as not set. The server does not start if a cap is not a number, is negative, or the soft cap is
-above the hard cap. Caps are read from the environment only: no tool can change them.
+A blank cap counts as not set. Write caps as plain dollars, such as 5 or 12.50. The server does not start on any other
+form, or if the soft cap is above the hard cap. Caps are read from the environment only: no tool can change them.
 """
 
 import json
-import math
 import os
+import re
 import sys
 import tempfile
 import traceback
@@ -105,13 +105,10 @@ def _read_cap(name):
     raw = os.environ.get(name, "").strip()
     if not raw:
         return None
-    try:
-        value = float(raw)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value) or value < 0:
-        raise ValueError(f"{name} must be a number of US dollars, 0 or more, such as 5 or 12.50. Got {raw!r}")
-    return value
+    # Plain digits only: float() also accepts forms such as "1_0", "1e3" and "-1e-999".
+    if not re.fullmatch(r"[0-9]{1,12}(\.[0-9]{1,2})?", raw):
+        raise ValueError(f"{name} must be a plain number of US dollars, such as 5 or 12.50. Got {raw!r}")
+    return float(raw)
 
 
 def get_budget_caps():

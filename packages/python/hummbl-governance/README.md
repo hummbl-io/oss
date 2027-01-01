@@ -449,7 +449,8 @@ hummbl-governance ships three [Model Context Protocol](https://modelcontextproto
 - `GOVERNANCE_SOFT_CAP` returns `WARN` from 80% of this amount. The default is 50, or the hard
   cap if that is lower.
 
-A blank value counts as not set. The server will not start if a value is invalid. An agent
+Write plain dollars, such as `5` or `12.50`. A blank value counts as not set. The server will
+not start on any other form, or if the soft cap is above the hard cap. An agent
 cannot change the limit with a tool, but it still has to record each cost and stop at `DENY`.
 
 **9 tools:** `governance_status`, `kill_switch_status`, `kill_switch_engage`, `circuit_breaker_status`, `cost_budget_check`, `cost_record_usage`, `audit_query`, `compliance_report`, `health_check`

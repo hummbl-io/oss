@@ -36,6 +36,7 @@ def _no_caps_set(monkeypatch: pytest.MonkeyPatch) -> None:
         ({HARD: "5"}, (5.0, 5.0)),
         ({HARD: "500"}, (50.0, 500.0)),
         ({HARD: "0"}, (0.0, 0.0)),
+        ({SOFT: "0.5", HARD: " 0.50 "}, (0.5, 0.5)),
     ],
 )
 def test_caps(env: dict[str, str], expected: tuple[float, float], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -44,7 +45,10 @@ def test_caps(env: dict[str, str], expected: tuple[float, float], monkeypatch: p
     assert mcp_server.get_budget_caps() == expected
 
 
-@pytest.mark.parametrize("value", ["five", "$5", "-1", "nan", "inf", "1e999"])
+@pytest.mark.parametrize("value", [
+    "five", "$5", "-1", "nan", "inf", "1e999", "1_0", "1e3", "-1e-999",
+    "-0", "+5", ".5", "5.", "0.001", "5,000", "\u0665",
+])
 @pytest.mark.parametrize("name", [SOFT, HARD])
 def test_invalid_cap_is_refused(name: str, value: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(name, value)
@@ -104,7 +108,7 @@ def test_server_does_not_start_with_an_invalid_cap(tmp_path: Path) -> None:
     result = _serve(tmp_path, [("cost_budget_check", {})], **{HARD: "five"})
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "GOVERNANCE_HARD_CAP must be a number" in result.stderr
+    assert "GOVERNANCE_HARD_CAP must be a plain number" in result.stderr
     assert "Traceback" not in result.stderr
 
 
