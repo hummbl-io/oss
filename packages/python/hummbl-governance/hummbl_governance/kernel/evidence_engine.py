@@ -158,6 +158,26 @@ class EvidenceEngine:
         import hashlib
         return hashlib.sha256(claim.lower().strip().encode()).hexdigest()[:16]
 
+    def grade_receipt_claims(self, payload: Any) -> str:
+        """Grade a receipt by its weakest claim.
+
+        Returns "A", "B" or "C", or "UNGRADED" when there are no claims to
+        grade. A claim that cannot be read is graded "C".
+        """
+        claims = payload.get("claims") if isinstance(payload, dict) else None
+        if not claims:
+            return "UNGRADED"
+        if not isinstance(claims, list):
+            return "C"
+        return max(
+            self.grade(
+                claim.get("text", ""), claim.get("sources", []), claim.get("methodology", "")
+            ).average()
+            if isinstance(claim, dict)
+            else "C"
+            for claim in claims
+        )
+
     def validate_receipt_claims(self, payload: dict[str, Any]) -> tuple[bool, list[str]]:
         """Validate all claims in a receipt payload.
 

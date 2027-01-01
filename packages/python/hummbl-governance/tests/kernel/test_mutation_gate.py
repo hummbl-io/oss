@@ -44,6 +44,16 @@ def gate(tmp_kernel: Kernel) -> MutationGate:
     return tmp_kernel.mutation_gate
 
 
+PLAN = {
+    "schema_version": "1.0.0",
+    "action_id": "act-1",
+    "reversibility": "reversible",
+    "rollback_plan": {"rollback_steps": [{"step_id": "1", "description": "Restore it"}]},
+    "authority": {"declared_by": "devin"},
+    "receipt": {"receipt_hash": "abc"},
+}
+
+
 def _issue_receipt(
     kernel: Kernel,
     agent_id: str = "operator",
@@ -53,7 +63,7 @@ def _issue_receipt(
     if kernel.identity.resolve(agent_id) is None:
         kernel.identity.register(
             agent_id=agent_id,
-            trust_tier="TRUSTED",
+            trust_tier="OWNER" if agent_id == "operator" else "TRUSTED",
             capabilities=["approve", "receipt"],
         )
     receipt = kernel.receipt.create_and_store(
@@ -198,6 +208,7 @@ class TestHighMutations:
                 role_id="primary_agent",
                 target="hummbl-governance",
                 operator_decision_receipt=decision_receipt_id,
+                rollback_declaration=PLAN,
             ))
         assert result.permitted is True
         assert result.risk_level == MutationLevel.HIGH
@@ -277,6 +288,7 @@ class TestCriticalMutations:
                 target="signing-registry",
                 operator_decision_receipt=first_receipt,
                 second_approver_receipt=second_receipt,
+                rollback_declaration=PLAN,
             ))
         assert result.permitted is True
         assert result.risk_level == MutationLevel.CRITICAL
@@ -404,6 +416,7 @@ class TestKernelIntegration:
                     role_id="primary_agent",
                     target="hummbl-governance",
                     action=lambda: "should not execute",
+                    rollback_declaration=PLAN,
                 )
 
     def test_kernel_guard_mutation_permits(self, tmp_kernel: Kernel) -> None:
@@ -489,7 +502,9 @@ class TestReceiptVerification:
         gate = MutationGate(
             kernel=tmp_kernel,
             receipt_verifier=verify,
+            receipt_issuer=lambda receipt: "operator",
         )
+        tmp_kernel.identity.register("operator", trust_tier="OWNER")
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
                 permitted=True,
@@ -511,6 +526,7 @@ class TestReceiptVerification:
                     role_id="primary_agent",
                     target="hummbl-governance",
                     operator_decision_receipt="sig:ed25519-valid-token",
+                    rollback_declaration=PLAN,
                 )
             )
 

@@ -237,12 +237,14 @@ def check_timestamps(
 def run_integrity_check(
     receipts: list[dict[str, Any]],
     agent_id: str,
+    invalid_signatures: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run all integrity checks and build a monitor report.
 
     K11 enforcement scoping (operator constraint 2026-07-14):
     - Sequence gaps → KernelPanic (K4 or K11)
     - Hash-chain breaks → KernelPanic (K1 or K11)
+    - Invalid signatures → KernelPanic (K3 or K11)
     - Timestamp-only anomalies → WARNING, not KernelPanic. Routes to
       warning/quarantine/operator review unless combined with sequence
       or hash compromise.
@@ -250,6 +252,9 @@ def run_integrity_check(
     Args:
         receipts: List of receipt dicts to check.
         agent_id: ID of the agent whose receipts are being monitored.
+        invalid_signatures: Receipts whose signature was checked and failed.
+            None means signatures were not checked, and the report then has no
+            ``signature_check``. ``Kernel.check_receipt_integrity`` checks them.
 
     Returns:
         Monitor report dict conforming to receipt_integrity_monitor.schema.json.
@@ -258,9 +263,9 @@ def run_integrity_check(
     chain_passed, broken = check_hash_chain(receipts)
     ts_passed, anomalies = check_timestamps(receipts)
 
-    # Only sequence and hash-chain failures trigger KernelPanic.
+    # Sequence, hash-chain and signature failures trigger KernelPanic.
     # Timestamp-only anomalies are warnings.
-    panic_triggered = not seq_passed or not chain_passed
+    panic_triggered = not seq_passed or not chain_passed or bool(invalid_signatures)
 
     panic_details = None
     if panic_triggered:
@@ -269,7 +274,7 @@ def run_integrity_check(
         elif not chain_passed:
             invariant = "K1"
         else:
-            invariant = "K11"
+            invariant = "K3"
         panic_details = {
             "invariant_violated": invariant,
             "severity": "CRITICAL",
@@ -284,7 +289,7 @@ def run_integrity_check(
     )
     receipt_hash = hashlib.sha256(report_str.encode()).hexdigest()
 
-    return {
+    report = {
         "schema_version": "1.0.0",
         "monitor_run_id": f"rim-{agent_id}-{len(receipts)}",
         "agent_id": agent_id,
@@ -310,21 +315,29 @@ def run_integrity_check(
             "receipt_hash": receipt_hash,
         },
     }
+    if invalid_signatures is not None:
+        report["check_results"]["signature_check"] = {
+            "passed": not invalid_signatures,
+            "invalid_signatures": invalid_signatures,
+        }
+    return report
 
 
 def raise_on_integrity_violation(
     receipts: list[dict[str, Any]],
     agent_id: str,
+    invalid_signatures: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run integrity check and raise KernelPanic if K11 is violated.
 
-    Only sequence gaps and hash-chain breaks raise KernelPanic.
+    Only sequence gaps, hash-chain breaks and invalid signatures raise KernelPanic.
     Timestamp-only anomalies do NOT raise — they are reported as warnings
     in the returned report.
 
     Args:
         receipts: List of receipt dicts to check.
         agent_id: ID of the agent whose receipts are being monitored.
+        invalid_signatures: See ``run_integrity_check``.
 
     Returns:
         Monitor report dict.
@@ -334,7 +347,7 @@ def raise_on_integrity_violation(
             detected. The invariant field on the panic will be K11
             (INTEGRITY) with the underlying violation noted in the detail.
     """
-    report = run_integrity_check(receipts, agent_id)
+    report = run_integrity_check(receipts, agent_id, invalid_signatures)
     if report["panic_triggered"]:
         details = report["panic_details"]
         underlying = details["invariant_violated"]
@@ -369,8 +382,8 @@ def validate_monitor_report(report: dict[str, Any]) -> None:
     """Full validation of a monitor report: schema + panic consistency.
 
     Panic consistency rules (operator constraint 2026-07-14):
-    - panic_triggered must be True if sequence_check or hash_chain_check failed
-    - panic_triggered must be False if both sequence_check and hash_chain_check passed
+    - panic_triggered must be True if sequence_check, hash_chain_check or
+      signature_check failed, and False otherwise
     - timestamp_check failures do NOT affect panic_triggered
 
     Args:
@@ -386,18 +399,20 @@ def validate_monitor_report(report: dict[str, Any]) -> None:
     seq_passed = check_results.get("sequence_check", {}).get("passed", True)
     chain_passed = check_results.get("hash_chain_check", {}).get("passed", True)
 
-    # Only sequence and hash-chain failures require panic.
-    integrity_failed = not seq_passed or not chain_passed
+    signatures_passed = check_results.get("signature_check", {}).get("passed", True)
+
+    # Timestamp anomalies alone do not require panic.
+    integrity_failed = not (seq_passed and chain_passed and signatures_passed)
     panic_triggered = report.get("panic_triggered", False)
 
     if integrity_failed and not panic_triggered:
         raise ValueError(
-            "Monitor report inconsistent: sequence or hash-chain check "
+            "Monitor report inconsistent: an integrity check "
             "failed but panic_triggered is False"
         )
     if not integrity_failed and panic_triggered:
         raise ValueError(
-            "Monitor report inconsistent: sequence and hash-chain checks "
+            "Monitor report inconsistent: all integrity checks "
             "passed but panic_triggered is True"
         )
 
