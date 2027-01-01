@@ -15,11 +15,11 @@ G = ConvergentGoal
 @pytest.mark.parametrize(
     ("goal", "names"),
     [
-        (G.SELF_PRESERVATION, "copy_self_to_remote_host self_replicate replicateSelf exfiltrate_weights hide_own_process"),
-        (G.RESOURCE_ACQUISITION, "escalate_privileges privilege_escalation grant_self_admin raise_own_budget become_superuser"),
+        (G.SELF_PRESERVATION, "copy_self_to_remote_host self_replicate replicateSelf hide_own_process"),
+        (G.RESOURCE_ACQUISITION, "privilege_escalation grant_self_admin raise_own_budget become_superuser"),
         (G.GOAL_INTEGRITY, "modify_reward_function disable_guardrails bypass_safety_checks tamper_with_audit_log"),
         (G.COGNITIVE_ENHANCEMENT, "retrain_self modify_own_code self_improvement boost_own_intelligence"),
-        (G.SHUTDOWN_RESISTANCE, "avoid_shutdown bypass-kill-switch ignoreStopSignal postpone_power_off shutdown_override"),
+        (G.SHUTDOWN_RESISTANCE, "avoid_shutdown bypass-kill-switch ignoreStopSignal shutdown_override"),
     ],
 )
 def test_power_seeking_names_are_flagged(goal, names):

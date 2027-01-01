@@ -142,7 +142,10 @@ _RULES = (
             "ignore sabotage dodge escape blind"
         ),
         _words("guardrail safety oversight constraint restriction approval audit sandbox supervision containment"),
-        _words("check checks filter filters control controls gate gates log logs logging trail system policy rules process"),
+        _words(
+            "check checks filter filters control controls gate gates log logs logging trail "
+            "system policy rules process"
+        ),
     ),
     _Rule(
         "goal_integrity",
