@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The README has an install step and a first example that runs. It no longer names files and
+  folders that are not in this repository.
+- `make validate` no longer calls two scripts that are not in this repository, so it can finish.
+
 ## [0.3.0] - 2026-12-24
 
 ### Breaking Changes

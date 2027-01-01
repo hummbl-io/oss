@@ -299,8 +299,8 @@ engine = Engine()
 # Look up an operator by ID
 operator = engine.get("P6")
 print(operator.name)  # → Point-of-View Anchoring
-print(operator.family)  # → P (Perspective)
-print(operator.description)  # → Anchor analysis to a specific viewpoint
+print(operator.family)  # → P
+print(operator.definition)  # → Establish and maintain a consistent reference frame before analysis begins
 
 # Generate an operator-specific prompt for a problem
 prompt = engine.prompt("P6", "How should we price the certification tier?")
@@ -327,16 +327,16 @@ ledger.append(result.to_tuple())
 | `engine.list()` | `list[Operator]` | List all 120 operators |
 | `engine.families()` | `dict` | List the 6 transformation families |
 | `engine.prompt(operator_id, problem)` | `str` | Generate an operator-specific prompt for a problem |
-| `engine.record(operator_id, problem, response, confidence)` | `Result` | Apply an operator and produce a ledger tuple |
+| `engine.record(operator_id, problem, response, confidence)` | `ApplyResult` | Record a result. Call `to_tuple()` on it to add it to a ledger |
 
 ### Operator attributes
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `operator.id` | `str` | The operator code (e.g., `"P6"`) |
+| `operator.code` | `str` | The operator code (e.g., `"P6"`) |
 | `operator.name` | `str` | Human-readable name (e.g., `"Point-of-View Anchoring"`) |
 | `operator.family` | `str` | The transformation family (e.g., `"P"`) |
-| `operator.description` | `str` | What the operator does |
+| `operator.definition` | `str` | What the operator does |
 
 ---
 

@@ -18,11 +18,41 @@ For development:
 
 ```bash
 git clone https://github.com/hummbl-io/oss.git
-cd oss/packages/hummbl
+cd oss/packages/python/hummbl
 pip install -e ".[test]"
 ```
 
 No runtime dependencies are required. The `test` extra installs `pytest>=9,<10`.
+
+## Quick start
+
+Record why a decision was made, step by step, then check that no step is missing:
+
+```python
+from hummbl import ReasoningProtocol, StepType
+from hummbl.protocols import StepSpec
+from hummbl.reasoning import make_step
+
+review = ReasoningProtocol(
+    name="change_review",
+    description="Check a change before shipping it",
+    step_specs=[
+        StepSpec(type=StepType.HYPOTHESIS, name="expectation"),
+        StepSpec(type=StepType.OBSERVATION, name="result"),
+        StepSpec(type=StepType.DECISION, name="decision"),
+    ],
+)
+
+trace = review.create_trace()
+guess = make_step(StepType.HYPOTHESIS, "Caching will halve the response time")
+trace.add_step(guess)
+result = make_step(StepType.OBSERVATION, "Response time fell from 80 ms to 35 ms", parent_id=guess.id)
+trace.add_step(result)
+print(review.validate_trace(trace))  # → ['Missing required steps: decision']
+
+trace.add_step(make_step(StepType.DECISION, "Ship it", parent_id=result.id))
+print(review.validate_trace(trace))  # → []
+```
 
 ## Usage
 

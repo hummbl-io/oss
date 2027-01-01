@@ -59,18 +59,44 @@ Plus three research/experiment families (Layer 1 + 3, no governance overhead):
 - **Nodezero** (4 types): experiment control tuples
 - **Bio** (11 types, experimental): bio-cognitive signal tuples
 
-## Quick Start
+## Install
 
 ```bash
-# Validate all examples against schemas
-make validate
+pip install hummbl-tuples
+```
 
-# Run the test suite
-make test
+## Quick Start
 
-# Run the governance simulation
-make simulate
-python3 test_simulation.py
+Write down what an agent is allowed to do, then link the evidence of what it did:
+
+```python
+from hummbl_tuples import ContractTuple, EvidenceTuple
+
+shared = {"agent": "writer", "intent_id": "intent-1", "task_id": "task-1"}
+
+contract = ContractTuple(
+    tool="delegate",
+    objective="Summarise the report",
+    allowed_tools=["read_file"],
+    outputs=["summary.md"],
+    risk_tier="low",
+    **shared,
+)
+
+evidence = EvidenceTuple(tool="read_file", event="summary_written", **shared)
+evidence = evidence.with_chain(contract.hash)
+
+print(evidence.verify_chain(contract.hash))  # → True
+```
+
+From version 0.3.0, call `contract.validate()` to check that the required fields are filled in.
+
+From a source checkout:
+
+```bash
+python reference_impl/validate_examples.py   # check the examples against the schemas
+make test                                    # run the test suite
+make simulate                                # run the governance simulation
 ```
 
 Requires Python 3.10+. Zero third-party runtime dependencies (stdlib only).
@@ -83,15 +109,13 @@ Canonical versioned taxonomy:
 
 ```
 docs/specs/          Canonical tuple specs (TUPLES_v2 is current)
-schemas/             JSON Schemas for tuple classes (21 core)
-schemas/experimental Bio-governance schemas (11, not yet promoted)
-examples/            Sanitized tuple examples (26 fixtures)
+schemas/             JSON Schemas for tuple classes
+schemas/experimental Schemas not yet promoted
+examples/            Sanitized tuple examples
 hummbl_tuples/       Python reference implementation
   simulation/        Deterministic governance simulation prototype
 reference_impl/      Stdlib-only validators
-comparisons/         Tuple vs adjacent approaches
 research_notes/      Hypotheses, experiments, open questions
-novelty_quest/       Candidate claims, objections, negative results
 adrs/                Architectural decision records (4 ADRs)
 ```
 
@@ -102,7 +126,7 @@ A deterministic rule-based governance simulator exercises the tuple schemas as a
 ```bash
 make simulate                                          # scalar trace summary
 python3 -m hummbl_tuples.simulation --out /tmp/trace.json  # full JSON trace
-python3 test_simulation.py                             # regression assertions
+python3 tests/test_simulation.py                       # regression assertions
 ```
 
 The simulator is bitwise-deterministic under a fixed seed, enabling reproducible parameter sweeps.
