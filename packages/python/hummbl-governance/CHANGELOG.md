@@ -24,8 +24,6 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
-- **README:** it opens with one working example, every Python example runs, and links work on
-  PyPI. The old first example stopped with `ZeroDivisionError`.
 - **Usage recorded with another timezone counts toward the right day:** `record_usage` filed
   a timestamp under its local date, while the budget is checked by UTC day, so spending near
   midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a
@@ -47,6 +45,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `CircuitBreaker.reported_state`. The API's `/score` gives no points for an unused
   breaker, so its maximum is 75 until one is used. `/health` still answers `healthy`
   from the kill switch alone in that case. `CircuitBreaker.state` is unchanged.
+- **README:** it opens with one working example, every Python example runs, and links work on
+  PyPI. The old first example stopped with `ZeroDivisionError`.
 
 ## [1.6.0] — 2026-12-20
 
