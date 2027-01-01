@@ -437,40 +437,104 @@ class TestActionHashParity:
                 assert "input_extractor_error" not in entries[0].tuple_data
                 assert "input_extractor_error" not in entries[1].tuple_data
 
-                # Arity mismatch: classified as signature_error and observable on both events
+                # Arity mismatch: classified as signature_error (redacted, no raw exception text)
                 arity_pre, arity_post = entries[2].tuple_data, entries[3].tuple_data
                 assert arity_pre["action_hash"].startswith("sha256:")
                 assert arity_pre["action_hash"] != receipt.action_hash
-                assert arity_pre["hash_error"].startswith("input_extractor_signature_error: TypeError:")
-                assert arity_pre["input_extractor_error"] == arity_pre["hash_error"]
-                assert arity_post["input_extractor_error"] == arity_pre["hash_error"]
+                assert arity_pre["hash_error"] == "input_extractor_signature_error: TypeError"
+                assert arity_pre["input_extractor_error"] == "input_extractor_signature_error: TypeError"
+                assert arity_post["input_extractor_error"] == "input_extractor_signature_error: TypeError"
                 assert arity_post["outcome"] == "ok"
 
-                # Body TypeError: classified as callback_error (distinct from arity mismatch!)
+                # Body TypeError: classified as callback_error (distinct from arity mismatch, no raw text)
                 type_pre, type_post = entries[4].tuple_data, entries[5].tuple_data
                 assert type_pre["action_hash"] != arity_pre["action_hash"]
-                assert type_pre["hash_error"] == (
-                    "input_extractor_callback_error: TypeError: internal body type failure"
-                )
-                assert type_pre["input_extractor_error"] == type_pre["hash_error"]
-                assert type_post["input_extractor_error"] == type_pre["hash_error"]
+                assert type_pre["hash_error"] == "input_extractor_callback_error: TypeError"
+                assert type_pre["input_extractor_error"] == "input_extractor_callback_error: TypeError"
+                assert type_post["input_extractor_error"] == "input_extractor_callback_error: TypeError"
+                assert "internal body type failure" not in str(type_pre)
+                assert "internal body type failure" not in str(type_post)
                 assert type_post["outcome"] == "ok"
 
-                # Body ValueError: consistent non-blocking fallback + observable error
+                # Body ValueError: consistent non-blocking fallback + redacted class only
                 val_pre, val_post = entries[6].tuple_data, entries[7].tuple_data
-                assert val_pre["hash_error"] == (
-                    "input_extractor_callback_error: ValueError: internal body value failure"
-                )
-                assert val_pre["input_extractor_error"] == val_pre["hash_error"]
-                assert val_post["input_extractor_error"] == val_pre["hash_error"]
+                assert val_pre["hash_error"] == "input_extractor_callback_error: ValueError"
+                assert val_pre["input_extractor_error"] == "input_extractor_callback_error: ValueError"
+                assert val_post["input_extractor_error"] == "input_extractor_callback_error: ValueError"
+                assert "internal body value failure" not in str(val_pre)
+                assert "internal body value failure" not in str(val_post)
                 assert val_post["outcome"] == "ok"
 
-                # Body KeyError: consistent non-blocking fallback + observable error
+                # Body KeyError: consistent non-blocking fallback + redacted class only
                 key_pre, key_post = entries[8].tuple_data, entries[9].tuple_data
-                assert key_pre["hash_error"].startswith("input_extractor_callback_error: KeyError:")
-                assert key_pre["input_extractor_error"] == key_pre["hash_error"]
-                assert key_post["input_extractor_error"] == key_pre["hash_error"]
+                assert key_pre["hash_error"] == "input_extractor_callback_error: KeyError"
+                assert key_pre["input_extractor_error"] == "input_extractor_callback_error: KeyError"
+                assert key_post["input_extractor_error"] == "input_extractor_callback_error: KeyError"
+                assert "missing" not in str(key_pre)
+                assert "missing" not in str(key_post)
                 assert key_post["outcome"] == "ok"
+            finally:
+                log.close()
+
+    def test_input_extractor_failure_omits_raw_input_marker_for_permitted_and_denied_calls(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log = AuditLog(tmpdir, require_signature=False)
+            auditor = ToolCallAuditor(
+                audit_log=log,
+                intent_id="intent-extractor-redact",
+                task_id="task-extractor-redact",
+                capability_fence=CapabilityFence(allowed=["tool:allowed_num"]),
+            )
+            marker = "SENSITIVE_MARKER_98765"
+            try:
+                # 1. Permitted call: ValueError from int(raw) embeds marker in exception text
+                permitted_tool = auditor.wrap(
+                    "allowed_num",
+                    lambda raw: f"ok:{len(raw)}",
+                    input_extractor=lambda raw: {"n": int(raw)},
+                )
+                assert permitted_tool(marker) == f"ok:{len(marker)}"
+
+                # 2. Permitted call: arity mismatch with unexpected kwarg name carrying marker
+                arity_tool = auditor.wrap(
+                    "allowed_num",
+                    lambda **kw: len(kw),
+                    input_extractor=lambda only_one: {"only_one": only_one},
+                )
+                assert arity_tool(**{marker: "val"}) == 1
+
+                # 3. Denied call: CapabilityFence blocks execution, extractor still fails with marker
+                ran = False
+
+                def denied_fn(raw: str) -> str:
+                    nonlocal ran
+                    ran = True
+                    return raw
+
+                denied_tool = auditor.wrap(
+                    "blocked_num",
+                    denied_fn,
+                    capability="tool:blocked_num",
+                    input_extractor=lambda raw: {"n": int(raw)},
+                )
+                try:
+                    denied_tool(marker)
+                    assert False, "Expected CapabilityDenied"
+                except CapabilityDenied:
+                    pass
+                assert ran is False
+
+                entries = list(log.query_by_intent("intent-extractor-redact", tuple_type="SYSTEM"))
+                assert len(entries) == 6
+                for entry in entries:
+                    for field_val in entry.tuple_data.values():
+                        assert marker not in str(field_val)
+                assert entries[0].tuple_data["hash_error"] == "input_extractor_callback_error: ValueError"
+                assert entries[2].tuple_data["hash_error"] == "input_extractor_signature_error: TypeError"
+                assert entries[4].tuple_data["outcome"] == "denied"
+                assert entries[4].tuple_data["hash_error"] == "input_extractor_callback_error: ValueError"
+                assert entries[5].tuple_data["outcome"] == "denied"
+                assert entries[5].tuple_data["input_extractor_error"] == "input_extractor_callback_error: ValueError"
             finally:
                 log.close()
 
@@ -516,12 +580,10 @@ class TestActionHashParity:
                 entries = list(log.query_by_intent("intent-extractor-fence", tuple_type="SYSTEM"))
                 assert len(entries) == 2
                 assert entries[0].tuple_data["outcome"] == "denied"
-                assert entries[0].tuple_data["hash_error"] == (
-                    "input_extractor_callback_error: ValueError: extractor failed"
-                )
-                assert entries[0].tuple_data["input_extractor_error"] == entries[0].tuple_data["hash_error"]
+                assert entries[0].tuple_data["hash_error"] == "input_extractor_callback_error: ValueError"
+                assert entries[0].tuple_data["input_extractor_error"] == "input_extractor_callback_error: ValueError"
                 assert entries[1].tuple_data["outcome"] == "denied"
-                assert entries[1].tuple_data["input_extractor_error"] == entries[0].tuple_data["hash_error"]
+                assert entries[1].tuple_data["input_extractor_error"] == "input_extractor_callback_error: ValueError"
             finally:
                 log.close()
 

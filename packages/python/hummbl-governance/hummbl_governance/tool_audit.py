@@ -82,9 +82,11 @@ class ToolCallAuditor:
                 ``_hash_payload`` fallback semantics): signature/arity mismatches
                 (detected via ``inspect.signature(...).bind``) and exceptions
                 raised inside the extractor body both fall back to a
-                deterministic error-sentinel preimage, record
-                ``input_extractor_error`` and ``hash_error`` on the audit events,
-                and proceed to capability enforcement and tool execution.
+                deterministic error-sentinel preimage, record redacted category
+                and exception class (never raw exception text, which may embed
+                sensitive tool inputs) in ``input_extractor_error`` and
+                ``hash_error`` on the audit events, and proceed to capability
+                enforcement and tool execution.
 
         Returns:
             Callable with identical invocation signature.
@@ -337,8 +339,8 @@ class ToolCallAuditor:
         if sig is not None:
             try:
                 sig.bind(*args, **kwargs)
-            except TypeError as exc:
-                err = f"input_extractor_signature_error: TypeError: {exc}"
+            except TypeError:
+                err = "input_extractor_signature_error: TypeError"
                 return (
                     {
                         "__input_extractor_error__": "signature_mismatch",
@@ -350,7 +352,7 @@ class ToolCallAuditor:
         try:
             return input_extractor(*args, **kwargs), None
         except Exception as exc:
-            err = f"input_extractor_callback_error: {type(exc).__name__}: {exc}"
+            err = f"input_extractor_callback_error: {type(exc).__name__}"
             return (
                 {
                     "__input_extractor_error__": "callback_error",
