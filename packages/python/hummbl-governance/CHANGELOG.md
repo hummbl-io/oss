@@ -33,6 +33,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   timestamp without a timezone is taken to be UTC. Rows written earlier are not changed.
   Daily totals, queries and `cleanup` compare times rather than text, so those earlier
   rows, and times with a fraction of a second, are counted and kept correctly.
+- **The budget check no longer misses a limit reached exactly:** decimal rounding could leave a
+  total just under the limit, so five costs of 0.09 under a 0.45 hard cap did not return `DENY`.
+  The soft cap and its 80% warning had the same gap. `try_spend` already allowed for this.
 - **An in-memory `CostGovernor` keeps working after a failed write.** The failed write left
   its transaction open on the shared connection, which could block later spends.
 - **Circuit breaker ignores results from an earlier period:** a slow call that began

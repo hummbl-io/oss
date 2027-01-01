@@ -70,11 +70,14 @@ def _serve(tmp_path: Path, calls: list[tuple[str, dict]], **env: str) -> subproc
         for i, (n, a) in enumerate(calls)
     ]
     path = os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH", "")]))
+    # A developer's own GOVERNANCE_* settings must not reach the server, or the
+    # spending recorded here would land in their real cost database.
+    inherited = {k: v for k, v in os.environ.items() if not k.upper().startswith("GOVERNANCE_")}
     return subprocess.run(
         [sys.executable, "-m", "hummbl_governance.mcp_server"],
         input="\n".join(lines) + "\n",
         cwd=tmp_path,
-        env={**os.environ, "PYTHONPATH": path, "GOVERNANCE_STATE_DIR": str(tmp_path / "state"), **env},
+        env={**inherited, "PYTHONPATH": path, "GOVERNANCE_STATE_DIR": str(tmp_path / "state"), **env},
         capture_output=True,
         text=True,
         timeout=60,
@@ -102,6 +105,24 @@ def test_setting_only_the_hard_cap_still_warns_first(tmp_path: Path) -> None:
     result = _serve(tmp_path, [("cost_record_usage", usage), ("cost_budget_check", {})], **{HARD: "5"})
     status = json.loads(json.loads(result.stdout.splitlines()[-1])["result"]["content"][0]["text"])
     assert status["decision"] == "WARN"
+
+
+def test_exactly_80_percent_of_a_fractional_cap_warns(tmp_path: Path) -> None:
+    usage = {"provider": "openai", "model": "gpt-4", "tokens_in": 1, "tokens_out": 1, "cost": 4.52}
+    result = _serve(tmp_path, [("cost_record_usage", usage), ("cost_budget_check", {})], **{HARD: "5.65"})
+    status = json.loads(json.loads(result.stdout.splitlines()[-1])["result"]["content"][0]["text"])
+    assert status["decision"] == "WARN"
+
+
+def test_these_tests_leave_the_callers_database_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    theirs = tmp_path / "theirs"
+    monkeypatch.setenv("GOVERNANCE_DB_PATH", str(theirs / "costs.db"))
+    monkeypatch.setenv("GOVERNANCE_AUDIT_DIR", str(theirs / "audit"))
+    theirs.mkdir()
+    usage = {"provider": "openai", "model": "gpt-4", "tokens_in": 1, "tokens_out": 1, "cost": 1.0}
+    assert _serve(tmp_path, [("cost_record_usage", usage)]).returncode == 0
+    assert list(theirs.iterdir()) == []
+    assert (tmp_path / "state" / "costs.db").exists()
 
 
 def test_server_does_not_start_with_an_invalid_cap(tmp_path: Path) -> None:
