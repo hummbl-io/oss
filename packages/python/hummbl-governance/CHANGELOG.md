@@ -20,6 +20,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of the budget. `release_spend(record_id)` returns the amount if the payment fails.
   If the budget alert callback fails, the failure is logged and the decision is still
   returned. The database layout is unchanged.
+- **Set your own budget in the MCP server:** `GOVERNANCE_SOFT_CAP` and `GOVERNANCE_HARD_CAP`
+  set the daily amounts that return `WARN` and `DENY`. They were fixed at 50 and 100 US
+  dollars, which are still the defaults. An invalid value stops the server from starting.
 
 ### Changed
 
@@ -33,6 +36,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   timestamp without a timezone is taken to be UTC. Rows written earlier are not changed.
   Daily totals, queries and `cleanup` compare times rather than text, so those earlier
   rows, and times with a fraction of a second, are counted and kept correctly.
+- **The budget check no longer misses a limit reached exactly:** decimal rounding could leave a
+  total just under the limit, so five costs of 0.09 under a 0.45 hard cap did not return `DENY`.
+  The soft cap and its 80% warning had the same gap. `try_spend` already allowed for this.
 - **An in-memory `CostGovernor` keeps working after a failed write.** The failed write left
   its transaction open on the shared connection, which could block later spends.
 - **Circuit breaker ignores results from an earlier period:** a slow call that began

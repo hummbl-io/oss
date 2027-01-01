@@ -301,3 +301,23 @@ class TestInputValidation:
         gov = CostGovernor(":memory:")
         with pytest.raises(ValueError, match="tokens_out must be a finite non-negative"):
             gov.record_usage("anthropic", "claude-4", 100, math.inf, 0.01)
+
+
+@pytest.mark.parametrize(
+    ("soft", "hard", "cost", "times", "expected"),
+    [
+        (5.65, 5.65, 4.52, 1, "WARN"),  # exactly 80% of the soft cap
+        (5.65, 5.65, 4.51, 1, "ALLOW"),
+        (0.45, None, 0.09, 5, "WARN"),  # five of 0.09 add up to 0.44999999999999996
+        (0.45, 0.45, 0.09, 5, "DENY"),
+        (0.45, 0.45, 0.09, 4, "WARN"),
+    ],
+)
+def test_a_limit_reached_exactly_is_not_missed(soft, hard, cost, times, expected):
+    gov = CostGovernor(":memory:", soft_cap=soft, hard_cap=hard)
+    for _ in range(times):
+        gov.record_usage("openai", "gpt-4", 1, 1, cost)
+    status = gov.check_budget_status()
+    assert status.decision == expected
+    if hard is None:
+        assert "exceeded" in status.rationale

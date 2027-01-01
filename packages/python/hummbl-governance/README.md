@@ -444,12 +444,24 @@ hummbl-governance ships three [Model Context Protocol](https://modelcontextproto
     "hummbl-governance": {
       "command": "hummbl-governance-mcp",
       "env": {
-        "GOVERNANCE_STATE_DIR": "/path/to/state"
+        "GOVERNANCE_STATE_DIR": "/path/to/state",
+        "GOVERNANCE_SOFT_CAP": "4",
+        "GOVERNANCE_HARD_CAP": "5"
       }
     }
   }
 }
 ```
+
+**Set your own limit** (from the next release, not in 1.6.0). Both amounts are US dollars per day:
+
+- `GOVERNANCE_HARD_CAP` returns `DENY` once spending reaches it. The default is 100.
+- `GOVERNANCE_SOFT_CAP` returns `WARN` from 80% of this amount. The default is 50, or the hard
+  cap if that is lower.
+
+Write plain dollars, such as `5` or `12.50`. A blank value counts as not set. The server will
+not start on any other form, or if the soft cap is above the hard cap. An agent
+cannot change the limit with a tool, but it still has to record each cost and stop at `DENY`.
 
 **9 tools:** `governance_status`, `kill_switch_status`, `kill_switch_engage`, `circuit_breaker_status`, `cost_budget_check`, `cost_record_usage`, `audit_query`, `compliance_report`, `health_check`
 

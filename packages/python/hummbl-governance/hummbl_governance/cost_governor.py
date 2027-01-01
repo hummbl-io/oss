@@ -452,14 +452,17 @@ class CostGovernor:
         """Compare current spend against soft/hard caps."""
         current_spend = self.get_daily_spend()
         threshold_percent = 0.0 if self.soft_cap <= 0 else current_spend / self.soft_cap * 100
+        # Rounding, as in try_spend, keeps float noise from missing a limit that
+        # was reached exactly: 4.52 of 5.65 is 80%, but divides to 79.99999999999999.
+        spend = round(current_spend, 9)
 
-        if self.hard_cap is not None and current_spend >= self.hard_cap:
+        if self.hard_cap is not None and spend >= round(self.hard_cap, 9):
             decision = "DENY"
             rationale = f"Daily hard cap ({self.currency} {self.hard_cap:.2f}) exceeded"
-        elif current_spend >= self.soft_cap:
+        elif spend >= round(self.soft_cap, 9):
             decision = "WARN"
             rationale = f"Daily soft cap ({self.currency} {self.soft_cap:.2f}) exceeded"
-        elif threshold_percent >= 80:
+        elif round(threshold_percent, 9) >= 80:
             decision = "WARN"
             rationale = f"Approaching soft cap ({threshold_percent:.1f}% used)"
         else:
