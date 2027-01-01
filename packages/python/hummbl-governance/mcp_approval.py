@@ -61,6 +61,7 @@ Environment variables:
 import getpass
 import json
 import os
+import shlex
 import sys
 import tempfile
 from pathlib import Path
@@ -476,8 +477,15 @@ def _set_reviewer(name: str) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f"APPROVAL_REVIEWER_ID={reviewer.operator_id}")
-    print(f"APPROVAL_REVIEWER_VERIFIER={reviewer.credential_verifier}")
+    # Quoted, because the verifier contains "$", which a shell would replace.
+    for key, value in (
+        ("APPROVAL_REVIEWER_ID", reviewer.operator_id),
+        ("APPROVAL_REVIEWER_VERIFIER", reviewer.credential_verifier),
+    ):
+        if os.name == "nt":  # PowerShell
+            print(f"$env:{key} = '" + value.replace("'", "''") + "'")
+        else:
+            print(f"export {key}={shlex.quote(value)}")
     return 0
 
 

@@ -978,7 +978,7 @@ class ApprovalManager:
             known = self._requests.get(req.request_id)
             if known is None:
                 self._requests[req.request_id] = req
-            elif known.is_pending:
+            elif known.is_pending or not req.is_pending:
                 # Update in place: callers may hold this request.
                 vars(known).update(vars(req))
         self._seen_state = stamp

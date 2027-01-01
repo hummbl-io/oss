@@ -7,8 +7,11 @@
 
 from __future__ import annotations
 
-import json
 import io
+import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -178,6 +181,36 @@ def test_request_that_cannot_be_written_is_not_kept(tmp_path, value):
     assert [r["request_id"] for r in manager.list_all()] == [first]
     assert (tmp_path / "approval_state.json").read_bytes() == before
     manager.approve(first, "reviewer")
+
+
+def test_late_notification_survives_a_decision_made_elsewhere(tmp_path):
+    ours = ApprovalManager(tmp_path)
+    request_id = ask(ours)
+    reviewer = ApprovalManager(tmp_path)
+    reviewer.approve(request_id, "reviewer")
+    ours.get_request(request_id).notification_channels = ["custom"]
+    ours._persist()
+    ask(reviewer, "bob")
+    saved = ApprovalManager(tmp_path).get_request(request_id)
+    assert (saved.status.name, saved.notification_channels) == ("APPROVED", ["custom"])
+
+
+def test_printed_settings_can_be_pasted(monkeypatch, capsys):
+    command = ["pwsh", "-NoProfile", "-c"] if os.name == "nt" else ["bash", "-c"]
+    if shutil.which(command[0]) is None:
+        pytest.skip(f"{command[0]} is not installed")
+    monkeypatch.setattr(mcp_approval.getpass, "getpass", lambda prompt: CREDENTIAL)
+    assert mcp_approval._set_reviewer("O'Neil") == 0
+    monkeypatch.undo()
+    lines = capsys.readouterr().out
+    show = "import os; print(os.environ['APPROVAL_REVIEWER_ID'], os.environ['APPROVAL_REVIEWER_VERIFIER'])"
+    python = Path(sys.executable).as_posix()
+    call = f'& "{python}"' if os.name == "nt" else f'"{python}"'
+    done = subprocess.run([*command, f'{lines}\n{call} -c "{show}"'], capture_output=True, text=True, timeout=60)
+    name, verifier = done.stdout.split()
+    assert name == "O'Neil"
+    OperatorReleaseAuthority(name, verifier)
+    assert verifier in lines
 
 
 # --- human review gate ---------------------------------------------------
@@ -353,7 +386,10 @@ def test_server_and_person_end_to_end(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(mcp_approval, "STATE_DIR", str(tmp_path))
     monkeypatch.setattr("sys.stdin", Terminal())
     assert mcp_approval.review(["set-reviewer", "reviewer"]) == 0
-    settings = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
+    settings = dict(
+        re.fullmatch(r"(?:export |\$env:)(\w+) ?= ?'?(.*?)'?", line).groups()
+        for line in capsys.readouterr().out.splitlines()
+    )
 
     # The agent's server has no reviewer settings, and doubts the agent's "LOW".
     monkeypatch.setattr(mcp_approval, "_manager", None)
