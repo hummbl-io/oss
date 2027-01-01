@@ -1,102 +1,106 @@
 # hummbl-governance
 
-![hummbl-governance hero](docs/hero.svg)
-
-> **HUMMBL** = **H**ighly **U**seful **M**ental **M**odel **B**ase **L**anguage.
-> Base120 (120 mental models across 6 transformation families) is the "Base
-> Language" for reasoning. HUMMBL wraps those models in governance,
-> coordination, and operational infrastructure — making them "Highly Useful."
-
+**Give your AI agent a spending limit.** Set a daily budget, check it before each call, and stop when it runs out.
 
 [![PyPI](https://img.shields.io/pypi/v/hummbl-governance)](https://pypi.org/project/hummbl-governance/)
 [![Python](https://img.shields.io/pypi/pyversions/hummbl-governance)](https://pypi.org/project/hummbl-governance/)
-[![Tests](https://img.shields.io/badge/public%20oss%20CI%20receipt-see%20public--claims.md-blue)](docs/public-claims.md)
-[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](LICENSE)
-[![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)]()
-[![Last commit](https://img.shields.io/github/last-commit/hummbl-io/oss/main)](https://github.com/hummbl-io/oss/commits/main)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/LICENSE)
 
-## The Problem
+[![Demo: tasks one to four run, then task five is denied because the budget is used up](https://raw.githubusercontent.com/hummbl-io/oss/main/packages/python/hummbl-governance/docs/budget-stop.svg)](https://github.com/hummbl-io/oss/releases/download/demo-budget-stop-2026-10-07/budget-stop-1080p.mp4)
 
-Your AI agent calls an API. The API starts returning errors. Your agent retries, and retries, and retries — burning through hundreds of dollars in API credits before anyone notices. Or worse: your agent decides to "optimize" and starts calling endpoints it was never supposed to touch.
-
-Teams shipping AI agents can face runaway costs, cascading failures, unauthorized actions, and incomplete audit trails. General-purpose agent frameworks emphasize orchestration; their governance coverage varies by framework, version, and deployment, so teams still need to evaluate runtime controls explicitly.
-
-**hummbl-governance** is a safety, provenance, and verification layer. It provides 61 implemented primitives — kill switch, circuit breaker, cost governor, signed transition receipts, delegation tokens, audit log, identity registry, compliance mapping, and more — built on the Python stdlib plus one first-party dependency (`hummbl-tuples`). It has no third-party runtime dependencies and no required orchestration framework.
-
-For researchers and scientists using AI agents in analysis pipelines, treat it as **experimental controls for AI**: tamper-evident receipts, deterministic halt gates, and reproducible audit trails rather than compliance paperwork. See [`examples/scientific_verification_harness.py`](examples/scientific_verification_harness.py) for a self-contained runnable example.
-
-The package is classified **Alpha** in `pyproject.toml`. Evaluate it against your own risk, security, and production-readiness requirements.
+*Click the picture for a 56-second video.*
 
 ```bash
 pip install hummbl-governance
 ```
 
-## 30-Second Example
+Needs Python 3.11 or newer. No account or API key, and no third-party packages.
 
-Stop a runaway agent in 5 lines:
+## Try it
+
+Copy this into a file and run it. It makes no real API calls.
 
 ```python
-from hummbl_governance import KillSwitch, KillSwitchMode, CircuitBreaker, CostGovernor
+from hummbl_governance import CostGovernor
 
-# Kill switch: 4 graduated halt modes, survives process restart
-ks = KillSwitch()
-ks.engage(KillSwitchMode.HALT_NONCRITICAL, reason="Error rate > 50%", triggered_by="monitor")
-ks.check_task_allowed("data_export")  # {"allowed": False, ...}
+budget = CostGovernor(":memory:", soft_cap=0.50, hard_cap=1.00)  # US dollars per day
 
-# Circuit breaker: auto-opens after 3 failures, auto-recovers
-cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-result = cb.call(lambda: 1 / 0)  # Raises ZeroDivisionError 3x, then fast-fails
-
-# Cost governor: soft cap warns, hard cap blocks
-gov = CostGovernor(":memory:", soft_cap=50.0, hard_cap=100.0)
-gov.record_usage(provider="anthropic", model="claude-4", tokens_in=1000, tokens_out=500, cost=0.015)
-gov.check_budget_status()  # .decision in ("ALLOW", "WARN", "DENY")
+for step in range(1, 100):
+    if budget.check_budget_status().decision == "DENY":
+        print(f"Stopped before step {step}: the budget is used up")
+        break
+    # Call your model here, then record what the call cost.
+    budget.record_usage(
+        provider="openai", model="gpt-4", tokens_in=1000, tokens_out=500, cost=0.25
+    )
+    print(f"Step {step} done")
 ```
 
-Every primitive works standalone. Use `KillSwitch` without pulling in `CostGovernor`. Use `CircuitBreaker` without the audit log. No framework lock-in.
-
-## Design scope
-
-The package combines runtime controls, identity and delegation, audit evidence,
-and engineering mappings in one runtime built on the Python stdlib plus a single first-party dependency (`hummbl-tuples`). This is a description of
-the package inventory, not a claim that competing projects lack equivalent
-capabilities. Compare current versions and deployment requirements directly
-before selecting a governance layer.
-
-## Why hummbl-governance?
-
-**Minimal dependency surface.** Runtime code is Python stdlib plus one first-party dependency (`hummbl-tuples>=0.2.2`, published from this monorepo). There are no third-party runtime dependencies and no transitive third-party tree, reducing dependency supply-chain risk for a library that exists to make agents safer. The package itself, build backend, publishing path, CI, and optional/test tooling remain supply-chain surfaces that require normal review.
-
-**Built for multi-agent systems.** Delegation tokens with HMAC-SHA256 signing and chain-depth limits. Coordination bus with flock-based mutual exclusion. Kill switch with 4 graduated halt modes. Circuit breakers wrapping external adapters. These are primitives that AI orchestration platforms need at runtime.
-
-**Compliance-aware by design.** The `compliance_mapper` maps governance events to SOC2, GDPR, and OWASP controls. The `stride_mapper` produces STRIDE threat analysis for agent interactions. These modules generate audit evidence, not just runtime safety — evidence you can hand to an auditor or compliance team.
-
-**Evidence-first.** Package metrics, cross-repo extraction notes, production-use statements, and framework mappings are governed by [docs/public-claims.md](docs/public-claims.md). Public oss CI run [34610754121](https://github.com/hummbl-io/oss/actions/runs/34610754121) (11 Sep 2026, commit 77854dd) reported 3,479 passed and 16 skipped. The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job ([run 36335061489](https://github.com/hummbl-io/oss/actions/runs/36335061489), 27 Sep 2026). The [landing claims ledger](https://hummbl.io/manifest/landing-claims.json) fetched 2026-11-21 is `as_of` 2026-11-05T22:05:00Z and cites the same tag receipt. The latest main count has not been read. Neither figure is a production-use receipt. This page does not recount those job logs.
-
-**Sponsorship boundary.** The canonical draft sponsorship policy (in the HUMMBL OSS monorepo) does not sell support, priority, favorable findings, or roadmap control. Sponsorship is not active until its documented launch gates pass.
-
-**OWASP Top 10 for Agentic Applications.** The README includes an engineering mapping to the [OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/). It is not a third-party certification or attestation. See the [mapping below](#owasp-top-10-for-agentic-applications-2026-engineering-mapping).
-
-## Quick Start
-
-```bash
-pip install hummbl-governance
+```text
+Step 1 done
+Step 2 done
+Step 3 done
+Step 4 done
+Stopped before step 5: the budget is used up
 ```
 
-**Integrate with your framework** (CrewAI, LangChain, AutoGen, raw OpenAI):
-See [docs/integrations/README.md](docs/integrations/README.md) for copy-paste examples.
+To use it for real:
 
-Explore all 61 implemented primitives:
+- **Save the total.** Replace `":memory:"` with a file name such as `"costs.db"`, so a restart does not reset it.
+- **Record the real cost.** You pass in what each call cost. The library does not read your provider's bill.
+- **Check before every call.** The library gives the answer, and your code has to stop. One expensive call can still go over the cap, because its cost is recorded afterwards.
 
-```bash
-git clone https://github.com/hummbl-io/oss.git
-cd oss/packages/python/hummbl-governance
-python examples/scientific_verification_harness.py
-python examples/enterprise_proof_pack.py
-python examples/kill_switch_modes.py
-python examples/circuit_breaker_wrap.py
-python examples/cost_governor.py
+The next release adds `try_spend()`, which refuses a known amount *before* the money is spent. It is on `main` but not in 1.6.0.
+
+Using CrewAI, LangChain, AutoGen or the OpenAI API? See the [integration examples](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/integrations/README.md). To see the demo above run, follow the [budget-stop guide](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/examples/BUDGET_STOP_DEMO.md).
+
+**Did it work for you?** [Open an issue](https://github.com/hummbl-io/oss/issues) and tell us what you were trying to do, even if it was confusing.
+
+## What else it does
+
+Use only the parts you need. Each one works without the others.
+
+| If you need to | Use |
+|---|---|
+| Tell every agent to stop (each one has to check the switch) | `KillSwitch` |
+| Stop calling an API that keeps failing | `CircuitBreaker` |
+| Limit what one agent can hand to another | `DelegationTokenManager` |
+| Keep a record of what agents did | `AuditLog` |
+| Check agent output for personal data or prompt injection | `OutputValidator` |
+| Collect evidence for SOC2 or GDPR | `ComplianceMapper` |
+
+```python
+from hummbl_governance import CircuitBreaker, KillSwitch, KillSwitchMode
+from hummbl_governance.circuit_breaker import CircuitBreakerOpen
+
+
+def failing_api():
+    raise ConnectionError("service is down")
+
+
+breaker = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
+for attempt in range(1, 5):
+    try:
+        breaker.call(failing_api)
+    except CircuitBreakerOpen:
+        print(f"Attempt {attempt}: not sent, the circuit breaker is open")
+    except ConnectionError:
+        print(f"Attempt {attempt}: failed")
+
+switch = KillSwitch()
+switch.engage(KillSwitchMode.HALT_ALL, reason="API is down", triggered_by="monitor")
+print("Agents may run:", switch.check_task_allowed("data_export")["allowed"])
 ```
+
+The package has 61 implemented primitives in total. They are [listed below](#all-61-implemented-primitives).
+
+## Before you rely on it
+
+- The package is classified **Alpha**. Test it against your own risk and security needs.
+- The compliance and OWASP mappings are engineering aids, not certification.
+- Test counts and other public statements are tracked in [docs/public-claims.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/public-claims.md).
+
+**For researchers:** signed receipts, budget caps and halt gates can serve as experimental controls for AI pipelines. Start with the [scientific verification example](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/examples/scientific_verification_harness.py).
 
 ## Architecture
 
@@ -120,13 +124,13 @@ graph TD
 
 ## Features
 
-- **61 implemented governance primitives** (129 tracked total: 61 implemented, 4 proposed, 64 candidate — see [PRIMITIVES.md](PRIMITIVES.md)) covering safety, cost, identity, compliance, reasoning, coordination, physical-AI, execution assurance, and governance Kernel
-- **Dated CI receipts, not a current main count.** Run 34610754121 (11 Sep 2026) reported 3,479 passed and 16 skipped. The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job (run 36335061489, 27 Sep 2026). See [docs/public-claims.md](docs/public-claims.md).
+- **61 implemented governance primitives** (129 tracked total: 61 implemented, 4 proposed, 64 candidate — see [PRIMITIVES.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md)) covering safety, cost, identity, compliance, reasoning, coordination, physical-AI, execution assurance, and governance Kernel
+- **Dated CI receipts, not a current main count.** Run 34610754121 (11 Sep 2026) reported 3,479 passed and 16 skipped. The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job (run 36335061489, 27 Sep 2026). See [docs/public-claims.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/public-claims.md).
 - **Zero third-party Core runtime dependencies** -- one first-party runtime dependency (`hummbl-tuples`); everything else is Python stdlib, so no third-party pip conflicts
 - **Thread-safe** -- all modules use appropriate locking primitives
 - **Independently importable** -- use only the modules you need
-- **Experimental sandbox lifecycle contracts** -- closed schemas and fail-closed bundle validation for profiles, leases, checkpoints, receipts, and host-controlled kill switches; [validation is not runtime isolation](docs/standards/SANDBOX_LIFECYCLE_CONTRACT_V0.1.md)
-- **Classifiers** declare Python 3.11–3.13 (PyPI metadata fetched 2026-11-21). Public oss CI also runs 3.14; GAP-003 closed on 2026-09-11 for run 34610754121 — see [docs/public-claims.md](docs/public-claims.md). That closure is not a current-main count.
+- **Experimental sandbox lifecycle contracts** -- closed schemas and fail-closed bundle validation for profiles, leases, checkpoints, receipts, and host-controlled kill switches; [validation is not runtime isolation](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/standards/SANDBOX_LIFECYCLE_CONTRACT_V0.1.md)
+- **Classifiers** declare Python 3.11–3.13 (PyPI metadata fetched 2026-11-21). Public oss CI also runs 3.14; GAP-003 closed on 2026-09-11 for run 34610754121 — see [docs/public-claims.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/public-claims.md). That closure is not a current-main count.
 
 ## governance.yml
 
@@ -163,10 +167,9 @@ The sample's `tests` value matches `hummbl_governance/governance.yml` in this tr
 Read it at runtime (the file is human-readable YAML; parse with PyYAML if available, or read as text):
 
 ```python
-from pathlib import Path
+from importlib.resources import files
 
-governance_file = Path(__file__).parent / "governance.yml"
-text = governance_file.read_text()
+text = (files("hummbl_governance") / "governance.yml").read_text(encoding="utf-8")
 # Parse with yaml.safe_load(text) if PyYAML is installed
 # Or just inspect the raw YAML — it's designed to be human-readable
 ```
@@ -208,7 +211,7 @@ Every HUMMBL PyPI package includes `governance.yml` inside its wheel, giving con
 
 ### Expansion & Post-v1.2 Primitives (25)
 
-Shipped after the original 26 (v1.3–v1.5); see [PRIMITIVES.md](PRIMITIVES.md) for the full canonical reference, including the 4 proposed and 3 candidate primitives not counted here.
+Shipped after the original 26 (v1.3–v1.5); see [PRIMITIVES.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md) for the full canonical reference, including the 4 proposed and 3 candidate primitives not counted here.
 
 | ID | Module | Invariant | Description |
 |----|--------|-----------|-------------|
@@ -240,7 +243,7 @@ Shipped after the original 26 (v1.3–v1.5); see [PRIMITIVES.md](PRIMITIVES.md) 
 
 ### Registered Expansion Primitives (10)
 
-Existing modules registered under the P59–P129 expansion taxonomy (see [PRIMITIVES.md](PRIMITIVES.md) for full details and the 64 candidate slots):
+Existing modules registered under the P59–P129 expansion taxonomy (see [PRIMITIVES.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/PRIMITIVES.md) for full details and the 64 candidate slots):
 
 | ID | Module | Invariant | Description |
 |----|--------|-----------|-------------|
@@ -257,7 +260,7 @@ Existing modules registered under the P59–P129 expansion taxonomy (see [PRIMIT
 
 ## Runnable Examples
 
-Start with the [budget-stop demo and captioned video](examples/BUDGET_STOP_DEMO.md):
+Start with the [budget-stop demo and captioned video](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/examples/BUDGET_STOP_DEMO.md):
 four synthetic tasks run, then the cooperative runner obeys `DENY` before task
 five. No API keys or real charges; the guide explains the accounting limits.
 
@@ -303,18 +306,18 @@ The table below maps hummbl-governance primitives to the [OWASP Top 10 for Agent
 
 | OWASP Risk | Primitive(s) | Tests | How |
 |------------|-------------|-------|-----|
-| **ASI01** Agent Goal Hijack | [`KillSwitch`](hummbl_governance/kill_switch.py) | [27](tests/test_kill_switch.py) | 4-mode graduated shutdown (DISENGAGED → EMERGENCY). Survives process restart. Stops hijacked agents mid-execution. |
-| **ASI02** Tool Misuse | [`CapabilityFence`](hummbl_governance/capability_fence.py) | [27](tests/test_capability_fence.py) | Allowlist/blocklist enforcement per tool. Agents cannot invoke tools outside their granted capabilities. |
-| **ASI03** Identity & Privilege Abuse | [`DelegationTokenManager`](hummbl_governance/delegation.py), [`AgentRegistry`](hummbl_governance/identity.py) | [16](tests/test_delegation.py) + [26](tests/test_identity.py) | HMAC-signed scoped tokens with chain-depth limits. Identity registry with trust tiers and alias canonicalization. |
+| **ASI01** Agent Goal Hijack | [`KillSwitch`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/kill_switch.py) | [27](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_kill_switch.py) | 4-mode graduated shutdown (DISENGAGED → EMERGENCY). Survives process restart. Stops hijacked agents mid-execution. |
+| **ASI02** Tool Misuse | [`CapabilityFence`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/capability_fence.py) | [27](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_capability_fence.py) | Allowlist/blocklist enforcement per tool. Agents cannot invoke tools outside their granted capabilities. |
+| **ASI03** Identity & Privilege Abuse | [`DelegationTokenManager`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/delegation.py), [`AgentRegistry`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/identity.py) | [16](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_delegation.py) + [26](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_identity.py) | HMAC-signed scoped tokens with chain-depth limits. Identity registry with trust tiers and alias canonicalization. |
 | **ASI04** Supply Chain | Zero third-party runtime dependencies | — | A runtime surface of stdlib plus one first-party dependency keeps transitive third-party exposure at zero. Package, build, publishing, CI, and optional/test tooling still require normal supply-chain review. |
-| **ASI05** Unexpected Code Execution | [`OutputValidator`](hummbl_governance/output_validator.py), [`InjectionDetector`](hummbl_governance/output_validator.py) | [49](tests/test_output_validator.py) | Prompt injection detection, blocked-term filtering, and content validation before agent output reaches downstream systems. |
-| **ASI06** Memory & Context Poisoning | [`BusWriter`](hummbl_governance/coordination_bus.py), [`AuditLog`](hummbl_governance/audit_log.py) | [63](tests/test_coordination_bus.py) + [34](tests/test_audit_log.py) | Append-only governance bus with content hashing. Tamper-evident audit log. Poisoned entries are detectable. |
-| **ASI07** Insecure Inter-Agent Comms | [`LamportClock`](hummbl_governance/lamport_clock.py), [`ContractNetManager`](hummbl_governance/contract_net.py) | [20](tests/test_lamport_clock.py) + [19](tests/test_contract_net.py) | Hardened logical clocks for causal ordering. Contract Net protocol for structured multi-agent task allocation with bid verification. |
-| **ASI08** Cascading Failures | [`CircuitBreaker`](hummbl_governance/circuit_breaker.py), [`HealthProbe`](hummbl_governance/health_probe.py) | [17](tests/test_circuit_breaker.py) + [30](tests/test_health_probe.py) | CLOSED/HALF_OPEN/OPEN state machine isolates failing components. Health probes detect degradation before cascade. |
-| **ASI09** Human-Agent Trust Exploitation | [`ReasoningEngine`](hummbl_governance/reasoning.py), [`ComplianceMapper`](hummbl_governance/compliance_mapper.py) | [7](tests/test_explain.py) + [112](tests/test_compliance_mapper.py) | Structured decision traces explain *why* a governance decision was made. Compliance mapping to NIST/ISO provides external validation anchor. |
-| **ASI10** Rogue Agents | [`BehaviorMonitor`](hummbl_governance/reward_monitor.py), [`GovernanceLifecycle`](hummbl_governance/lifecycle.py) | [20](tests/test_reward_monitor.py) + [26](tests/test_lifecycle.py) | Jensen-Shannon divergence detects behavioral drift from baseline. When a registry is wired, `authorize()` fails closed for unknown agents (`agent:unknown`); suspended/retired stay denied. |
+| **ASI05** Unexpected Code Execution | [`OutputValidator`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/output_validator.py), [`InjectionDetector`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/output_validator.py) | [49](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_output_validator.py) | Prompt injection detection, blocked-term filtering, and content validation before agent output reaches downstream systems. |
+| **ASI06** Memory & Context Poisoning | [`BusWriter`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/coordination_bus.py), [`AuditLog`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/audit_log.py) | [63](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_coordination_bus.py) + [34](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_audit_log.py) | Append-only governance bus with content hashing. Tamper-evident audit log. Poisoned entries are detectable. |
+| **ASI07** Insecure Inter-Agent Comms | [`LamportClock`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/lamport_clock.py), [`ContractNetManager`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/contract_net.py) | [20](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_lamport_clock.py) + [19](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_contract_net.py) | Hardened logical clocks for causal ordering. Contract Net protocol for structured multi-agent task allocation with bid verification. |
+| **ASI08** Cascading Failures | [`CircuitBreaker`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/circuit_breaker.py), [`HealthProbe`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/health_probe.py) | [17](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_circuit_breaker.py) + [30](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_health_probe.py) | CLOSED/HALF_OPEN/OPEN state machine isolates failing components. Health probes detect degradation before cascade. |
+| **ASI09** Human-Agent Trust Exploitation | [`ReasoningEngine`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/reasoning.py), [`ComplianceMapper`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/compliance_mapper.py) | [7](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_explain.py) + [112](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_compliance_mapper.py) | Structured decision traces explain *why* a governance decision was made. Compliance mapping to NIST/ISO provides external validation anchor. |
+| **ASI10** Rogue Agents | [`BehaviorMonitor`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/reward_monitor.py), [`GovernanceLifecycle`](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/hummbl_governance/lifecycle.py) | [20](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_reward_monitor.py) + [26](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/tests/test_lifecycle.py) | Jensen-Shannon divergence detects behavioral drift from baseline. When a registry is wired, `authorize()` fails closed for unknown agents (`agent:unknown`); suspended/retired stay denied. |
 
-**Current posture:** 61 implemented primitives, 7 MCP server entry points, and zero third-party Core runtime dependencies. Public oss CI run [34610754121](https://github.com/hummbl-io/oss/actions/runs/34610754121) (11 Sep 2026, commit 77854dd) reported 3,479 passed and 16 skipped, with coverage collected (no percentage published). The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job ([run 36335061489](https://github.com/hummbl-io/oss/actions/runs/36335061489)). Neither figure is the current main count or a production-use receipt. See [docs/public-claims.md](docs/public-claims.md).
+**Current posture:** 61 implemented primitives, 7 MCP server entry points, and zero third-party Core runtime dependencies. Public oss CI run [34610754121](https://github.com/hummbl-io/oss/actions/runs/34610754121) (11 Sep 2026, commit 77854dd) reported 3,479 passed and 16 skipped, with coverage collected (no percentage published). The v1.5.1 tag receipt is 3,497 passed and 16 skipped on the Python 3.11 job ([run 36335061489](https://github.com/hummbl-io/oss/actions/runs/36335061489)). Neither figure is the current main count or a production-use receipt. See [docs/public-claims.md](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/public-claims.md).
 
 For the formal governance primitive underlying all 10 mitigations, see [The Governance Tuple](https://doi.org/10.5281/zenodo.19646940) (Bowlby, 2026).
 
@@ -346,14 +349,19 @@ ks.engage(KillSwitchMode.HALT_NONCRITICAL, reason="High error rate", triggered_b
 
 ### How do I track AI API costs and enforce budget limits?
 
-Use `CostGovernor` with soft and hard caps. Record each API call with `record_usage()`, then call `check_budget_status()` to get an ALLOW, WARN, or DENY decision. The soft cap triggers warnings. When you know the cost in advance, ask first with `try_spend()`: it refuses an amount that would take the day over the hard cap. Your code has to ask; the library cannot stop a payment made without it.
+Use `CostGovernor` with soft and hard caps. Record each API call with `record_usage()`, then call `check_budget_status()` to get an ALLOW, WARN, or DENY decision. The soft cap triggers warnings. Your code has to ask and then stop; the library cannot block a payment by itself.
 
 ```python
 from hummbl_governance import CostGovernor
 
 gov = CostGovernor(":memory:", soft_cap=50.0, hard_cap=100.0)
 gov.record_usage(provider="openai", model="gpt-4", tokens_in=500, tokens_out=200, cost=0.02)
+print(gov.check_budget_status().decision)  # ALLOW, WARN or DENY
+```
 
+From the next release (not in 1.6.0), ask first when you know the cost in advance. `try_spend()` refuses an amount that would take the day over the hard cap:
+
+```py
 decision = gov.try_spend(12.00, "lunch order")
 if decision:
     ...  # make the payment; if it fails, call gov.release_spend(decision.record_id)
@@ -446,7 +454,7 @@ hummbl-governance ships three [Model Context Protocol](https://modelcontextproto
 Kill-switch release is unavailable over MCP or the general REST API. Core
 release defaults to denied and requires a separately protected operator control
 process with verified credentials and explicit confirmation. Engagement cannot
-weaken an existing halt. See [operator release and migration](docs/OPERATOR_RELEASE.md).
+weaken an existing halt. See [operator release and migration](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/OPERATOR_RELEASE.md).
 
 
 ### hummbl-compliance
@@ -508,6 +516,8 @@ python -m pytest tests/ -v
 
 ## HUMMBL Ecosystem
 
+**HUMMBL** = **H**ighly **U**seful **M**ental **M**odel **B**ase **L**anguage. Base120 (120 mental models across 6 transformation families) is the "Base Language" for reasoning.
+
 This package is part of the [HUMMBL](https://hummbl.io) cognitive AI architecture. Public packages are consolidating into the [HUMMBL OSS monorepo](https://github.com/hummbl-io/oss). Related packages:
 
 | Package | Purpose |
@@ -517,6 +527,8 @@ This package is part of the [HUMMBL](https://hummbl.io) cognitive AI architectur
 | `hummbl-cognition` | Cognitive Ledger Protocol (CLP) and Open Brain server |
 | `hummbl-tuples` | HUMMBL Typed Tuples governance model |
 | `hummbl-bif` | Batch Ingestion Framework for technical knowledge acquisition |
+
+**Sponsorship boundary.** The canonical draft sponsorship policy (in the HUMMBL OSS monorepo) does not sell support, priority, favorable findings, or roadmap control. Sponsorship is not active until its documented launch gates pass.
 
 ## Links
 
@@ -529,7 +541,7 @@ This package is part of the [HUMMBL](https://hummbl.io) cognitive AI architectur
 
 ## License
 
-MIT OR Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE). Copyright 2026 Reuben Bowlby.
+MIT OR Apache-2.0, at your option. See [LICENSE](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/LICENSE), [LICENSE-MIT](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/LICENSE-MIT) and [LICENSE-APACHE](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/LICENSE-APACHE). Copyright 2026 Reuben Bowlby.
 
 
 ---

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" role="img" aria-labelledby="t d">
+  <title id="t">Budget demo: four tasks run, the fifth is denied</title>
+  <desc id="d">The cap is 1.00 and each task costs 0.25. Tasks one to four run. Task five is denied because 1.00 is already spent.</desc>
+  <rect width="860" height="330" rx="12" fill="#0b1220"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="36" y="54" font-size="26" fill="#f8fafc">Four tasks. One budget. The fifth never runs.</text>
+    <text x="36" y="82" font-size="15" fill="#a8b3c4">Daily cap 1.00. Each task costs 0.25. Demo values, no real charges.</text>
+  </g>
+  <g font-family="Consolas, Menlo, monospace" font-size="18">
+    <text x="36" y="128" fill="#a8b3c4">Task</text>
+    <text x="150" y="128" fill="#a8b3c4">Decision</text>
+    <text x="330" y="128" fill="#a8b3c4">Spent so far</text>
+    <text x="560" y="128" fill="#a8b3c4">Result</text>
+    <g fill="#5eead4"><text x="36" y="164">1</text><text x="150" y="164">ALLOW</text><text x="330" y="164">0.00</text><text x="560" y="164">done</text></g>
+    <g fill="#5eead4"><text x="36" y="198">2</text><text x="150" y="198">ALLOW</text><text x="330" y="198">0.25</text><text x="560" y="198">done</text></g>
+    <g fill="#fcd34d"><text x="36" y="232">3</text><text x="150" y="232">WARN</text><text x="330" y="232">0.50</text><text x="560" y="232">done</text></g>
+    <g fill="#fcd34d"><text x="36" y="266">4</text><text x="150" y="266">WARN</text><text x="330" y="266">0.75</text><text x="560" y="266">done</text></g>
+    <g fill="#fb7185"><text x="36" y="300">5</text><text x="150" y="300">DENY</text><text x="330" y="300">1.00</text><text x="560" y="300">not run</text></g>
+  </g>
+</svg>
