@@ -58,6 +58,8 @@ def _issue_receipt(
     kernel: Kernel,
     agent_id: str = "operator",
     action_type: str = "DECISION",
+    mutation_type: str = "archive_repo",
+    target: str = "hummbl-governance",
 ) -> str:
     """Register an approver identity if needed and store a signed receipt."""
     if kernel.identity.resolve(agent_id) is None:
@@ -69,7 +71,7 @@ def _issue_receipt(
     receipt = kernel.receipt.create_and_store(
         agent_id=agent_id,
         action_type=action_type,
-        payload={"approved": True},
+        payload={"approved": True, "mutation_type": mutation_type, "target": target},
     )
     return receipt.receipt_id
 
@@ -273,8 +275,14 @@ class TestCriticalMutations:
 
     def test_key_rotation_permitted_with_both_approvers(self, tmp_kernel: Kernel) -> None:
         """CRITICAL mutation should be permitted with both approver receipts."""
-        first_receipt = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
-        second_receipt = _issue_receipt(tmp_kernel, agent_id="approver2", action_type="APPROVAL")
+        first_receipt = _issue_receipt(
+            tmp_kernel, agent_id="operator", action_type="DECISION",
+            mutation_type="key_rotation", target="signing-registry",
+        )
+        second_receipt = _issue_receipt(
+            tmp_kernel, agent_id="approver2", action_type="APPROVAL",
+            mutation_type="key_rotation", target="signing-registry",
+        )
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
                 permitted=True,
@@ -502,7 +510,10 @@ class TestReceiptVerification:
         gate = MutationGate(
             kernel=tmp_kernel,
             receipt_verifier=verify,
-            receipt_issuer=lambda receipt: "operator",
+            receipt_reader=lambda receipt: {
+                "agent_id": "operator",
+                "payload": {"approved": True, "mutation_type": "archive_repo", "target": "hummbl-governance"},
+            },
         )
         tmp_kernel.identity.register("operator", trust_tier="OWNER")
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
@@ -635,8 +646,14 @@ class TestReceiptVerification:
         self, tmp_kernel: Kernel
     ) -> None:
         """CRITICAL two-person rule must reject two distinct receipts from the same agent_id."""
-        first_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
-        second_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="APPROVAL")
+        first_id = _issue_receipt(
+            tmp_kernel, agent_id="operator", action_type="DECISION",
+            mutation_type="key_rotation", target="signing-registry",
+        )
+        second_id = _issue_receipt(
+            tmp_kernel, agent_id="operator", action_type="APPROVAL",
+            mutation_type="key_rotation", target="signing-registry",
+        )
         assert first_id != second_id
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
@@ -660,7 +677,10 @@ class TestReceiptVerification:
         self, tmp_kernel: Kernel
     ) -> None:
         """CRITICAL mutation must reject valid first receipt paired with forged second receipt."""
-        first_id = _issue_receipt(tmp_kernel, agent_id="operator", action_type="DECISION")
+        first_id = _issue_receipt(
+            tmp_kernel, agent_id="operator", action_type="DECISION",
+            mutation_type="key_rotation", target="signing-registry",
+        )
         with patch.object(tmp_kernel, "exercise_authority") as mock_exercise:
             mock_exercise.return_value = AuthorityCheck(
                 permitted=True,

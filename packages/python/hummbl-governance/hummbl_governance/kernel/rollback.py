@@ -99,6 +99,10 @@ def validate_reversibility(declaration: dict[str, Any]) -> None:
                 "Rollback declaration rejected: rollback_plan must contain "
                 f"at least one rollback_step for reversibility='{reversibility}'"
             )
+        for step in steps:
+            description = step.get("description") if isinstance(step, dict) else None
+            if not isinstance(description, str) or not description.strip():
+                raise ValueError("Rollback declaration rejected: every rollback_step needs a description")
 
     elif reversibility == Reversibility.IRREVERSIBLE.value:
         acceptance = declaration.get("irreversibility_acceptance")

@@ -6,7 +6,7 @@ anything.
 ## Who is affected
 
 Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutation`,
-`check_mutation`, `evidence_grade`, `ApprovalManager`, `HumanReviewGate` and `approval_approve`.
+`check_mutation`, `MutationGate`, `enforce_k9`, `evidence_grade`, `ApprovalManager`, `HumanReviewGate` and `approval_approve`.
 
 | Your code | What to do |
 |---|---|
@@ -14,7 +14,9 @@ Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutatio
 | Promotes through `Kernel.doctrine` | Use a stored receipt from an `OWNER` agent. See step 1 |
 | Creates its own `DoctrineEngine` | Pass a `receipt_verifier`. See step 2 |
 | Catches `TypeError` from `store_receipt(strict_law=True)` | Catch `KernelPanic` instead |
-| Makes HIGH or CRITICAL changes through `guard_mutation` or `check_mutation` | Pass a `rollback_declaration`. See "Changes that need a way back" |
+| Makes HIGH or CRITICAL changes through `guard_mutation`, `check_mutation` or `MutationGate` | Record each approval and pass a `rollback_declaration`. See "Risky changes" |
+| Passes `enforce_k9` to `guard_mutation` | Remove it. The check is always on |
+| Catches `KernelPanic` when `guard_mutation` refuses a rollback declaration | Catch `PermissionError` |
 | Passes `evidence_grade` | Put the evidence in `payload["claims"]`. The Kernel grades it |
 | Approves HIGH or CRITICAL requests, including through `HumanReviewGate` | Set up a reviewer. See step 3 |
 | Calls the `approval_approve` MCP tool | A person runs `python3 mcp_approval.py approve REQUEST_ID` instead |
@@ -25,9 +27,9 @@ Up to 1.6.0, a promotion accepted any receipt with `action_type` `PROMOTE` and
 some text in `signature`. A made-up approval passed. A promotion now needs a
 receipt that can be checked. Without a way to check it, the promotion is refused.
 
-## Changes that need a way back
+## Risky changes
 
-Pass `rollback_declaration` with every HIGH or CRITICAL change. An unknown
+Record who approves the change, and pass `rollback_declaration`. An unknown
 change type is HIGH.
 
 ```python
@@ -35,6 +37,11 @@ from pathlib import Path
 
 from hummbl_governance.kernel import Kernel
 
+kernel = Kernel.boot(Path("state"))
+if kernel.identity.resolve("operator") is None:
+    kernel.identity.register("operator", trust_tier="OWNER")
+
+approval = kernel.approve_mutation("operator", "archive_repo", "old-repo")
 rollback_declaration = {
     "schema_version": "1.0.0",
     "action_id": "archive-old-repo",
@@ -43,17 +50,28 @@ rollback_declaration = {
     "authority": {"declared_by": "agent"},
     "receipt": {"receipt_hash": "hash of the approval receipt"},
 }
-Kernel.boot(Path("state")).validate_rollback(rollback_declaration)  # Raises if it is wrong.
+kernel.validate_rollback(rollback_declaration)  # Raises if it is wrong.
 ```
 
-If it cannot be undone, use `"reversibility": "irreversible"` and replace
-`rollback_plan` with `irreversibility_acceptance`. Its `acceptor_id` must be
-someone who issued an approval receipt for the change, and not the agent.
-
-The `operator_decision_receipt` must come from an agent with trust tier `OWNER`.
+Pass `approval` as `operator_decision_receipt`. It counts only for that change
+and that target. It must come from an agent with trust tier `OWNER`. A CRITICAL
+change needs a second approval from someone else, as `second_approver_receipt`.
 An agent cannot be the second approver of its own change unless it is an `OWNER`.
-If you create your own `MutationGate`, pass `receipt_issuer`, a function that
-returns who issued a receipt.
+
+If the change cannot be undone, use `"reversibility": "irreversible"` and
+replace `rollback_plan`:
+
+```python
+irreversibility_acceptance = {
+    "risk_description": "The old data is gone for good",
+    "acceptor_id": "operator",
+}
+```
+
+The acceptor must have approved this change, and cannot be the agent making it.
+
+If you create your own `MutationGate`, pass `receipt_reader`, a function that
+returns a receipt as a dictionary with `agent_id` and `payload`.
 
 ## Step 1: promote through the Kernel
 

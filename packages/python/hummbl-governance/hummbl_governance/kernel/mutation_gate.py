@@ -30,12 +30,14 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, TypeVar
 
 from hummbl_governance.kernel.auth_provider import AuthProvider
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
+from hummbl_governance.kernel.invariants import KernelPanic
 from hummbl_governance.kernel.rollback import Reversibility, validate_rollback_declaration
 from hummbl_governance.schema_validator import ValidationError
 
@@ -108,6 +110,10 @@ class GateResult:
     logged: bool = False
 
 
+class _Refused(Exception):
+    """Why a mutation is not permitted."""
+
+
 class MutationGate:
     """Pre-mutation gate that enforces authority checks before mutations.
 
@@ -118,7 +124,8 @@ class MutationGate:
             agent_id="devin",
             role_id="primary_agent",
             target="hummbl-governance",
-            operator_decision_receipt="bus:2026-08-31T23:00:00Z",
+            operator_decision_receipt=approval_id,
+            rollback_declaration=declaration,
         ))
         if not result.permitted:
             raise PermissionError(f"Mutation blocked: {result.reason}")
@@ -132,7 +139,7 @@ class MutationGate:
         receipt_verifier: Callable[[str], bool] | None = None,
         distinct_approver_verifier: Callable[[str, str], bool] | None = None,
         auth_provider: AuthProvider | None = None,
-        receipt_issuer: Callable[[str], str | None] | None = None,
+        receipt_reader: Callable[[str], Mapping[str, Any] | None] | None = None,
     ) -> None:
         """Initialize the gate with a Kernel instance.
 
@@ -140,13 +147,16 @@ class MutationGate:
             kernel: A booted Kernel instance with authority and receipt engines.
             receipt_verifier: Optional callable(receipt_id) -> bool for external
                 receipt verification (e.g. against the receipt store or bus).
-            distinct_approver_verifier: Optional callable(first_id, second_id) -> bool
-                verifying that two CRITICAL approval receipts belong to distinct
-                approver identities (two-person rule).
+            distinct_approver_verifier: Optional callable(first_id, second_id) -> bool,
+                an extra check that two CRITICAL approvals come from different
+                people. Two receipts from one agent are always refused.
             auth_provider: Optional AuthProvider used to resolve per-agent
                 credentials before permitting MEDIUM+ mutations.
-            receipt_issuer: Callable(receipt_id) -> who issued it. Without it,
-                HIGH and CRITICAL changes are refused. ``Kernel`` supplies it.
+            receipt_reader: Callable(receipt_id) -> the receipt, with who issued
+                it in ``agent_id`` and what was approved in ``payload``:
+                ``{"approved": True, "mutation_type": ..., "target": ...}``.
+                Without it, HIGH and CRITICAL changes are refused. ``Kernel``
+                supplies it.
         """
         self.kernel = kernel
         self.authority = kernel.authority
@@ -154,7 +164,7 @@ class MutationGate:
         self._receipt_verifier = receipt_verifier
         self._distinct_approver_verifier = distinct_approver_verifier
         self._auth_provider = auth_provider
-        self._receipt_issuer = receipt_issuer
+        self._receipt_reader = receipt_reader
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -173,186 +183,148 @@ class MutationGate:
         """Check if a mutation is permitted.
 
         This is the main entry point. Every mutation in production code must
-        pass through this method before executing.
+        pass through this method before executing. Every refusal is logged. An
+        unexpected error is a refusal.
 
         Args:
             request: The mutation request with agent, role, target, and context.
 
         Returns:
             GateResult with permitted flag and reason.
+
+        Raises:
+            KernelPanic: If an invariant is broken, such as an unregistered
+                agent (K3). The refusal is logged first.
         """
-        risk_level = self.classify(request.mutation_type)
-
-        # LOW mutations: log and permit, unless they come with a bad declaration
-        if risk_level == MutationLevel.LOW:
-            problem = self._k9_problem(request, risk_level)
-            result = GateResult(
-                permitted=not problem,
-                risk_level=risk_level,
-                reason=problem or "LOW risk mutation — logged without authority check",
-            )
+        result = GateResult(permitted=False, risk_level=self.classify(request.mutation_type), reason="")
+        try:
+            result.reason = self._permit(request, result)
+            result.permitted = True
+        except _Refused as refusal:
+            result.reason = str(refusal)
+        except KernelPanic as panic:
+            result.reason = str(panic)
             self._log(request, result)
-            return result
-
-        # MEDIUM+ mutations with wired AuthProvider: require resolved agent credential
-        resolved_cred = None
-        if self._auth_provider is not None:
-            try:
-                resolved_cred = self._auth_provider.resolve(request.agent_id)
-            except Exception as exc:  # noqa: BLE001 - any resolution failure must deny
-                # A provider that raises (for example, an unreadable GitHub App key
-                # file) must still produce a logged denial, not escape check()/guard().
-                # Only the exception type is recorded: its message can carry paths
-                # or other credential detail.
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason=(
-                        f"AuthProvider raised {type(exc).__name__} while resolving "
-                        f"credential for agent {request.agent_id!r}"
-                    ),
-                )
-                self._log(request, result)
-                return result
-            if resolved_cred is None:
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason=(
-                        f"AuthProvider failed to resolve credential for agent "
-                        f"{request.agent_id!r}"
-                    ),
-                )
-                self._log(request, result)
-                return result
-
-        # MEDIUM+ mutations: require authority check
-        authority_name = self._mutation_to_authority(request.mutation_type)
-        check = self.kernel.exercise_authority(
-            agent_id=request.agent_id,
-            role_id=request.role_id,
-            authority=authority_name,
-            context=request.context,
-        )
-
-        if not check.permitted:
-            result = GateResult(
-                permitted=False,
-                risk_level=risk_level,
-                reason=f"Authority check failed: {check.reason}",
-                authority_check=check,
-            )
-            self._log(request, result)
-            return result
-
-        # HIGH mutations: require operator DECISION receipt
-        if risk_level == MutationLevel.HIGH:
-            if not request.operator_decision_receipt:
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason="HIGH risk mutation requires operator DECISION receipt — none provided",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-            # Verify the receipt exists in the bus (simplified: check non-empty)
-            if not self._verify_decision_receipt(request.operator_decision_receipt):
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason=f"Operator DECISION receipt not verified: {request.operator_decision_receipt}",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-
-        # CRITICAL mutations: require operator DECISION + two-person rule
-        if risk_level == MutationLevel.CRITICAL:
-            if not request.operator_decision_receipt:
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason="CRITICAL risk mutation requires operator DECISION receipt — none provided",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-            if not request.second_approver_receipt:
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason="CRITICAL risk mutation requires second approver (two-person rule) — none provided",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-            if request.operator_decision_receipt == request.second_approver_receipt:
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason="CRITICAL risk mutation requires two distinct approver receipts (two-person rule)",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-            if not self._verify_decision_receipt(request.operator_decision_receipt):
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason=f"Operator DECISION receipt not verified: {request.operator_decision_receipt}",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-            if not self._verify_decision_receipt(request.second_approver_receipt):
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason=f"Second approver receipt not verified: {request.second_approver_receipt}",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-            if self._distinct_approver_verifier is not None and not self._distinct_approver_verifier(
-                request.operator_decision_receipt,
-                request.second_approver_receipt,
-            ):
-                result = GateResult(
-                    permitted=False,
-                    risk_level=risk_level,
-                    reason="CRITICAL risk mutation requires two distinct approver identities (two-person rule)",
-                    authority_check=check,
-                )
-                self._log(request, result)
-                return result
-
-        # The approvers must be the right people.
-        # K9: HIGH and CRITICAL mutations need a way back, or an approver who
-        # accepts that there is none.
-        problem = self._approver_problem(request, risk_level) or self._k9_problem(
-            request, risk_level
-        )
-        if problem:
-            result = GateResult(
-                permitted=False,
-                risk_level=risk_level,
-                reason=problem,
-                authority_check=check,
-            )
-            self._log(request, result)
-            return result
-
-        # All checks passed
-        result = GateResult(
-            permitted=True,
-            risk_level=risk_level,
-            reason=f"{risk_level} risk mutation permitted — authority verified",
-            authority_check=check,
-            receipt_id=getattr(check, "_receipt_id", ""),
-        )
+            raise
+        except Exception as exc:  # noqa: BLE001 - a check that fails must deny
+            # Only the type: a message can carry paths or credential detail.
+            result.reason = f"The check failed with {type(exc).__name__}"
         self._log(request, result)
         return result
+
+    def _permit(self, request: MutationRequest, result: GateResult) -> str:
+        """Return why the mutation is permitted, or raise ``_Refused``."""
+        risk_level = result.risk_level
+        if risk_level != MutationLevel.LOW:
+            self._require_credential(request)
+            authority = self.kernel.exercise_authority(
+                agent_id=request.agent_id,
+                role_id=request.role_id,
+                authority=self._mutation_to_authority(request.mutation_type),
+                context=request.context,
+            )
+            result.authority_check = authority
+            if not authority.permitted:
+                raise _Refused(f"Authority check failed: {authority.reason}")
+        approvers = self._require_approvals(request, risk_level)
+        self._require_way_back(request, risk_level, approvers)
+        if risk_level == MutationLevel.LOW:
+            return "LOW risk mutation — logged without authority check"
+        result.receipt_id = getattr(result.authority_check, "_receipt_id", "")
+        return f"{risk_level} risk mutation permitted — authority verified"
+
+    def _require_credential(self, request: MutationRequest) -> None:
+        if self._auth_provider is None:
+            return
+        try:
+            credential = self._auth_provider.resolve(request.agent_id)
+        except Exception as exc:  # noqa: BLE001 - any resolution failure must deny
+            # Only the exception type is recorded: its message can carry paths
+            # or other credential detail.
+            raise _Refused(
+                f"AuthProvider raised {type(exc).__name__} while resolving "
+                f"credential for agent {request.agent_id!r}"
+            ) from exc
+        if credential is None:
+            raise _Refused(f"AuthProvider failed to resolve credential for agent {request.agent_id!r}")
+
+    def _require_approvals(self, request: MutationRequest, risk_level: str) -> list[str]:
+        """Return who approved this change, or raise ``_Refused``.
+
+        HIGH needs an ``OWNER``. CRITICAL needs a second person too. Below that,
+        approvals matter only to someone accepting an irreversible change.
+        """
+        operator, second = request.operator_decision_receipt, request.second_approver_receipt
+        risky = risk_level in (MutationLevel.HIGH, MutationLevel.CRITICAL)
+        critical = risk_level == MutationLevel.CRITICAL
+        declaration = request.rollback_declaration
+        if not risky and not (
+            isinstance(declaration, dict)
+            and declaration.get("reversibility") == Reversibility.IRREVERSIBLE.value
+        ):
+            return []
+        if risky and not operator:
+            raise _Refused(f"{risk_level} risk mutation requires operator DECISION receipt — none provided")
+        if critical and not second:
+            raise _Refused("CRITICAL risk mutation requires second approver (two-person rule) — none provided")
+        if critical and operator == second:
+            raise _Refused("CRITICAL risk mutation requires two distinct approver receipts (two-person rule)")
+
+        approvers = [
+            self._approver(receipt_id, label, request)
+            for receipt_id, label in ((operator, "Operator DECISION"), (second, "Second approver"))
+            if receipt_id
+        ]
+        if risky and not self._is_owner(approvers[0]):
+            raise _Refused(f"{risk_level} risk mutation needs a DECISION receipt from an OWNER, not {approvers[0]!r}")
+        if critical and (
+            len(set(approvers)) < 2
+            or self._distinct_approver_verifier is not None
+            and not self._distinct_approver_verifier(operator or "", second or "")
+        ):
+            raise _Refused("CRITICAL risk mutation requires two distinct approver identities (two-person rule)")
+        if request.agent_id in approvers and not self._is_owner(request.agent_id):
+            raise _Refused(f"{request.agent_id!r} cannot approve its own {risk_level} risk mutation")
+        return approvers
+
+    def _approver(self, receipt_id: str, label: str, request: MutationRequest) -> str:
+        """Return who issued this approval of this change, or raise ``_Refused``."""
+        if not self._verify_decision_receipt(receipt_id):
+            raise _Refused(f"{label} receipt not verified: {receipt_id}")
+        if self._receipt_reader is None:
+            raise _Refused(f"{label} receipt needs a receipt_reader to check who approved what")
+        receipt = self._receipt_reader(receipt_id)
+        if not isinstance(receipt, Mapping):
+            raise _Refused(f"{label} receipt not verified: {receipt_id}")
+        issuer = receipt.get("agent_id")
+        identity = self.kernel.identity.resolve(issuer) if isinstance(issuer, str) and issuer else None
+        if identity is None or identity.trust_tier == "REVOKED":
+            raise _Refused(f"{label} receipt is from {issuer!r}, who cannot approve")
+        payload = receipt.get("payload")
+        if not isinstance(payload, Mapping) or payload.get("approved") is not True:
+            raise _Refused(f'{label} receipt does not say "approved": true')
+        for name in ("mutation_type", "target"):
+            if payload.get(name) != getattr(request, name):
+                raise _Refused(f"{label} receipt is for {name} {payload.get(name)!r}, not {getattr(request, name)!r}")
+        return issuer
+
+    def _require_way_back(self, request: MutationRequest, risk_level: str, approvers: list[str]) -> None:
+        """Raise ``_Refused`` unless the change can be undone, or an approver accepts it cannot (K9)."""
+        declaration = request.rollback_declaration
+        if declaration is None:
+            if risk_level in (MutationLevel.HIGH, MutationLevel.CRITICAL):
+                raise _Refused(f"{risk_level} risk mutation requires a rollback declaration (K9) — none provided")
+            return
+        try:
+            validate_rollback_declaration(declaration)
+        except (ValidationError, ValueError) as exc:
+            raise _Refused(f"Rollback declaration is invalid (K9): {exc}") from exc
+        if declaration["reversibility"] == Reversibility.IRREVERSIBLE.value:
+            acceptor = declaration["irreversibility_acceptance"]["acceptor_id"]
+            if acceptor.strip().casefold() == str(request.agent_id).strip().casefold():
+                raise _Refused("The requesting agent cannot accept its own irreversible change (K9)")
+            if acceptor not in approvers:
+                raise _Refused(f"{acceptor!r} did not approve this, so cannot accept that it is irreversible (K9)")
 
     def guard(
         self,
@@ -380,52 +352,9 @@ class MutationGate:
             )
         return action()
 
-    def _approvers(self, request: MutationRequest) -> list[str | None]:
-        """Who issued the approvals. ``check`` has verified the operator's by now."""
-        if self._receipt_issuer is None:
-            return []
-        approvers = [self._receipt_issuer(request.operator_decision_receipt or "")]
-        second = request.second_approver_receipt
-        if second and self._verify_decision_receipt(second):
-            approvers.append(self._receipt_issuer(second))
-        return approvers
-
-    def _approver_problem(self, request: MutationRequest, risk_level: str) -> str:
-        """Say why these people cannot approve this change, or return ""."""
-        if risk_level not in (MutationLevel.HIGH, MutationLevel.CRITICAL):
-            return ""
-        if self._receipt_issuer is None:
-            return f"{risk_level} risk mutation needs a receipt_issuer to check who approved it"
-        operator = self._receipt_issuer(request.operator_decision_receipt or "")
-        if not self._is_owner(operator):
-            return f"{risk_level} risk mutation needs a DECISION receipt from an OWNER, not {operator!r}"
-        if request.agent_id in self._approvers(request) and not self._is_owner(request.agent_id):
-            return f"{request.agent_id!r} cannot approve its own {risk_level} risk mutation"
-        return ""
-
     def _is_owner(self, agent_id: str | None) -> bool:
         identity = self.kernel.identity.resolve(agent_id) if agent_id else None
         return identity is not None and identity.trust_tier == "OWNER"
-
-    def _k9_problem(self, request: MutationRequest, risk_level: str) -> str:
-        """Say why the rollback declaration is not good enough, or return ""."""
-        declaration = request.rollback_declaration
-        if declaration is None:
-            if risk_level in (MutationLevel.HIGH, MutationLevel.CRITICAL):
-                return f"{risk_level} risk mutation requires a rollback declaration (K9) — none provided"
-            return ""
-        try:
-            validate_rollback_declaration(declaration)
-        except (ValidationError, ValueError) as exc:
-            return f"Rollback declaration is invalid (K9): {exc}"
-        if declaration["reversibility"] == Reversibility.IRREVERSIBLE.value:
-            acceptor = declaration["irreversibility_acceptance"]["acceptor_id"]
-            if acceptor.strip().casefold() == str(request.agent_id).strip().casefold():
-                return "The requesting agent cannot accept its own irreversible change (K9)"
-            if risk_level in (MutationLevel.HIGH, MutationLevel.CRITICAL):
-                if acceptor not in self._approvers(request):
-                    return f"{acceptor!r} did not approve this, so cannot accept that it is irreversible (K9)"
-        return ""
 
     def _mutation_to_authority(self, mutation_type: str) -> str:
         """Map a mutation type to an authority name for charter lookup.
@@ -466,9 +395,17 @@ class MutationGate:
             "second_approver_receipt": request.second_approver_receipt,
             "rollback_declaration": request.rollback_declaration,
         }
+        try:
+            line = json.dumps(entry, sort_keys=True)
+        except (TypeError, ValueError, RecursionError):
+            # A request with values that JSON cannot hold must still be recorded.
+            line = json.dumps(
+                {k: v if isinstance(v, (str, bool, type(None))) else repr(v) for k, v in entry.items()},
+                sort_keys=True,
+            )
         self.gate_log.parent.mkdir(parents=True, exist_ok=True)
         with open(self.gate_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.write(line + "\n")
             f.flush()
             os.fsync(f.fileno())
         result.logged = True

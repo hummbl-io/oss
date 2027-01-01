@@ -262,7 +262,14 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
 
             gate = MutationGate(
                 kernel=_StubKernel(),
-                receipt_issuer=lambda receipt: "operator",
+                receipt_reader=lambda receipt: {
+                    "agent_id": "operator" if receipt == "bus:dec-12345678" else "second",
+                    "payload": {
+                        "approved": True,
+                        "mutation_type": "doctrine_amendment",
+                        "target": "rules/doctrine.md",
+                    },
+                },
                 receipt_verifier=lambda rid: rid.startswith("bus:"),
             )
             same_req = MutationRequest(

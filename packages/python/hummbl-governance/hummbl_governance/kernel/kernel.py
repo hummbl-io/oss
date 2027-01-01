@@ -15,6 +15,7 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
@@ -125,7 +126,7 @@ class Kernel:
             self,
             receipt_verifier=self.verify_decision_receipt,
             distinct_approver_verifier=self.verify_distinct_approvers,
-            receipt_issuer=self._receipt_issuer,
+            receipt_reader=self._read_decision,
         )
 
         self.booted = False
@@ -289,8 +290,9 @@ class Kernel:
 
         # K5: Record the kernel's own grade, or the caller's if it is lower.
         grade = self.evidence.grade_receipt_claims(payload)
-        if grade != "UNGRADED" and evidence_grade in ("A", "B", "C"):
-            grade = max(grade, evidence_grade)  # "C" sorts after "A".
+        ranks = ("A", "B", "C")
+        if grade in ranks and evidence_grade in ranks:
+            grade = ranks[max(ranks.index(grade), ranks.index(evidence_grade))]
 
         receipt = self.receipt.create(
             agent_id=agent_id,
@@ -537,9 +539,30 @@ class Kernel:
             return False
         return issuer is not None and issuer.trust_tier == "OWNER"
 
-    def _receipt_issuer(self, receipt_id: str) -> str | None:
+    def _read_decision(self, receipt_id: str) -> dict[str, Any] | None:
+        """Read a decision once, and return it only if that copy is valid."""
         receipt = self.receipt.get_by_id(receipt_id)
-        return receipt.agent_id if receipt else None
+        if (
+            receipt is None
+            or receipt.action_type not in self._DECISION_ACTION_TYPES
+            or not self.receipt.validate(receipt)
+        ):
+            return None
+        return asdict(receipt)
+
+    def approve_mutation(self, approver_id: str, mutation_type: str, target: str) -> str:
+        """Record that ``approver_id`` approves one change to one target.
+
+        Returns the receipt ID to pass as ``operator_decision_receipt`` or
+        ``second_approver_receipt``. Like ``create_receipt``, this does not
+        authenticate its caller.
+        """
+        receipt = self.create_receipt(
+            agent_id=approver_id,
+            action_type="DECISION",
+            payload={"approved": True, "mutation_type": mutation_type, "target": target},
+        )
+        return self.store_receipt(receipt)
 
     def verify_distinct_approvers(
         self, first_receipt_id: str, second_receipt_id: str
@@ -715,25 +738,14 @@ class Kernel:
                 "receipt": {"receipt_hash": ""},
             }
 
-        import hashlib
-        import json
-
-        receipts: list[dict[str, Any]] = []
-        with open(receipt_file, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    receipt_dict = json.loads(line)
-                    # Stored receipts don't have a receipt_hash field;
-                    # compute it from the canonical form (excluding signature)
-                    # so the integrity monitor can verify the hash chain.
-                    canonical = dict(receipt_dict)
-                    canonical.pop("signature", None)
-                    canonical_str = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
-                    receipt_dict["receipt_hash"] = hashlib.sha256(
-                        canonical_str.encode("utf-8")
-                    ).hexdigest()
-                    receipts.append(receipt_dict)
+        # Read once, so every check below is about the same receipts.
+        stored_receipts = self.receipt.list_for_agent(agent_id)
+        receipts = [
+            # Stored receipts have no receipt_hash field. The monitor needs it
+            # to verify the chain.
+            {**asdict(stored), "receipt_hash": stored.compute_hash()}
+            for stored in stored_receipts
+        ]
 
         # Adjust for 1-based sequence IDs: SequenceEngine starts at 1,
         # but the integrity monitor's check_sequence expects 0-based.
@@ -750,7 +762,7 @@ class Kernel:
                 "expected_signer": stored.agent_id,
                 "failure_reason": "signature does not match the receipt",
             }
-            for stored in self.receipt.list_for_agent(agent_id)
+            for stored in stored_receipts
             if not self.receipt.validate(stored)
         ]
         return raise_on_integrity_violation(receipts, agent_id, invalid_signatures)

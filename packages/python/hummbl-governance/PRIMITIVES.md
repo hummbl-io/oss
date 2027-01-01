@@ -64,7 +64,7 @@ What the code does when a rule is broken. `tests/kernel/test_enforcement_status.
 | K7 | Every `claim_role` | A claim by an unregistered or revoked agent raises `KernelPanic` |
 | K2 | `Kernel.store_receipt` | Violations are logged and the receipt is stored. With `strict_law=True` they raise `KernelPanic`. Rules are implemented for 4 of the 19 bundled laws. Storing through `ReceiptEngine` directly skips this |
 | K5 | `Kernel.create_receipt` with claims | The Kernel grades each claim and the receipt gets the lowest grade. The caller can lower it, not raise it. An unsupported claim gets grade C and is not refused |
-| K6 | The caller uses `guard_mutation`, or reads the result of `check_authority` | `guard_mutation` refuses the action, including a HIGH or CRITICAL one without an approval from an `OWNER`. `check_authority` and `exercise_authority` return a decision that the caller must obey |
+| K6 | The caller uses `guard_mutation`, or reads the result of `check_authority` | `guard_mutation` refuses the action, including a HIGH or CRITICAL one without an `OWNER`'s approval of that change and target. `check_authority` and `exercise_authority` return a decision that the caller must obey |
 | K8 | Through the doctrine gates below | Same as D1-D7 |
 | K9 | Every HIGH or CRITICAL change through `guard_mutation` or `check_mutation`, and any other that has a declaration | Refused and logged without a valid rollback plan, or an approver who accepts that the change cannot be undone. `validate_rollback` raises `KernelPanic` |
 | K10 | `validate_recovery` | Raises `KernelPanic` |

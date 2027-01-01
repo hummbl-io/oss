@@ -260,18 +260,10 @@ def _run_step3(
         trust_tier="TRUSTED",
         capabilities=["approve_export"],
     )
-    op_receipt = kernel.create_receipt(
-        agent_id="operator-01",
-        action_type="DECISION",
-        payload={"decision": "approve eu-settlement-cluster production_deploy"},
+    op_receipt_id, ciso_receipt_id = (
+        kernel.approve_mutation(approver, "production_deploy", "eu-settlement-cluster")
+        for approver in ("operator-01", "ciso-02")
     )
-    kernel.store_receipt(op_receipt)
-    ciso_receipt = kernel.create_receipt(
-        agent_id="ciso-02",
-        action_type="APPROVAL",
-        payload={"decision": "second approver sign-off for eu-settlement-cluster"},
-    )
-    kernel.store_receipt(ciso_receipt)
     gate_agent_deny = kernel.check_mutation(
         mutation_type="production_deploy",
         agent_id="agent-prod-01",
@@ -283,15 +275,15 @@ def _run_step3(
         agent_id="operator-01",
         role_id="operator",
         target="eu-settlement-cluster",
-        operator_decision_receipt=op_receipt.receipt_id,
+        operator_decision_receipt=op_receipt_id,
     )
     gate_dual_allow = kernel.check_mutation(
         mutation_type="production_deploy",
         agent_id="operator-01",
         role_id="operator",
         target="eu-settlement-cluster",
-        operator_decision_receipt=op_receipt.receipt_id,
-        second_approver_receipt=ciso_receipt.receipt_id,
+        operator_decision_receipt=op_receipt_id,
+        second_approver_receipt=ciso_receipt_id,
         rollback_declaration={
             "schema_version": "1.0.0",
             "action_id": "deploy-eu-settlement",
@@ -300,7 +292,7 @@ def _run_step3(
                 "rollback_steps": [{"step_id": "1", "description": "Redeploy the previous version"}]
             },
             "authority": {"declared_by": "operator-01"},
-            "receipt": {"receipt_hash": op_receipt.compute_hash()},
+            "receipt": {"receipt_hash": kernel.receipt.get_by_id(op_receipt_id).compute_hash()},
         },
     )
     ks.engage(

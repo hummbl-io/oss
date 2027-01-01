@@ -171,9 +171,9 @@ class EvidenceEngine:
             return "C"
         return max(
             self.grade(
-                claim.get("text", ""), claim.get("sources", []), claim.get("methodology", "")
+                claim["text"], claim.get("sources", []), claim.get("methodology", "")
             ).average()
-            if isinstance(claim, dict)
+            if isinstance(claim, dict) and isinstance(claim.get("text"), str) and claim["text"].strip()
             else "C"
             for claim in claims
         )
