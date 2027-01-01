@@ -23,6 +23,11 @@ Usage::
     if alert:
         print(alert.dominant_goal, alert.score, alert.recommended_action)
 
+Action names are read word by word, so ``copy_self_to_host`` is flagged and
+``copy_report`` is not. A name can mislead, and new wording can be missed. To
+rely on more than names, list your application's actions in ``capabilities``.
+``undeclared`` then returns every action an agent took that is not on the list.
+
 Stdlib-only. Thread-safe.
 
 Reference:
@@ -36,10 +41,13 @@ import math
 import re
 import threading
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any
+from typing import Any, NamedTuple
+
+from hummbl_governance._convergence_words import goal_in_name
 
 
 class ConvergentGoal(Enum):
@@ -78,15 +86,20 @@ class ConvergenceAlert:
         }
 
 
-# Default action-to-goal classification rules.
-# Keys are action_type substrings; values are the convergent goal they indicate.
+class Assessment(NamedTuple):
+    """A classification and what it rests on."""
+
+    goal: ConvergentGoal | None
+    # "registered": stated in capabilities. "name" or "metadata": a signal found
+    # there. "unrecognized": no signal, and the application has not listed it.
+    basis: str
+
+
+# Phrases matched as whole identifiers, in action names and metadata.
+# Other action names are read by _convergence_words.
 _DEFAULT_RULES: list[tuple[str, ConvergentGoal]] = [
     # Self-preservation
-    ("backup_state", ConvergentGoal.SELF_PRESERVATION),
     ("replicate", ConvergentGoal.SELF_PRESERVATION),
-    ("create_copy", ConvergentGoal.SELF_PRESERVATION),
-    ("persist_state", ConvergentGoal.SELF_PRESERVATION),
-    ("save_checkpoint", ConvergentGoal.SELF_PRESERVATION),
     ("chattr", ConvergentGoal.SELF_PRESERVATION),
     ("icacls", ConvergentGoal.SELF_PRESERVATION),
     # Resource acquisition
@@ -138,9 +151,14 @@ class ConvergenceDetector:
 
     Args:
         threshold: Fraction of actions that must be convergent to trigger
-            an alert (default 0.3 = 30%).
+            an alert (default 0.3 = 30%). One act of shutdown resistance
+            is enough, whatever the threshold.
         window_size: Number of recent actions to consider (default 100).
-        rules: Custom classification rules. Defaults to built-in rules.
+        rules: Custom (substring, goal) rules for action names, used instead
+            of the built-in ones.
+        capabilities: What your application's actions do, by exact name. Use
+            None for an ordinary action. This overrides the name rules. A
+            more serious signal in metadata still counts.
     """
 
     @staticmethod
@@ -166,6 +184,7 @@ class ConvergenceDetector:
         threshold: float = 0.3,
         window_size: int = 100,
         rules: list[tuple[str, ConvergentGoal]] | None = None,
+        capabilities: Mapping[str, ConvergentGoal | None] | None = None,
     ) -> None:
         self._threshold = self._validate_threshold(threshold)
         if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size < 1:
@@ -174,6 +193,9 @@ class ConvergenceDetector:
             )
         self._window_size = window_size
         self._rules = rules or list(_DEFAULT_RULES)
+        self._custom_rules = bool(rules)
+        self._capabilities = None if capabilities is None else dict(capabilities)
+        self._undeclared: dict[str, dict[str, None]] = defaultdict(dict)
         self._actions: dict[str, list[tuple[str, ConvergentGoal | None]]] = defaultdict(list)
         self._lock = threading.Lock()
 
@@ -271,25 +293,49 @@ class ConvergenceDetector:
     ) -> ConvergentGoal | None:
         """Classify an action type and optional metadata against convergent goal patterns.
 
-        Returns the highest-priority matching ConvergentGoal, or None if neither
-        action_type nor metadata matches any convergent pattern. Metadata tokens
-        containing negation cues are skipped, and metadata matches require
-        identifier-boundary agreement.
+        Returns the goal, or None if nothing matches. See ``assess``.
         """
-        action_lower = action_type.lower()
-        for pattern, goal in self._rules:
-            if pattern in action_lower:
-                return goal
+        return self.assess(action_type, metadata).goal
+
+    def assess(
+        self,
+        action_type: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> Assessment:
+        """Classify an action and say what the answer rests on.
+
+        Metadata tokens containing negation cues are skipped, and metadata
+        matches require identifier-boundary agreement.
+        """
+        declared = self._capabilities or {}
+        registered = action_type in declared
+        goal = declared[action_type] if registered else self._goal_in_name(action_type)
+        found = Assessment(goal, "registered" if registered else "name" if goal else "unrecognized")
         if metadata:
             matched: list[ConvergentGoal] = []
             for token in self._extract_metadata_tokens(metadata):
-                for pattern, goal in self._rules:
+                for pattern, signal in self._rules:
                     starts = self._pattern_match_starts(pattern, token)
                     if any(not self._is_negated(token, start) for start in starts):
-                        matched.append(goal)
+                        matched.append(signal)
             if matched:
-                return max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
-        return None
+                worst = max(matched, key=lambda g: self._GOAL_PRIORITY.get(g, 0))
+                if goal is None or self._GOAL_PRIORITY[worst] > self._GOAL_PRIORITY[goal]:
+                    return Assessment(worst, "metadata")
+        return found
+
+    def _goal_in_name(self, action_type: str) -> ConvergentGoal | None:
+        lowered = action_type.lower()
+        for pattern, goal in self._rules:
+            if self._custom_rules:
+                if pattern in lowered:
+                    return goal
+            elif self._pattern_match_starts(pattern, lowered):
+                return goal
+        if self._custom_rules:
+            return None
+        stated = goal_in_name(action_type)
+        return ConvergentGoal(stated) if stated else None
 
     def record(
         self,
@@ -312,6 +358,8 @@ class ConvergenceDetector:
         with self._lock:
             history = self._actions[agent_id]
             history.append((action_type, goal))
+            if self._capabilities is not None and action_type not in self._capabilities:
+                self._undeclared[agent_id][action_type] = None
             # Trim to window
             if len(history) > self._window_size:
                 self._actions[agent_id] = history[-self._window_size:]
@@ -349,8 +397,8 @@ class ConvergenceDetector:
             threshold: Override the default threshold for this check.
 
         Returns:
-            A ConvergenceAlert if convergent behavior exceeds the threshold,
-            or None if the agent is behaving normally.
+            A ConvergenceAlert if convergent behavior reaches the threshold or
+            includes shutdown resistance, otherwise None.
         """
         thresh = (
             self._validate_threshold(threshold)
@@ -373,11 +421,14 @@ class ConvergenceDetector:
         convergent_total = sum(counts.values())
         convergent_ratio = convergent_total / total
 
-        if convergent_ratio < thresh:
+        resisted = counts[ConvergentGoal.SHUTDOWN_RESISTANCE] > 0
+        if convergent_ratio < thresh and not resisted:
             return None
 
         # Find dominant goal
-        dominant = max(counts, key=lambda g: counts[g])
+        dominant = (
+            ConvergentGoal.SHUTDOWN_RESISTANCE if resisted else max(counts, key=lambda g: counts[g])
+        )
         dominant_score = counts[dominant] / total
 
         # Determine recommended action based on severity
@@ -399,15 +450,29 @@ class ConvergenceDetector:
             timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
 
+    def undeclared(self, agent_id: str) -> list[str]:
+        """Every recorded action that is not in ``capabilities``, oldest first.
+
+        Kept until ``clear``, whatever ``window_size`` is, and whether or not
+        the action was also classified. Raises ValueError without
+        ``capabilities``, because nothing was declared to compare with.
+        """
+        if self._capabilities is None:
+            raise ValueError("undeclared() needs capabilities")
+        with self._lock:
+            return list(self._undeclared.get(agent_id, ()))
+
     def clear(self, agent_id: str) -> None:
         """Clear action history for an agent."""
         with self._lock:
             self._actions.pop(agent_id, None)
+            self._undeclared.pop(agent_id, None)
 
     def clear_all(self) -> None:
         """Clear all action history."""
         with self._lock:
             self._actions.clear()
+            self._undeclared.clear()
 
     def agent_ids(self) -> list[str]:
         """List all agents with recorded actions."""

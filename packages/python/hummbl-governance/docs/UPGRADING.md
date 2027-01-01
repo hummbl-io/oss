@@ -1,12 +1,12 @@
 # Upgrading from 1.6.0
 
-Two changes can stop existing code from working. Most users do not need to do
+Some changes can stop existing code from working. Most users do not need to do
 anything.
 
 ## Who is affected
 
-> Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutation`,
-> `check_mutation`, `evidence_grade`, `ApprovalManager`, `HumanReviewGate` and `approval_approve`.
+Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutation`,
+`check_mutation`, `evidence_grade`, `ApprovalManager`, `HumanReviewGate` and `approval_approve`.
 
 | Your code | What to do |
 |---|---|
