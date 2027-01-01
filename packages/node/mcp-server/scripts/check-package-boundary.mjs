@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const FORBIDDEN_PATH = /(^|\/)(?:test|scripts|node_modules|_internal|receipts?|\.git|\.env)(?:\/|$)/i;
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".mjs", ".js", ".ts", ".map"]);
-const TEXT_FILENAMES = /^(?:LICENSE|NOTICE|COPYING)(?:\.|$)/i;
+const TEXT_FILENAMES = /^(?:LICENSE|NOTICE|COPYING)(?:[.-]|$)/i;
 const FORBIDDEN_TEXT = [
   { label: "Windows user path", pattern: /[A-Z]:\\Users\\[^\\]+\\/i },
   { label: "macOS user path", pattern: /\/Users\/[^/]+\/PROJECTS\//i },
@@ -68,5 +68,10 @@ if (packed.status !== 0) {
   }
   if (!manifest?.files?.some(({ path }) => path === "server.json")) {
     fail("npm artifact is missing server.json");
+  }
+  for (const name of ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE"]) {
+    if (!manifest?.files?.some(({ path }) => path === name)) {
+      fail(`npm artifact is missing ${name}`);
+    }
   }
 }

@@ -3,7 +3,7 @@
   "version": "1.3.0",
   "mcpName": "io.github.hummbl-io/mcp-server",
   "description": "Model Context Protocol server for the HUMMBL Base120 mental models framework",
-  "license": "Apache-2.0",
+  "license": "MIT OR Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
@@ -17,6 +17,8 @@
     "!dist/__tests__/**",
     "README.md",
     "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
     "product.json",
     "server.json"
   ],
