@@ -19,7 +19,11 @@ from hummbl_governance.kernel.invariants import KernelPanic
 
 
 def _make_engine() -> DoctrineEngine:
-    return DoctrineEngine(state_dir=Path(tempfile.mkdtemp(prefix="doctrine_d6d7_")))
+    # Receipt verification has its own tests in test_enforcement_status.py.
+    return DoctrineEngine(
+        state_dir=Path(tempfile.mkdtemp(prefix="doctrine_d6d7_")),
+        receipt_verifier=lambda _receipt: True,
+    )
 
 
 def _valid_receipt():

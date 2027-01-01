@@ -9,6 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **Doctrine promotion verifies the operator receipt (D5).** `DoctrineEngine.promote()` and
+  `validate_promotion()` accepted any receipt dict with `action_type` `PROMOTE` and a
+  non-empty `signature`, so a made-up approval passed. The Kernel now requires a stored
+  `PROMOTE` receipt with a valid signature, issued by an agent with trust tier `OWNER`.
+  **Breaking:** a `DoctrineEngine` created without the new `receipt_verifier` argument
+  refuses every promotion. Use `Kernel.doctrine`, or pass a verifier. All releases up to
+  1.6.0 are affected. Upgrade steps are in `docs/UPGRADING.md`.
+
 ### Added
 - **MCP Registry listing file (`server.json`) and a `hummbl-governance` command.** The command
   starts the core MCP server, the same as `hummbl-governance-mcp`, so `uvx hummbl-governance`
@@ -36,14 +45,24 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - **An agent can no longer approve its own request.** `ApprovalManager.approve` raises
   `ApprovalNotAuthorizedError` if the reviewer is the requesting agent or has a blank name.
-  Names are only text, so an agent can still type a different one. To prevent that, pass the new
-  `reviewers` argument: `approve` then needs the named reviewer's credential. An action the agent
-  rates below the approval threshold still needs no approval.
+  HIGH and CRITICAL requests also need a reviewer from the new `reviewers` argument, and that
+  reviewer's credential. Without `reviewers` they can be denied but not approved.
+- **The application decides how risky an action is.** Pass `action_risk` and an agent cannot rate
+  its action lower to avoid approval. Unlisted actions are at least HIGH.
+- **A decision that cannot be saved is not made.** `approve`, `deny`, `cancel` and
+  `request_approval` raise `ApprovalError` and leave the request as it was. They used to log the
+  failure and report success.
 - **The human review gate no longer opens when the approval was refused.** `HumanReviewGate` logged
   the refusal and recorded `APPROVED` anyway, including after the request had expired.
 - **A decision made in another process is now seen.** Managers sharing a `state_dir` each kept their
   own copy, so a waiting agent never saw the decision and could write over it. If the folder cannot
   be opened or locked, `ApprovalManager` now raises `ApprovalError`.
+- **`store_receipt(strict_law=True)` raises `KernelPanic` on a law violation.** It raised
+  `TypeError`, so callers handling kernel errors missed it. The receipt was not stored
+  in either case.
+- **Invariant documentation matches the code.** `PRIMITIVES.md` and the kernel docstrings
+  said K1-K8 were enforced on every receipt and D1-D5 on every promotion. They now state
+  what each invariant does and when.
 - **Usage recorded with another timezone counts toward the right day:** `record_usage` filed
   a timestamp under its local date, while the budget is checked by UTC day, so spending near
   midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a

@@ -21,7 +21,8 @@ from hummbl_governance.kernel import (
 class TestDoctrineEngine:
     @pytest.fixture
     def engine(self, tmp_path: Path) -> DoctrineEngine:
-        return DoctrineEngine(tmp_path)
+        # Receipt verification has its own tests in test_enforcement_status.py.
+        return DoctrineEngine(tmp_path, receipt_verifier=lambda _receipt: True)
 
     # ── D1: Playground Is Zero-Trust ─────────────────────────────
 

@@ -25,6 +25,13 @@ def _make_kernel() -> Kernel:
     return kernel
 
 
+def _make_engine() -> DoctrineEngine:
+    # Receipt verification has its own tests in test_enforcement_status.py.
+    return DoctrineEngine(
+        Path(tempfile.mkdtemp(prefix="d7_")), receipt_verifier=lambda _receipt: True
+    )
+
+
 def _valid_amendment():
     return {
         "schema_version": "1.0.0",
@@ -116,7 +123,7 @@ class TestDoctrineEnginePromoteD7Gate:
 
     def test_non_amendment_artifact_promotes_without_d7_check(self):
         """Regular artifacts (no amendment_type) skip the D7 gate."""
-        engine = DoctrineEngine(Path(tempfile.mkdtemp(prefix="d7_")))
+        engine = _make_engine()
         artifact = {"name": "some-policy", "content": "policy text"}
         result = engine.promote(
             from_stage=Stage.PLAYGROUND,
@@ -128,7 +135,7 @@ class TestDoctrineEnginePromoteD7Gate:
 
     def test_valid_amendment_artifact_promotes(self):
         """Amendment artifacts with proper gating promote successfully."""
-        engine = DoctrineEngine(Path(tempfile.mkdtemp(prefix="d7_")))
+        engine = _make_engine()
         amendment = _valid_amendment()
         result = engine.promote(
             from_stage=Stage.PLAYGROUND,
@@ -140,7 +147,7 @@ class TestDoctrineEnginePromoteD7Gate:
 
     def test_ungated_amendment_artifact_raises_kernel_panic(self):
         """Amendment artifacts without operator approval are blocked."""
-        engine = DoctrineEngine(Path(tempfile.mkdtemp(prefix="d7_")))
+        engine = _make_engine()
         bad = _valid_amendment()
         bad["authority"]["operator_approval"] = False
         with pytest.raises(KernelPanic) as exc:
@@ -155,7 +162,7 @@ class TestDoctrineEnginePromoteD7Gate:
 
     def test_amendment_without_evidence_raises_kernel_panic(self):
         """Amendment artifacts without evidence are blocked."""
-        engine = DoctrineEngine(Path(tempfile.mkdtemp(prefix="d7_")))
+        engine = _make_engine()
         bad = _valid_amendment()
         bad["evidence"]["evidence_refs"] = []
         with pytest.raises(KernelPanic) as exc:
@@ -169,7 +176,7 @@ class TestDoctrineEnginePromoteD7Gate:
 
     def test_amendment_without_receipt_raises_kernel_panic(self):
         """Amendment artifacts without receipt hash are blocked."""
-        engine = DoctrineEngine(Path(tempfile.mkdtemp(prefix="d7_")))
+        engine = _make_engine()
         bad = _valid_amendment()
         bad["receipt"]["receipt_hash"] = ""
         with pytest.raises(KernelPanic) as exc:

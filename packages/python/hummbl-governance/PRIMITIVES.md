@@ -8,8 +8,8 @@
 **Proposed primitives:** 4 (P32-P33, P39-P40) — not yet started
 **Expansion-2026-12 primitives:** 71 (P59-P129) — 10 implemented, 61 candidates
 **Total tracked:** 129 (61 implemented, 64 candidates, 4 not started)
-**Kernel invariants:** K1-K14 (K1-K8 enforced on every receipt path; K9-K11 enum-defined, schema-backed, tested, and exposed through Kernel validation methods; K12-K14 added 2026-09-02 for safety, convergence, and physical-AI safety — closing the primitive-invariant pairing gap)
-**Doctrine invariants:** D1-D7 (D1-D5 enforced on every promotion path; D6 enforced via contestability primitive; D7 enforced via `assert_invariant_change_gated()` using multi-signal detection — see D7 enforcement note below)
+**Kernel invariants:** 14 (K1-K14). They are not all enforced automatically; see [Enforcement status](#enforcement-status).
+**Doctrine invariants:** 7 (D1-D7). Promotion runs D5 always, D6 and D7 in the cases listed under [Enforcement status](#enforcement-status), and does not run D1-D4.
 **Severity tiers:** Each invariant has a default severity (CRITICAL → HIGH → MEDIUM → LOW) that determines the response on violation. See `Severity` enum in `kernel/invariants.py`.
 **Family codes:** Each primitive has a two-letter family code (e.g., SF-1 for P1 KillSwitch) alongside its P-number. See Family Codes section below.
 **Primitive registry:** Runtime-queryable inventory at `hummbl_governance.primitive_registry.PrimitiveRegistry`.
@@ -20,9 +20,9 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 
 ## Invariants
 
-### Kernel invariants (K1-K14) — enforced by `kernel/invariants.py`
+### Kernel invariants (K1-K14) — defined in `kernel/invariants.py`
 
-| ID | Name | Invariant | Severity | Enforcing engine |
+| ID | Name | Invariant | Severity | Related engine or module |
 |---|---|---|---|---|
 | K1 | RECEIPT | Every action that affects shared state produces a structured, signed receipt | CRITICAL | `ReceiptEngine` |
 | K2 | LAW | Every receipt is evaluated against at least one scaling law | HIGH | `LawEngine` |
@@ -39,7 +39,7 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 | K13 | CONVERGENCE | Instrumental convergence patterns in agent behavior are detected and flagged. Agents that appear to optimize for unintended instrumental goals are identified before harm occurs | LOW | P16 `convergence_guard` |
 | K14 | PHYSICAL_SAFETY | Physical-AI actions respect kinematic constraints and pHRI safety modes. Robot actions must stay within declared speed, force, and proximity limits | CRITICAL | P20 `physical_governor` |
 
-### Doctrine invariants (D1-D7) — enforced by `kernel/doctrine_engine.py`
+### Doctrine invariants (D1-D7) — defined in `kernel/doctrine_engine.py`
 
 | ID | Name | Invariant |
 |---|---|---|
@@ -52,6 +52,29 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 | D7 | DOCTRINE_AMENDMENT | No invariant or doctrine amendment may take effect without operator approval and a recorded receipt. Ungated amendments are blocked. |
 
 > **D7 enforcement note:** D7 enforcement in `DoctrineEngine.promote()` uses multi-signal detection (fixed 2026-09-02). The `_is_invariant_amendment()` method detects invariant amendments via three signals: (1) field-triggered (`amendment_type` present), (2) content-based (`target_invariant`, `invariant_change`, `invariant_id`, `doctrine_change`, `amended_invariant`, `amended_doctrine` fields), and (3) path-based (`target_path`/`file_path`/`path` matching invariant surface files like `invariants.py`, `doctrine_engine.py`, `doctrine_amendment.py`). This closes the previous bypassability gap where a malformed invariant-change artifact could skip the D7 gate by omitting `amendment_type`.
+
+### Enforcement status
+
+What the code does when a rule is broken. `tests/kernel/test_enforcement_status.py` checks most of these rows; K9, K10, D1 and D4 are tested elsewhere in `tests/`.
+
+| Rules | When it applies | What happens |
+|---|---|---|
+| K1, K3 | Every `Kernel.create_receipt` | A receipt with no agent or action, or from an unregistered agent, is refused |
+| K4 | Every `Kernel.create_receipt` | The sequence ID is assigned |
+| K7 | Every `claim_role` | A claim by an unregistered or revoked agent raises `KernelPanic` |
+| K2 | `Kernel.store_receipt` | Violations are logged and the receipt is stored. With `strict_law=True` they raise `KernelPanic`. Rules are implemented for 4 of the 19 bundled laws. Storing through `ReceiptEngine` directly skips this |
+| K5 | `Kernel.create_receipt` with claims | The receipt is graded and stored. An unsupported claim gets grade C and is not refused |
+| K6 | The caller uses `guard_mutation`, or reads the result of `check_authority` | `guard_mutation` refuses the action. `check_authority` and `exercise_authority` return a decision that the caller must obey |
+| K8 | Through the doctrine gates below | Same as D1-D7 |
+| K9 | `validate_rollback`, or `guard_mutation` with a declaration or `enforce_k9=True` | Raises `KernelPanic` |
+| K10 | `validate_recovery` | Raises `KernelPanic` |
+| K11 | `check_receipt_integrity`, or `guard_mutation` with `enforce_k11=True` | Raises `KernelPanic`. Storing a new receipt does not check the earlier ones |
+| K12, K13, K14 | Not wired into the Kernel | The modules work on their own. The Kernel does not call them |
+| D5 | Every promotion | Refused without a stored, correctly signed `PROMOTE` receipt from an agent with trust tier `OWNER`. The receipt is not bound to one artifact or stage, so reuse is not detected, and the Kernel does not authenticate who calls `create_receipt` or registers an `OWNER`. Releases up to 1.6.0 accepted any non-empty signature |
+| D6 | Promotion, when the caller passes `open_contests` | Refused while a contest is open |
+| D7 | Promotion of an artifact detected as an amendment, or `validate_doctrine_amendment` | Refused if the amendment record lacks approval, approver, evidence or receipt hash. These fields are checked for presence, not verified |
+| D1, D2 | `assert_playground_isolated`, `assert_seed_candidate_valid` | Raises `KernelPanic`. Promotion does not call these |
+| D3, D4 | `validate_authority`, `validate_divergence_containment` | Returns a failed result for the caller to act on. Promotion does not call these |
 
 ---
 
@@ -154,7 +177,7 @@ This document is the canonical reference for all HUMMBL governance primitives. F
 | P34 | AuthoritySweeper | Provides callable sweep validation/build/run functions for expired authority grants. Finds expired grants, builds revocation records, validates them. No scheduler integration — callers must invoke `run_sweep()` periodically | K6 | `kernel/authority_sweeper.py` | `authority_sweeper.schema.json` | ✅ Implemented (callable, not scheduled) |
 | P35 | RegulatorExport | Produces compliance evidence in regulator-accepted formats (EU AI Act technical file per Annex IV, EU declaration of conformity per Annex V, GPAI documentation per Annex XI, SOC 2 audit packet, ISO 42001 AIMS evidence, NIST AI RMF evidence package). Wraps ComplianceMapper reports with operator approval (D5), hash-chained integrity, and statutory boundary disclaimers. Closes GAP-E1 and partially GAP-E4 from the 2026-09-04 governance assessment | D5 | `regulator_export.py` | `regulator_export.schema.json` | ✅ Implemented (7 formats, 8 frameworks, 40 tests) |
 | P36 | TrustAdjuster | Handles evidence-backed trust-tier reductions based on compliance violations. Severity maps to tier reduction (low=1, medium=2, high=3, critical=REVOKED). Only reduces tiers — promotions must go through IdentityEngine's promotion path | K3 | `kernel/trust_adjuster.py` | `trust_adjuster.schema.json` | ✅ Implemented (reduction only) |
-| P37 | ApprovalManager | Human-in-the-loop approval gate with risk tiers (LOW/MEDIUM/HIGH/CRITICAL), notifications (webhook/Slack/email), persistence, expiration, background stale-request sweeper, audit integration. Refuses approval by the requesting agent; proves who the reviewer is only when `reviewers` credentials are configured. Repurposed from Treaty (commit 2e1ba7f) | D6 | `approval.py` | — | ✅ Implemented (repurposed from Treaty) |
+| P37 | ApprovalManager | Human-in-the-loop approval gate with risk tiers (LOW/MEDIUM/HIGH/CRITICAL), notifications (webhook/Slack/email), persistence, expiration, background stale-request sweeper, audit integration. Refuses approval by the requesting agent. HIGH and CRITICAL requests need a configured reviewer's credential, and the application can set each action's risk. Repurposed from Treaty (commit 2e1ba7f) | D6 | `approval.py` | — | ✅ Implemented (repurposed from Treaty) |
 | P38 | DoctrineAmendment | Governs changes to invariants themselves: proposed change -> operator review -> evidence -> receipt -> promotion | D7 | `kernel/doctrine_amendment.py` | `doctrine_amendment.schema.json` | ✅ Implemented; wired into `DoctrineEngine.promote()` (field-triggered on `amendment_type` — see D7 bypassability note) |
 
 ### Not yet started (P32-P33, P39-P40)
