@@ -1,14 +1,18 @@
 """Kernel invariants (K1-K14) and panic handling.
 
-Invariants are unbreakable rules. Violating any invariant is a Kernel panic.
+These are the rules the Kernel is designed around. How far each one is enforced
+in code differs; see "Enforcement status" in PRIMITIVES.md. In short:
 
-K1-K8 are enforced on every receipt path. K9-K11 are enum-defined, schema-backed,
-and exposed through Kernel validation methods. K12-K14 extend the invariant set
-to cover safety, convergence detection, and physical-AI safety — closing the
-primitive-invariant pairing gap identified in the 2026-09-02 assessment.
+- K1, K3 and K4 apply to every receipt made with ``Kernel.create_receipt``, and
+  K7 to every role claim.
+- K2 and K5 are recorded, not blocked. ``store_receipt(strict_law=True)`` turns
+  a K2 violation into a KernelPanic.
+- K6 and K8-K11 apply where the caller goes through the matching gate or check.
+- K12-K14 name what the kill switch, circuit breaker, convergence guard and
+  physical governor are for. The Kernel does not call those modules.
 
 Each invariant carries a severity tier (CRITICAL → HIGH → MEDIUM → LOW) that
-determines the response on violation:
+describes the intended response on violation:
   CRITICAL → KernelPanic, immediate halt
   HIGH     → KernelPanic, halt or quarantine
   MEDIUM   → Warning, operator review required
@@ -41,7 +45,7 @@ _DEFAULT_SEVERITY: dict[str, Severity] = {}
 
 
 class KernelInvariant(enum.Enum):
-    """The fourteen unbreakable Kernel invariants."""
+    """The fourteen Kernel invariants."""
 
     RECEIPT = "K1"
     """Every action that affects shared state produces a structured, signed receipt."""

@@ -12,6 +12,7 @@ enforcement via rollback, recovery, and integrity primitives.
 
 from __future__ import annotations
 
+import hmac
 import logging
 import os
 from pathlib import Path
@@ -117,7 +118,9 @@ class Kernel:
         self.evidence = EvidenceEngine()
         self.authority = AuthorityEngine(self.state_dir)
         self.schedule = ScheduleEngine(self.state_dir)
-        self.doctrine = DoctrineEngine(self.state_dir)
+        self.doctrine = DoctrineEngine(
+            self.state_dir, receipt_verifier=self.verify_promotion_receipt
+        )
         self.mutation_gate = MutationGate(
             self,
             receipt_verifier=self.verify_decision_receipt,
@@ -317,11 +320,11 @@ class Kernel:
         violations = self.law.evaluate(receipt.__dict__)
         if violations:
             if strict_law:
-                from .invariants import KernelPanic
-
                 raise KernelPanic(
+                    KernelInvariant.LAW,
                     f"Receipt {receipt.receipt_id} has {len(violations)} law violations "
-                    f"(strict_law mode): {violations}"
+                    f"(strict_law mode): {violations}",
+                    agent_id=receipt.agent_id,
                 )
             logger.warning(
                 f"Receipt {receipt.receipt_id} has {len(violations)} law violations"
@@ -490,6 +493,47 @@ class Kernel:
                 exc_info=True,
             )
             return False
+
+    def verify_promotion_receipt(self, operator_receipt: dict[str, Any]) -> bool:
+        """Verify the operator receipt presented for a doctrine promotion (D5).
+
+        Returns True only when all of these hold:
+        - a receipt with this ``receipt_id`` is in the kernel's receipt store,
+          has a valid HMAC-SHA256 signature and action_type ``PROMOTE``;
+        - the presented signature is the stored one;
+        - the agent that issued it is registered with trust tier ``OWNER``.
+
+        Fails closed (returns False) on anything else. Two limits remain:
+        - The receipt is not bound to one artifact or stage, so an operator's
+          genuine receipt can be presented again for a different promotion.
+        - Neither ``create_receipt`` nor ``identity.register`` authenticates its
+          caller. Code that can call this Kernel can create a receipt in the
+          operator's name or register an ``OWNER``, so keep the Kernel out of
+          reach of the agents it governs.
+        """
+        receipt_id = operator_receipt.get("receipt_id")
+        signature = operator_receipt.get("signature")
+        if not isinstance(receipt_id, str) or not isinstance(signature, str):
+            return False
+        try:
+            stored = self.receipt.get_by_id(receipt_id)
+            if stored is None or stored.action_type != "PROMOTE":
+                return False
+            if not self.receipt.validate(stored):
+                return False
+            if not hmac.compare_digest(
+                signature.encode("utf-8"), stored.signature.encode("utf-8")
+            ):
+                return False
+            issuer = self.identity.resolve(stored.agent_id)
+        except (KernelPanic, OSError, ValueError):
+            logger.warning(
+                "Promotion receipt verification failed for %r; failing closed",
+                receipt_id,
+                exc_info=True,
+            )
+            return False
+        return issuer is not None and issuer.trust_tier == "OWNER"
 
     def verify_distinct_approvers(
         self, first_receipt_id: str, second_receipt_id: str

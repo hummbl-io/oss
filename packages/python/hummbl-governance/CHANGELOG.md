@@ -9,6 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **Doctrine promotion verifies the operator receipt (D5).** `DoctrineEngine.promote()` and
+  `validate_promotion()` accepted any receipt dict with `action_type` `PROMOTE` and a
+  non-empty `signature`, so a made-up approval passed. The Kernel now requires a stored
+  `PROMOTE` receipt with a valid signature, issued by an agent with trust tier `OWNER`.
+  **Breaking:** a `DoctrineEngine` created without the new `receipt_verifier` argument
+  refuses every promotion. Use `Kernel.doctrine`, or pass a verifier. All releases up to
+  1.6.0 are affected.
+
 ### Added
 - **Ask before spending:** `CostGovernor.try_spend(amount, purpose)` refuses an amount that
   would take the day's total over the hard cap, before the money moves. Until now the
@@ -24,6 +33,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **License:** the package is now offered under MIT OR Apache-2.0, at your option. It was Apache-2.0 only.
 
 ### Fixed
+- **`store_receipt(strict_law=True)` raises `KernelPanic` on a law violation.** It raised
+  `TypeError`, so callers handling kernel errors missed it. The receipt was not stored
+  in either case.
+- **Invariant documentation matches the code.** `PRIMITIVES.md` and the kernel docstrings
+  said K1-K8 were enforced on every receipt and D1-D5 on every promotion. They now state
+  what each invariant does and when.
 - **Usage recorded with another timezone counts toward the right day:** `record_usage` filed
   a timestamp under its local date, while the budget is checked by UTC day, so spending near
   midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a

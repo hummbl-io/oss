@@ -11,7 +11,7 @@ import posixpath
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .invariants import KernelInvariant, KernelPanic
 
@@ -78,10 +78,32 @@ class DoctrineEngine:
     - Promotion gates (operator approval required) — D5
     - Contestability (open contests block promotion) — D6
     - Doctrine amendment (invariant changes require gated approval) — D7
+
+    ``promote()`` runs D5 on every call, D6 when the caller passes
+    ``open_contests``, and D7 when the artifact looks like an amendment. It does
+    not run D1-D4: call ``assert_playground_isolated``,
+    ``assert_seed_candidate_valid``, ``validate_authority`` and
+    ``validate_divergence_containment`` where those rules apply.
     """
 
-    def __init__(self, state_dir: Path) -> None:
+    def __init__(
+        self,
+        state_dir: Path,
+        *,
+        receipt_verifier: Callable[[dict[str, Any]], bool] | None = None,
+    ) -> None:
+        """Initialize the engine.
+
+        Args:
+            state_dir: Directory for doctrine state files.
+            receipt_verifier: Callable that returns True only when the operator
+                receipt presented for a promotion is genuine and was issued by
+                an operator. ``Kernel`` wires ``verify_promotion_receipt``.
+                Without a verifier every promotion is refused (fail-closed),
+                because a receipt dict alone proves nothing.
+        """
         self.state_dir = state_dir
+        self._receipt_verifier = receipt_verifier
         self.doctrine_dir = state_dir / "doctrine"
         self.doctrine_dir.mkdir(parents=True, exist_ok=True)
 
@@ -353,7 +375,8 @@ class DoctrineEngine:
 
         Requires:
         1. Valid forward edge in promotion graph (D5)
-        2. Operator-authorized PROMOTE receipt (D5)
+        2. Operator-authorized PROMOTE receipt, confirmed by the configured
+           ``receipt_verifier`` (D5)
         3. No open (unresolved) contests on the artifact (D6)
 
         Args:
@@ -394,13 +417,30 @@ class DoctrineEngine:
                 detail=f"Promotion requires PROMOTE receipt, got: {receipt_type}",
             )
 
-        # Validate signature if present
+        # A blank signature can never verify
         signature = operator_receipt.get("signature", "")
         if not isinstance(signature, str) or not signature.strip():
             return ValidationResult(
                 valid=False,
                 invariant=DoctrineInvariant.NO_AUTO_PROMOTION,
                 detail="Operator receipt lacks signature",
+            )
+
+        # A non-empty signature proves nothing until something verifies it.
+        if self._receipt_verifier is None:
+            return ValidationResult(
+                valid=False,
+                invariant=DoctrineInvariant.NO_AUTO_PROMOTION,
+                detail=(
+                    "Operator receipt cannot be verified: no receipt_verifier "
+                    "configured (promote through Kernel.doctrine, or pass one)"
+                ),
+            )
+        if self._receipt_verifier(operator_receipt) is not True:
+            return ValidationResult(
+                valid=False,
+                invariant=DoctrineInvariant.NO_AUTO_PROMOTION,
+                detail="Operator receipt failed verification",
             )
 
         # D6: Check for open contests blocking promotion
