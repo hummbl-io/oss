@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:6e0a9f88-d140-4b02-a3f3-1b32dc39ffa4",
+  "serialNumber": "urn:uuid:d8826df2-e00e-4eb1-91c6-54477c8cba57",
   "version": 1,
   "metadata": {
-    "timestamp": "2027-01-01T18:55:55Z",
+    "timestamp": "2027-01-01T19:17:44Z",
     "tools": [
       {
         "vendor": "HUMMBL",
@@ -31,7 +31,7 @@
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "72b85a3136dca9d518a603b9b5a3832563690395d64e543ac7577b977f3f745f"
+          "value": "0fa67e9b7709f0e7f4b2478582adbd04863120f856f7e21c74759ae58efc4e91"
         },
         {
           "name": "hummbl:license_files",
@@ -60,7 +60,7 @@
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "72b85a3136dca9d518a603b9b5a3832563690395d64e543ac7577b977f3f745f"
+          "value": "0fa67e9b7709f0e7f4b2478582adbd04863120f856f7e21c74759ae58efc4e91"
         },
         {
           "name": "hummbl:license_files",

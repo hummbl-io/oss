@@ -10,6 +10,7 @@ import pytest
 
 from hummbl_governance.approval import ApprovalManager
 from hummbl_governance.audit_log import AuditLog
+from hummbl_governance._types import RiskLevel
 from hummbl_governance.human_review_gate import (
     Art22Mode,
     HumanReviewGate,
@@ -32,7 +33,7 @@ def test_request_review_persist_failure_does_not_publish_in_memory(tmp_path: Pat
                 data_subject_id="subj-1",
                 decision_summary="deny credit",
                 decision_payload={"score": 400},
-                art22_mode=Art22Mode.CONTRACT,
+                art22_mode=Art22Mode.CONTRACT, risk_level=RiskLevel.MEDIUM,
             )
 
     assert gate.list_pending() == []
@@ -51,7 +52,7 @@ def test_finalise_persist_failure_preserves_pending_state(tmp_path: Path) -> Non
         data_subject_id="subj-1",
         decision_summary="deny credit",
         decision_payload={"score": 400},
-        art22_mode=Art22Mode.CONTRACT,
+        art22_mode=Art22Mode.CONTRACT, risk_level=RiskLevel.MEDIUM,
     )
 
     with patch("hummbl_governance.human_review_gate.os.fsync", side_effect=OSError("io err")):
@@ -79,7 +80,7 @@ def test_record_reviewer_decision_rejects_blank_reviewer_id(tmp_path: Path) -> N
         data_subject_id="subj-1",
         decision_summary="deny credit",
         decision_payload={"score": 400},
-        art22_mode=Art22Mode.CONTRACT,
+        art22_mode=Art22Mode.CONTRACT, risk_level=RiskLevel.MEDIUM,
     )
 
     for bad_reviewer in ("", "   ", None):
@@ -126,7 +127,7 @@ def test_hmac_audit_log_records_verifiable_open_and_decision_events_across_resta
             data_subject_id="subj-synthetic-1",
             decision_summary="Approve synthetic pickup notice",
             decision_payload={"zone": "A", "day": "Monday"},
-            art22_mode=Art22Mode.CONTRACT,
+            art22_mode=Art22Mode.CONTRACT, risk_level=RiskLevel.MEDIUM,
         )
         decided = gate.record_reviewer_decision(
             gate_id=opened.gate_id,
@@ -169,7 +170,7 @@ def test_emit_audit_logs_warning_when_append_returns_rejection(
             data_subject_id="subj-1",
             decision_summary="Test rejection logging",
             decision_payload={"k": "v"},
-            art22_mode=Art22Mode.CONTRACT,
+            art22_mode=Art22Mode.CONTRACT, risk_level=RiskLevel.MEDIUM,
         )
 
     assert any(

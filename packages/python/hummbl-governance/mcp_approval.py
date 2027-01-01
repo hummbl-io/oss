@@ -7,13 +7,25 @@
 """MCP Server for HITL Approvals.
 
 Exposes the ApprovalManager primitive as MCP tools via stdio JSON-RPC,
-enabling any MCP-compatible AI agent to request, check, approve, and deny
-human-in-the-loop approval requests.
+enabling any MCP-compatible AI agent to request, check, deny and cancel
+human-in-the-loop approval requests. Agents cannot approve: a person does that
+in their own terminal, with the same GOVERNANCE_STATE_DIR as the server.
 
 Zero third-party dependencies. Uses only Python stdlib + hummbl_governance.
 
 Usage:
-    python3 mcp_approval.py
+    python3 mcp_approval.py                        # the server, for agents
+    python3 mcp_approval.py approve REQUEST_ID     # for a person
+    python3 mcp_approval.py deny REQUEST_ID        # for a person
+
+    python3 mcp_approval.py set-reviewer NAME      # once, before the first approval
+
+Set-up: run set-reviewer, type a new credential, and give the two values it prints
+to your terminal as APPROVAL_REVIEWER_ID and APPROVAL_REVIEWER_VERIFIER. Keep the
+credential and GOVERNANCE_STATE_DIR out of the agent's reach.
+
+Agents suggest a risk, but the server decides it. An action is at least HIGH unless
+APPROVAL_ACTION_RISK lists it, for example {"read_file": "LOW", "deploy": "CRITICAL"}.
 
 Configure in Claude Code settings.json:
     {
@@ -34,6 +46,10 @@ Environment variables:
     GOVERNANCE_STATE_DIR       - State persistence directory (default: /tmp/governance)
     APPROVAL_WEBHOOK_URL       - Generic webhook URL for notifications
     APPROVAL_SLACK_WEBHOOK_URL - Slack incoming webhook URL
+    APPROVAL_ACTION_RISK       - JSON object: the risk of each action (default: all HIGH)
+    APPROVAL_THRESHOLD         - Lowest risk that needs approval (default: MEDIUM)
+    APPROVAL_REVIEWER_ID       - Reviewer name, for the approve command
+    APPROVAL_REVIEWER_VERIFIER - Value printed by set-reviewer, for the approve command
     APPROVAL_EMAIL_HOST        - SMTP host for email notifications
     APPROVAL_EMAIL_PORT        - SMTP port (default: 587)
     APPROVAL_EMAIL_FROM        - Sender email address
@@ -42,13 +58,16 @@ Environment variables:
     APPROVAL_EMAIL_PASSWORD    - SMTP password (optional)
 """
 
+import getpass
 import json
 import os
+import shlex
 import sys
 import tempfile
 from pathlib import Path
 
-from hummbl_governance import ApprovalManager, RiskLevel
+from hummbl_governance import ApprovalError, ApprovalManager, RiskLevel
+from hummbl_governance.kill_switch import OperatorReleaseAuthority
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -79,7 +98,15 @@ def _get_manager() -> ApprovalManager:
                 "password": os.environ.get("APPROVAL_EMAIL_PASSWORD"),
                 "use_tls": os.environ.get("APPROVAL_EMAIL_USE_TLS", "1") == "1",
             }
+        reviewer_id = os.environ.get("APPROVAL_REVIEWER_ID")
+        reviewers = None
+        if reviewer_id:
+            verifier = os.environ.get("APPROVAL_REVIEWER_VERIFIER", "")
+            reviewers = [OperatorReleaseAuthority(reviewer_id, verifier)]
+        action_risk = json.loads(os.environ.get("APPROVAL_ACTION_RISK") or "{}")
         _manager = ApprovalManager(
+            reviewers=reviewers,
+            action_risk={name: RiskLevel[risk] for name, risk in action_risk.items()},
             state_dir=Path(STATE_DIR),
             webhook_url=os.environ.get("APPROVAL_WEBHOOK_URL"),
             slack_webhook_url=os.environ.get("APPROVAL_SLACK_WEBHOOK_URL"),
@@ -109,7 +136,7 @@ TOOLS = [
                 "risk_level": {
                     "type": "string",
                     "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
-                    "description": "Risk classification",
+                    "description": "Suggested risk. The server can raise it",
                 },
                 "justification": {"type": "string", "description": "Why this action is needed"},
                 "timeout_seconds": {
@@ -130,19 +157,6 @@ TOOLS = [
                 "request_id": {"type": "string", "description": "Approval request ID"},
             },
             "required": ["request_id"],
-        },
-    },
-    {
-        "name": "approval_approve",
-        "description": "Approve a pending approval request. Requires reviewer identity.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "request_id": {"type": "string", "description": "Approval request ID"},
-                "decided_by": {"type": "string", "description": "Reviewer identity"},
-                "reason": {"type": "string", "description": "Reason for approval"},
-            },
-            "required": ["request_id", "decided_by"],
         },
     },
     {
@@ -195,7 +209,7 @@ TOOLS = [
     {
         "name": "approval_gate",
         "description": (
-            "One-call gate: if risk_level is below threshold, auto-approves. "
+            "One-call gate: auto-approves actions the server's policy rates below its threshold. "
             "Otherwise creates a request and blocks until a decision is reached "
             "or timeout expires. Returns {allowed, status, request_id, reason}."
         ),
@@ -208,15 +222,9 @@ TOOLS = [
                 "risk_level": {
                     "type": "string",
                     "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
-                    "description": "Risk classification",
+                    "description": "Suggested risk. The server can raise it",
                 },
                 "justification": {"type": "string", "description": "Why this action is needed"},
-                "threshold": {
-                    "type": "string",
-                    "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
-                    "description": "Risk level at/above which approval is required (default: MEDIUM)",
-                    "default": "MEDIUM",
-                },
                 "timeout_seconds": {
                     "type": "number",
                     "description": "How long to wait for a decision (default: 300)",
@@ -261,9 +269,12 @@ def _handle_check_status(args: dict) -> dict:
 
 
 def _handle_approve(args: dict) -> dict:
-    mgr = _get_manager()
-    req = mgr.approve(args["request_id"], decided_by=args["decided_by"], reason=args.get("reason"))
-    return req.to_dict()
+    # No longer listed. Answer older clients instead of "Unknown tool".
+    return {
+        "error": "Agents cannot approve requests. A person can run: "
+        "python3 mcp_approval.py approve REQUEST_ID",
+        "error_type": "ApprovalNotAuthorizedError",
+    }
 
 
 def _handle_deny(args: dict) -> dict:
@@ -296,7 +307,7 @@ def _handle_stats(args: dict) -> dict:
 def _handle_gate(args: dict) -> dict:
     mgr = _get_manager()
     risk = RiskLevel[args["risk_level"]]
-    threshold = RiskLevel[args.get("threshold", "MEDIUM")]
+    threshold = RiskLevel[os.environ.get("APPROVAL_THRESHOLD", "MEDIUM")]
     return mgr.gate(
         agent_id=args["agent_id"],
         action=args["action"],
@@ -406,5 +417,79 @@ def main():
             send_error(msg_id, -32603, f"Internal error: {e}")
 
 
+# ---------------------------------------------------------------------------
+# Command for the person who decides
+# ---------------------------------------------------------------------------
+def review(argv: list[str]) -> int:
+    """Show one request and record a person's decision. Returns an exit code."""
+    if len(argv) != 2 or argv[0] not in ("approve", "deny", "set-reviewer"):
+        print(
+            "Usage: python3 mcp_approval.py approve|deny REQUEST_ID\n"
+            "       python3 mcp_approval.py set-reviewer NAME",
+            file=sys.stderr,
+        )
+        return 2
+    if not sys.stdin.isatty():
+        print("A person must run this in an interactive terminal.", file=sys.stderr)
+        return 2
+    decision, request_id = argv
+    if decision == "set-reviewer":
+        return _set_reviewer(name=request_id)
+    try:
+        mgr = _get_manager()
+        req = mgr.get_request(request_id)
+        # repr() shows control characters as text, so a request can't redraw the screen.
+        for label, value in (
+            ("Agent", req.agent_id),
+            ("Action", req.action),
+            ("Arguments", req.action_args),
+            ("Risk", req.risk_level.name),
+            ("Reason", req.justification),
+            ("Status", req.status.name),
+        ):
+            print(f"{label + ':':<11}{value!r}")
+        name = os.environ.get("APPROVAL_REVIEWER_ID") or input("Your name: ")
+        if input(f"Type {decision} to confirm: ").strip().lower() != decision:
+            print("Nothing was changed.")
+            return 1
+        if decision == "deny":
+            req = mgr.deny(request_id, decided_by=name)
+        else:
+            credential = None
+            if os.environ.get("APPROVAL_REVIEWER_ID"):
+                credential = getpass.getpass(f"Credential for {name}: ")
+            req = mgr.approve(request_id, decided_by=name, credential=credential)
+        print(f"Recorded: {req.status.name}")
+        return 0
+    except (ApprovalError, EOFError, KeyError, ValueError) as exc:
+        print(f"Nothing was changed. {exc}", file=sys.stderr)
+        return 1
+
+
+def _set_reviewer(name: str) -> int:
+    """Print the settings that let one person approve."""
+    credential = getpass.getpass("New credential: ")
+    if credential != getpass.getpass("Again: "):
+        print("They do not match. Nothing was created.", file=sys.stderr)
+        return 1
+    try:
+        reviewer = OperatorReleaseAuthority(name, OperatorReleaseAuthority.create_verifier(credential))
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    # Quoted, because the verifier contains "$", which a shell would replace.
+    for key, value in (
+        ("APPROVAL_REVIEWER_ID", reviewer.operator_id),
+        ("APPROVAL_REVIEWER_VERIFIER", reviewer.credential_verifier),
+    ):
+        if os.name == "nt":  # PowerShell
+            print(f"$env:{key} = '" + value.replace("'", "''") + "'")
+        else:
+            print(f"export {key}={shlex.quote(value)}")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit(review(sys.argv[1:]))
     main()
