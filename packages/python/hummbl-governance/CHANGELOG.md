@@ -17,6 +17,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of the budget. `release_spend(record_id)` returns the amount if the payment fails.
   If the budget alert callback fails, the failure is logged and the decision is still
   returned. The database layout is unchanged.
+- **Set your own budget in the MCP server:** `GOVERNANCE_SOFT_CAP` and `GOVERNANCE_HARD_CAP`
+  set the daily amounts that return `WARN` and `DENY`. They were fixed at 50 and 100 US
+  dollars, which are still the defaults. An invalid value stops the server from starting.
 
 ### Changed
 

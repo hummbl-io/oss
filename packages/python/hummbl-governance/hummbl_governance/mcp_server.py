@@ -20,7 +20,8 @@ Configure in Claude Code settings.json:
         "hummbl-governance": {
           "command": "hummbl-governance-mcp",
           "env": {
-            "GOVERNANCE_STATE_DIR": "/path/to/state"
+            "GOVERNANCE_STATE_DIR": "/path/to/state",
+            "GOVERNANCE_HARD_CAP": "5"
           }
         }
       }
@@ -30,9 +31,16 @@ Environment variables:
     GOVERNANCE_STATE_DIR  - Kill switch state persistence (default: /tmp/governance)
     GOVERNANCE_DB_PATH    - Cost governor SQLite (default: {state_dir}/costs.db)
     GOVERNANCE_AUDIT_DIR  - Audit log JSONL directory (default: {state_dir}/audit)
+    GOVERNANCE_SOFT_CAP   - Daily USD; WARN starts at 80% of it (default: 50, or the hard
+                            cap if that is lower)
+    GOVERNANCE_HARD_CAP   - Daily USD; DENY starts here (default: 100)
+
+A blank cap counts as not set. The server does not start if a cap is not a number, is negative, or the soft cap is
+above the hard cap. Caps are read from the environment only: no tool can change them.
 """
 
 import json
+import math
 import os
 import sys
 import tempfile
@@ -92,10 +100,38 @@ def get_circuit_breaker():
     return _instances["cb"]
 
 
+def _read_cap(name):
+    """Return the cap set in the environment, or None when it is unset or blank."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be a number of US dollars, 0 or more, such as 5 or 12.50. Got {raw!r}")
+    return value
+
+
+def get_budget_caps():
+    """Return (soft_cap, hard_cap) in USD. Raises ValueError rather than guess a limit."""
+    soft = _read_cap("GOVERNANCE_SOFT_CAP")
+    hard = _read_cap("GOVERNANCE_HARD_CAP")
+    if hard is None:
+        hard = CostGovernor.DEFAULT_HARD_CAP
+    if soft is None:
+        soft = min(CostGovernor.DEFAULT_SOFT_CAP, hard)
+    if soft > hard:
+        raise ValueError(f"GOVERNANCE_SOFT_CAP ({soft:g}) must not be above GOVERNANCE_HARD_CAP ({hard:g})")
+    return soft, hard
+
+
 def get_cost_governor():
     if "cg" not in _instances:
         _ensure_dirs()
-        _instances["cg"] = CostGovernor(db_path=DB_PATH)
+        soft_cap, hard_cap = get_budget_caps()
+        _instances["cg"] = CostGovernor(db_path=DB_PATH, soft_cap=soft_cap, hard_cap=hard_cap)
     return _instances["cg"]
 
 
@@ -459,6 +495,10 @@ def send_error(msg_id, code, message):
 
 def main():
     """Main stdio JSON-RPC loop implementing MCP protocol."""
+    try:
+        get_budget_caps()
+    except ValueError as exc:
+        sys.exit(f"hummbl-governance: {exc}")
     _ensure_dirs()
 
     for line in sys.stdin:
