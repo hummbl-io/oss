@@ -332,7 +332,7 @@ class TestApprovalPersistence:
                 agent_id="agent-1",
                 action="delete_file",
                 action_args="/data/db",
-                risk_level=RiskLevel.HIGH,
+                risk_level=RiskLevel.MEDIUM,
                 justification="Cleanup",
             )
             mgr1.approve(req.request_id, decided_by="op")

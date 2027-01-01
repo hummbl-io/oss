@@ -1,11 +1,12 @@
 # Upgrading from 1.6.0
 
-One change can stop existing code from working. Most users do not need to do
+Two changes can stop existing code from working. Most users do not need to do
 anything.
 
 ## Who is affected
 
-Search your code for `DoctrineEngine`, `.promote(` and `strict_law`.
+Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `ApprovalManager`,
+`HumanReviewGate` and `approval_approve`.
 
 | Your code | What to do |
 |---|---|
@@ -13,6 +14,8 @@ Search your code for `DoctrineEngine`, `.promote(` and `strict_law`.
 | Promotes through `Kernel.doctrine` | Use a stored receipt from an `OWNER` agent. See step 1 |
 | Creates its own `DoctrineEngine` | Pass a `receipt_verifier`. See step 2 |
 | Catches `TypeError` from `store_receipt(strict_law=True)` | Catch `KernelPanic` instead |
+| Approves HIGH or CRITICAL requests, including through `HumanReviewGate` | Set up a reviewer. See step 3 |
+| Calls the `approval_approve` MCP tool | A person runs `python3 mcp_approval.py approve REQUEST_ID` instead |
 
 ## Why it changed
 
@@ -73,6 +76,31 @@ receipt and must return exactly `True` to allow the promotion. Look the receipt
 up in your own records and check who issued it. Do not trust the fields you are
 given, and do not use a function that always returns `True`: that brings the
 old problem back.
+
+## Step 3: if you approve risky requests
+
+Give each reviewer a credential that your agents cannot read, and store only
+its verifier.
+
+```python
+from hummbl_governance import ApprovalManager, RiskLevel
+from hummbl_governance.kill_switch import OperatorReleaseAuthority
+
+verifier = OperatorReleaseAuthority.create_verifier("a long random credential")
+manager = ApprovalManager(
+    reviewers=[OperatorReleaseAuthority("operator", verifier)],
+    action_risk={"read_file": RiskLevel.LOW, "deploy": RiskLevel.CRITICAL},
+)
+
+request = manager.request_approval("agent", "deploy", "prod", RiskLevel.LOW, "release")
+manager.approve(request.request_id, "operator", credential="a long random credential")
+```
+
+`action_risk` is optional. With it, an agent cannot rate its own action lower,
+and an action you did not list is at least HIGH.
+
+`HumanReviewGate.record_reviewer_decision` takes the same `credential` argument.
+Requests are HIGH by default there, so most gates need a reviewer.
 
 ## What this does not fix
 

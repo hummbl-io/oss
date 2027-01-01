@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -730,7 +731,7 @@ class BusBridgeHandler(BaseHTTPRequestHandler):
         Returns (authenticated, bound_sender). When per-agent sender tokens
         are configured (BUS_SENDER_TOKENS_FILE), bound_sender is the agent
         identity mapped from the presented token. The caller MUST use
-        bound_sender instead of the client-supplied 'from' field ΓÇö this
+        bound_sender instead of the client-supplied 'from' field - this
         prevents sender spoofing (AAR 20260818, Rec 1).
 
         When sender tokens are not configured, bound_sender is None for legacy
@@ -2153,7 +2154,7 @@ def run_server(port: int = 18790, bind_all: bool = False) -> None:
     if credentials:
         print("Auth: POST endpoints require Authorization: Bearer <BUS_BRIDGE_TOKEN>")
     else:
-        print("Auth: FAIL-CLOSED ΓÇö configure BUS_BRIDGE_TOKEN or BUS_BRIDGE_TOKEN_FILE")
+        print("Auth: FAIL-CLOSED - configure BUS_BRIDGE_TOKEN or BUS_BRIDGE_TOKEN_FILE")
     print("Press Ctrl+C to stop")
 
     try:
@@ -2163,10 +2164,16 @@ def run_server(port: int = 18790, bind_all: bool = False) -> None:
         server.shutdown()
 
 
-if __name__ == '__main__':  # pragma: no cover
+def main(argv: list[str] | None = None) -> int:
+    """Read the command line, then run the bridge server."""
     parser = argparse.ArgumentParser(description='Bus Bridge Server for cross-machine coordination')
     parser.add_argument('--port', '-p', type=int, default=18790, help='Port to listen on (default: 18790)')
     parser.add_argument('--bind-all', '-a', action='store_true', help='Bind to all interfaces (default: Tailscale only)')
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     run_server(port=args.port, bind_all=args.bind_all)
+    return 0
+
+
+if __name__ == '__main__':  # pragma: no cover
+    sys.exit(main())

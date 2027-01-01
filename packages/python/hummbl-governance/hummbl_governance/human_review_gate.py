@@ -83,7 +83,10 @@ from typing import Any, Literal
 
 from hummbl_governance._receipt_key import resolve_receipt_key
 from hummbl_governance._types import RiskLevel
-from hummbl_governance.approval import ApprovalManager
+from hummbl_governance.approval import (
+    ApprovalAlreadyDecidedError,
+    ApprovalManager,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -396,10 +399,16 @@ class HumanReviewGate:
         status = self._mgr.check_status(receipt.approval_request_id)
         ap_status = status.get("status", "PENDING")
 
-        if ap_status == "APPROVED":
-            return self._finalise(gate_id, "APPROVED", None, "")
-        if ap_status in ("DENIED", "CANCELLED"):
-            return self._finalise(gate_id, "DENIED", None, "")
+        if ap_status in ("APPROVED", "DENIED", "CANCELLED"):
+            # Decided elsewhere, such as in a reviewer's own terminal.
+            decision = self._mgr.get_request(receipt.approval_request_id)
+            return self._finalise(
+                gate_id,
+                "APPROVED" if ap_status == "APPROVED" else "DENIED",
+                decision.decided_by,
+                decision.decision_reason or "",
+                decision.decided_at,
+            )
         if ap_status == "EXPIRED":
             return self._finalise(gate_id, "TIMEOUT", None, "")
 
@@ -440,6 +449,7 @@ class HumanReviewGate:
         reviewer_id: str,
         outcome: Literal["APPROVED", "DENIED"],
         reviewer_notes: str = "",
+        credential: str | None = None,
     ) -> HumanReviewGateReceipt:
         """Record a human reviewer's explicit decision.
 
@@ -451,6 +461,8 @@ class HumanReviewGate:
             reviewer_id: Opaque reviewer identity (org-supplied string).
             outcome: 'APPROVED' or 'DENIED'.
             reviewer_notes: Reviewer's free-text rationale.
+            credential: The reviewer's credential. Needed when the
+                ApprovalManager was given ``reviewers``.
 
         Returns:
             Updated HumanReviewGateReceipt with sole_automated=False if APPROVED.
@@ -459,6 +471,9 @@ class HumanReviewGate:
             GateNotFoundError: If gate_id is unknown.
             GateAlreadyDecidedError: If gate already has a terminal outcome.
             ValueError: If outcome is not APPROVED or DENIED.
+            ApprovalError: If the ApprovalManager refuses an approval, for
+                example from the proposing agent or after expiry. The gate
+                stays closed.
         """
         if outcome not in ("APPROVED", "DENIED"):
             raise ValueError(
@@ -474,24 +489,32 @@ class HumanReviewGate:
             if current.outcome != "PENDING":
                 raise GateAlreadyDecidedError(gate_id, current.outcome)
 
-        # Mirror decision into ApprovalManager.
-        try:
-            if outcome == "APPROVED":
+        # An approval counts only if the ApprovalManager accepts it. A denial
+        # always closes the gate, even if the manager cannot record it.
+        if outcome == "APPROVED":
+            try:
                 self._mgr.approve(
                     current.approval_request_id,
                     decided_by=reviewer_id,
                     reason=reviewer_notes or "Approved by reviewer",
+                    credential=credential,
                 )
-            else:
+            except ApprovalAlreadyDecidedError:
+                # A retry after the gate could not save: accept the same
+                # reviewer's earlier approval, and nothing else.
+                decided = self._mgr.check_status(current.approval_request_id)
+                if (decided["status"], decided["decided_by"]) != ("APPROVED", reviewer_id):
+                    raise
+        else:
+            try:
                 self._mgr.deny(
                     current.approval_request_id,
                     decided_by=reviewer_id,
                     reason=reviewer_notes or "Denied by reviewer",
                 )
-        except Exception as exc:
-            # Log but don't block — gate state is source of truth.
-            logger.warning("ApprovalManager sync failed for gate %s: %s",
-                           gate_id, exc)
+            except Exception as exc:
+                logger.warning("ApprovalManager sync failed for gate %s: %s",
+                               gate_id, exc)
 
         return self._finalise(gate_id, outcome, reviewer_id, reviewer_notes)
 
@@ -542,9 +565,10 @@ class HumanReviewGate:
         outcome: str,
         reviewer_id: str | None,
         reviewer_notes: str,
+        decided_at: str | None = None,
     ) -> HumanReviewGateReceipt:
         """Create and persist a terminal receipt for a gate."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = decided_at or datetime.now(timezone.utc).isoformat()
         with self._lock:
             current = self._in_memory.get(gate_id)
             if current is None:

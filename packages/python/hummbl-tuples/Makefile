@@ -1,11 +1,9 @@
 PYTHON ?= python3
 
-.PHONY: validate validate-basen validate-experiments test simulate test-simulation ci-local check-case-collisions check-pr-claims check-duplicate-prs
+.PHONY: validate validate-basen test simulate test-simulation ci-local check-case-collisions check-pr-claims check-duplicate-prs
 
 validate:
 	$(PYTHON) reference_impl/validate_examples.py
-	$(PYTHON) novelty_quest/experiments/behavior_spec_candidate_phase0/scripts/validate_candidate_specs.py
-	$(PYTHON) novelty_quest/experiments/agent_skill_behaviorspec_phase0/scripts/validate_agent_skill_specs.py
 
 ## ci-local: run all checks that CI will run, locally before pushing.
 ## Includes schema/example validation, case-collision guard, and tests.
@@ -25,10 +23,6 @@ check-pr-claims:
 ## check-duplicate-prs: detect open PRs that duplicate the same issue.
 check-duplicate-prs:
 	$(PYTHON) scripts/detect_duplicate_prs.py
-
-validate-experiments:
-	$(PYTHON) novelty_quest/experiments/behavior_spec_candidate_phase0/scripts/validate_candidate_specs.py
-	$(PYTHON) novelty_quest/experiments/agent_skill_behaviorspec_phase0/scripts/validate_agent_skill_specs.py
 
 validate-basen:
 	@echo "Usage: make validate-basen CORPUS=path/to/corpus.jsonl"

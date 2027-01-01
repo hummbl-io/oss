@@ -136,7 +136,7 @@ the package version at `packages/*/pyproject.toml`.
 | hummbl-axis | `axis` | `hummbl_axis.cli:main` |
 | hummbl-bib | `hummbl-bib` | `hummbl_bib.cli:main` |
 | hummbl-bif | `bif` | `bif_cli:main` |
-| hummbl-bus | `hummbl-bus-bridge` | `hummbl_bus.bridge_server:run_server` |
+| hummbl-bus | `hummbl-bus-bridge` | `hummbl_bus.bridge_server:main` |
 | hummbl-bus | `hummbl-bus-cli` | `hummbl_bus.bus_writer_cli:main` |
 | hummbl-bus | `hummbl-bus-verifier` | `hummbl_bus.bus_verifier:main` |
 | hummbl-bus | `hummbl-bus-writer` | `hummbl_bus.bus_writer:main` |
