@@ -1,6 +1,6 @@
 """Doctrine Amendment Primitive — enforces D7 (DOCTRINE_AMENDMENT).
 
-Governs changes to invariants themselves (K1-K11, D1-D7). No invariant or
+Governs changes to invariants themselves (K1-K14, D1-D7). No invariant or
 doctrine amendment may take effect without operator approval and a recorded
 receipt. Ungated amendments are blocked at the promotion gate.
 

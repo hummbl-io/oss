@@ -40,7 +40,7 @@ def test_d4_divergence_containment_blocks_normalized_convergent_paths(tmp_path: 
 
 
 def test_d5_d6_promotion_rejects_blank_signature_and_handles_unhashable_contest(tmp_path: Path) -> None:
-    engine = DoctrineEngine(tmp_path)
+    engine = DoctrineEngine(tmp_path, receipt_verifier=lambda _receipt: True)
 
     # Whitespace-only signature must fail D5
     res = engine.validate_promotion(

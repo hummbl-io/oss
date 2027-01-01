@@ -11,7 +11,8 @@ from pathlib import Path
 
 @pytest.fixture
 def engine(tmp_path: Path) -> DoctrineEngine:
-    return DoctrineEngine(state_dir=tmp_path)
+    # Receipt verification has its own tests in test_enforcement_status.py.
+    return DoctrineEngine(state_dir=tmp_path, receipt_verifier=lambda _receipt: True)
 
 
 def _valid_operator_receipt() -> dict:
