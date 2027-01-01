@@ -189,7 +189,6 @@ def _run_step2(
         action_type="TOOL_TRANSITION_PRE",
         payload={"ttr_id": ttr_pre.receipt_id, "decision_hash": ttr_pre.decision_hash},
         law_checks=["SL-07"],
-        evidence_grade="A",
     )
     kernel.store_receipt(r1)
 
@@ -210,7 +209,6 @@ def _run_step2(
         action_type="TOOL_TRANSITION_POST",
         payload={"ttr_id": ttr_post.receipt_id, "decision_hash": ttr_post.decision_hash},
         law_checks=["SL-07"],
-        evidence_grade="A",
     )
     kernel.store_receipt(r2)
     chain_ok, _ = kernel.receipt.verify_chain("agent-prod-01")
@@ -294,6 +292,16 @@ def _run_step3(
         target="eu-settlement-cluster",
         operator_decision_receipt=op_receipt.receipt_id,
         second_approver_receipt=ciso_receipt.receipt_id,
+        rollback_declaration={
+            "schema_version": "1.0.0",
+            "action_id": "deploy-eu-settlement",
+            "reversibility": "reversible",
+            "rollback_plan": {
+                "rollback_steps": [{"step_id": "1", "description": "Redeploy the previous version"}]
+            },
+            "authority": {"declared_by": "operator-01"},
+            "receipt": {"receipt_hash": op_receipt.compute_hash()},
+        },
     )
     ks.engage(
         KillSwitchMode.HALT_ALL,

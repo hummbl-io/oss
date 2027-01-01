@@ -282,6 +282,14 @@ class TestConcurrencyChaosAndDelegationBounds(unittest.TestCase):
                 target="rules/doctrine.md",
                 operator_decision_receipt="bus:dec-12345678",
                 second_approver_receipt="bus:dec-87654321",
+                rollback_declaration={
+                    "schema_version": "1.0.0",
+                    "action_id": "act-1",
+                    "reversibility": "reversible",
+                    "rollback_plan": {"rollback_steps": [{"step_id": "1", "description": "Revert it"}]},
+                    "authority": {"declared_by": "agent-1"},
+                    "receipt": {"receipt_hash": "abc"},
+                },
             )
             res_distinct = gate.check(distinct_req)
             self.assertTrue(res_distinct.permitted)

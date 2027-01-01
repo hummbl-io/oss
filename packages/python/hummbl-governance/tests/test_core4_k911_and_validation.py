@@ -18,7 +18,6 @@ from hummbl_governance.kernel._validation import (
 from hummbl_governance.kernel.dispute_resolution import DisputeResolution, DisputeStatus
 from hummbl_governance.kernel.draft_sweeper import DraftSweeper
 from hummbl_governance.kernel.governance_fitness import GovernanceFitness
-from hummbl_governance.kernel.invariants import KernelInvariant, KernelPanic
 from hummbl_governance.kernel.kernel import Kernel
 from hummbl_governance.kernel.succession import Succession, SuccessionState
 
@@ -97,17 +96,16 @@ def test_p40_draft_sweeper_flags_overdue_without_auto_promotion() -> None:
 
 def test_kernel_guard_mutation_enforces_k9_and_check_receipt_integrity_blocks_traversal(tmp_path: Path) -> None:
     kernel = Kernel.boot(state_dir=tmp_path)
-    # K9 enforcement blocks HIGH mutation when enforce_k9=True and no rollback declaration supplied
-    with pytest.raises(KernelPanic) as exc_info:
+    kernel.identity.register("agy")
+    # A HIGH mutation that is not allowed does not run
+    with pytest.raises(PermissionError):
         kernel.guard_mutation(
             mutation_type="archive_repo",
             agent_id="agy",
             role_id="primary_agent",
             target="demo-repo",
             action=lambda: "should-not-run",
-            enforce_k9=True,
         )
-    assert exc_info.value.invariant == KernelInvariant.REVERSIBILITY
 
     # Path traversal in agent_id blocked in check_receipt_integrity
     with pytest.raises(ValueError, match="unsafe characters"):

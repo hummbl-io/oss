@@ -1,11 +1,12 @@
 # Upgrading from 1.6.0
 
-One change can stop existing code from working. Most users do not need to do
+Two changes can stop existing code from working. Most users do not need to do
 anything.
 
 ## Who is affected
 
-Search your code for `DoctrineEngine`, `.promote(` and `strict_law`.
+Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutation`,
+`check_mutation` and `evidence_grade`.
 
 | Your code | What to do |
 |---|---|
@@ -13,12 +14,37 @@ Search your code for `DoctrineEngine`, `.promote(` and `strict_law`.
 | Promotes through `Kernel.doctrine` | Use a stored receipt from an `OWNER` agent. See step 1 |
 | Creates its own `DoctrineEngine` | Pass a `receipt_verifier`. See step 2 |
 | Catches `TypeError` from `store_receipt(strict_law=True)` | Catch `KernelPanic` instead |
+| Makes HIGH or CRITICAL changes through `guard_mutation` or `check_mutation` | Pass a `rollback_declaration`. See "Changes that need a way back" |
+| Passes `evidence_grade` | Put the evidence in `payload["claims"]`. The Kernel grades it |
 
 ## Why it changed
 
 Up to 1.6.0, a promotion accepted any receipt with `action_type` `PROMOTE` and
 some text in `signature`. A made-up approval passed. A promotion now needs a
 receipt that can be checked. Without a way to check it, the promotion is refused.
+
+## Changes that need a way back
+
+Pass `rollback_declaration` with every HIGH or CRITICAL change. An unknown
+change type is HIGH.
+
+```python
+rollback_declaration = {
+    "schema_version": "1.0.0",
+    "action_id": "archive-old-repo",
+    "reversibility": "reversible",
+    "rollback_plan": {"rollback_steps": [{"step_id": "1", "description": "Unarchive it"}]},
+    "authority": {"declared_by": "agent"},
+    "receipt": {"receipt_hash": "hash of the approval receipt"},
+}
+```
+
+If it cannot be undone, use `"reversibility": "irreversible"` and replace
+`rollback_plan` with `irreversibility_acceptance`. Its `acceptor_id` must be
+someone who issued an approval receipt for the change, and not the agent.
+
+An approval receipt from the agent making the change counts only if that agent is
+an `OWNER`. Use a receipt from someone else.
 
 ## Step 1: promote through the Kernel
 

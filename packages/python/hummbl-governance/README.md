@@ -216,9 +216,9 @@ Shipped after the original 26 (v1.3–v1.5); see [PRIMITIVES.md](https://github.
 | ID | Module | Invariant | Description |
 |----|--------|-----------|-------------|
 | P27 | `kernel.canon_registry` | D5 | Governs promotion from draft to canonical status (6 levels) |
-| P28 | `kernel.rollback` | K9 | Enforces reversibility: every governed action declares a rollback path |
+| P28 | `kernel.rollback` | K9 | Enforces reversibility: every HIGH or CRITICAL change through the mutation gate declares a rollback path, or an approver accepts that it cannot be undone |
 | P29 | `kernel.recovery_verifier` | K10 | Checks a recovery record for root cause, evidence and operator approval when your application calls it. The kill switch does not call it |
-| P30 | `kernel.receipt_integrity_monitor` | K11 | Detects receipt sequence gaps, hash chain breaks and out-of-order timestamps. ReceiptEngine verifies signatures |
+| P30 | `kernel.receipt_integrity_monitor` | K11 | Detects receipt sequence gaps, hash chain breaks, out-of-order timestamps and, through the Kernel, invalid signatures |
 | P31 | `kernel.contestability` | D6 | Allows affected parties to flag AI-mediated decisions for human review |
 | P34 | `kernel.authority_sweeper` | K6 | Sweep validation for expired authority grants |
 | P35 | `regulator_export` | D5 | Produces compliance evidence in regulator-accepted formats (7 formats, 8 frameworks) |

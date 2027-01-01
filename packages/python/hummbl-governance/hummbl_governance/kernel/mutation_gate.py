@@ -22,8 +22,8 @@ Mutation classification:
 Enforcement:
     LOW      — logged, no authority check required
     MEDIUM   — authority check + logged
-    HIGH     — authority check + operator DECISION receipt + logged
-    CRITICAL — authority check + operator DECISION receipt + two-person rule + logged
+    HIGH     — authority check + operator DECISION receipt + rollback declaration + logged
+    CRITICAL — as HIGH + two-person rule
 """
 
 from __future__ import annotations
@@ -36,6 +36,8 @@ from typing import Any, Callable, TypeVar
 
 from hummbl_governance.kernel.auth_provider import AuthProvider
 from hummbl_governance.kernel.authority_engine import AuthorityCheck
+from hummbl_governance.kernel.rollback import Reversibility, validate_rollback_declaration
+from hummbl_governance.schema_validator import ValidationError
 
 T = TypeVar("T")
 
@@ -91,6 +93,7 @@ class MutationRequest:
     context: dict[str, Any] = field(default_factory=dict)
     operator_decision_receipt: str | None = None  # bus receipt ID for HIGH/CRITICAL
     second_approver_receipt: str | None = None  # for CRITICAL two-person rule
+    rollback_declaration: dict[str, Any] | None = None  # K9, for HIGH/CRITICAL
 
 
 @dataclass
@@ -129,6 +132,7 @@ class MutationGate:
         receipt_verifier: Callable[[str], bool] | None = None,
         distinct_approver_verifier: Callable[[str, str], bool] | None = None,
         auth_provider: AuthProvider | None = None,
+        receipt_issuer: Callable[[str], str | None] | None = None,
     ) -> None:
         """Initialize the gate with a Kernel instance.
 
@@ -141,6 +145,8 @@ class MutationGate:
                 approver identities (two-person rule).
             auth_provider: Optional AuthProvider used to resolve per-agent
                 credentials before permitting MEDIUM+ mutations.
+            receipt_issuer: Optional callable(receipt_id) -> who issued it. Without
+                it, HIGH and CRITICAL changes that cannot be undone are refused.
         """
         self.kernel = kernel
         self.authority = kernel.authority
@@ -148,6 +154,7 @@ class MutationGate:
         self._receipt_verifier = receipt_verifier
         self._distinct_approver_verifier = distinct_approver_verifier
         self._auth_provider = auth_provider
+        self._receipt_issuer = receipt_issuer
 
     def classify(self, mutation_type: str) -> str:
         """Classify a mutation type by risk level.
@@ -319,6 +326,22 @@ class MutationGate:
                 self._log(request, result)
                 return result
 
+        # An agent cannot approve its own change.
+        # K9: HIGH and CRITICAL mutations need a way back, or an approver who
+        # accepts that there is none.
+        problem = self._own_approval_problem(request, risk_level) or self._k9_problem(
+            request, risk_level
+        )
+        if problem:
+            result = GateResult(
+                permitted=False,
+                risk_level=risk_level,
+                reason=problem,
+                authority_check=check,
+            )
+            self._log(request, result)
+            return result
+
         # All checks passed
         result = GateResult(
             permitted=True,
@@ -355,6 +378,44 @@ class MutationGate:
                 f"Mutation gate blocked {request.mutation_type} on {request.target}: {result.reason}"
             )
         return action()
+
+    def _approvers(self, request: MutationRequest) -> list[str | None]:
+        """Who issued the verified approval receipts."""
+        receipts = (request.operator_decision_receipt, request.second_approver_receipt)
+        if self._receipt_issuer is None:
+            return []
+        return [self._receipt_issuer(r) for r in receipts if r and self._verify_decision_receipt(r)]
+
+    def _own_approval_problem(self, request: MutationRequest, risk_level: str) -> str:
+        """Refuse an agent's own approval, unless that agent is the OWNER."""
+        if risk_level not in (MutationLevel.HIGH, MutationLevel.CRITICAL):
+            return ""
+        if request.agent_id not in self._approvers(request):
+            return ""
+        identity = self.kernel.identity.resolve(request.agent_id)
+        if identity is not None and identity.trust_tier == "OWNER":
+            return ""
+        return f"{request.agent_id!r} cannot approve its own {risk_level} risk mutation"
+
+    def _k9_problem(self, request: MutationRequest, risk_level: str) -> str:
+        """Say why the rollback declaration is not good enough, or return ""."""
+        declaration = request.rollback_declaration
+        if declaration is None:
+            if risk_level in (MutationLevel.HIGH, MutationLevel.CRITICAL):
+                return f"{risk_level} risk mutation requires a rollback declaration (K9) — none provided"
+            return ""
+        try:
+            validate_rollback_declaration(declaration)
+        except (ValidationError, ValueError) as exc:
+            return f"Rollback declaration is invalid (K9): {exc}"
+        if declaration["reversibility"] == Reversibility.IRREVERSIBLE.value:
+            acceptor = declaration["irreversibility_acceptance"]["acceptor_id"]
+            if acceptor.strip().casefold() == str(request.agent_id).strip().casefold():
+                return "The requesting agent cannot accept its own irreversible change (K9)"
+            if risk_level in (MutationLevel.HIGH, MutationLevel.CRITICAL):
+                if acceptor not in self._approvers(request):
+                    return f"{acceptor!r} did not approve this, so cannot accept that it is irreversible (K9)"
+        return ""
 
     def _mutation_to_authority(self, mutation_type: str) -> str:
         """Map a mutation type to an authority name for charter lookup.
@@ -393,6 +454,7 @@ class MutationGate:
             "reason": result.reason,
             "operator_decision_receipt": request.operator_decision_receipt,
             "second_approver_receipt": request.second_approver_receipt,
+            "rollback_declaration": request.rollback_declaration,
         }
         self.gate_log.parent.mkdir(parents=True, exist_ok=True)
         with open(self.gate_log, "a", encoding="utf-8") as f:
