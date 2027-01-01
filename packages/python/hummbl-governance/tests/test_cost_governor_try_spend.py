@@ -198,6 +198,29 @@ def test_rows_from_earlier_versions_keep_their_place(tmp_path, stored):
     assert gov.cleanup(before=NOON + hour) == 1
 
 
+@pytest.mark.parametrize(
+    ("stored", "filed", "counts"),
+    [
+        ("2026-12-29T19:30:00-05:00", "2026-12-29", True),
+        ("2026-12-30T14:20:00+14:00", "2026-12-30", True),
+        ("2026-12-30T01:00:00+02:00", "2026-12-30", False),
+        ("2026-12-30T19:30:00-05:00", "2026-12-30", False),
+        ("unreadable", "2026-12-30", True),
+        ("unreadable", "2026-12-29", False),
+    ],
+)
+def test_daily_total_places_earlier_rows_by_utc_day(monkeypatch, tmp_path, stored, filed, counts):
+    monkeypatch.setattr(cost_governor, "datetime", _HalfPastMidnight)
+    path = tmp_path / "usage.db"
+    _gov(path).record_usage("p", "m", 1, 1, 9.0)
+    with sqlite3.connect(path) as old:
+        old.execute("UPDATE usage SET timestamp = ?, date = ?", (stored, filed))
+    old.close()
+    gov = CostGovernor(path, soft_cap=8, hard_cap=10)
+    assert gov.get_daily_spend() == (9.0 if counts else 0.0)
+    assert bool(gov.try_spend(2.0, "room")) is not counts
+
+
 def test_a_timestamp_that_cannot_be_read_is_kept(tmp_path):
     path = tmp_path / "usage.db"
     _gov(path).record_usage("p", "m", 1, 1, 1.0, timestamp=NOON)

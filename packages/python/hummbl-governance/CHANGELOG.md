@@ -27,8 +27,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a timestamp under its local date, while the budget is checked by UTC day, so spending near
   midnight could be missed and the cap passed. Timestamps are now stored in UTC, and a
   timestamp without a timezone is taken to be UTC. Rows written earlier are not changed.
-  Queries and `cleanup` compare moments in time rather than text, so those earlier rows,
-  and times with a fraction of a second, are counted and kept correctly.
+  Daily totals, queries and `cleanup` compare times rather than text, so those earlier
+  rows, and times with a fraction of a second, are counted and kept correctly.
 - **An in-memory `CostGovernor` keeps working after a failed write.** The failed write left
   its transaction open on the shared connection, which could block later spends.
 - **Circuit breaker ignores results from an earlier period:** a slow call that began

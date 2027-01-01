@@ -99,6 +99,23 @@ def _connect(path: str, **options: Any) -> sqlite3.Connection:
     return conn
 
 
+def _day_total(conn: sqlite3.Connection, day: str) -> float:
+    """Return what was spent on a UTC day, given as YYYY-MM-DD.
+
+    The ``date`` column alone is not enough: earlier versions filed a row under
+    its local date. An offset moves a row by at most one day, so the column
+    narrows the search and the timestamp decides. A row whose timestamp cannot
+    be read stays on its filed date, so it still counts against the cap.
+    """
+    row = conn.execute(
+        """SELECT COALESCE(SUM(cost), 0) as total FROM usage
+        WHERE date BETWEEN date(:day, '-1 day') AND date(:day, '+1 day')
+            AND COALESCE(substr(instant(timestamp), 1, 10), date) = :day""",
+        {"day": day},
+    ).fetchone()
+    return float(row["total"])
+
+
 _SPEND_PREFIX = "spend-"
 
 
@@ -304,11 +321,7 @@ class CostGovernor:
             try:
                 now = datetime.now(timezone.utc)
                 date_str = now.date().isoformat()
-                row = conn.execute(
-                    "SELECT COALESCE(SUM(cost), 0) as total FROM usage WHERE date = ?",
-                    (date_str,),
-                ).fetchone()
-                current_spend = float(row["total"])
+                current_spend = _day_total(conn, date_str)
                 total = current_spend + amount
                 # Rounding keeps float noise from refusing an exact fit, such
                 # as three spends of 0.10 under a 0.30 cap.
@@ -375,16 +388,11 @@ class CostGovernor:
             return cursor.rowcount > 0
 
     def get_daily_spend(self, target_date: date | None = None) -> float:
-        """Get total spend for a specific day."""
+        """Get total spend for a specific UTC day."""
         if target_date is None:
             target_date = datetime.now(timezone.utc).date()
-        date_str = target_date.isoformat()
         with self._conn() as conn:
-            result = conn.execute(
-                "SELECT COALESCE(SUM(cost), 0) as total FROM usage WHERE date = ?",
-                (date_str,),
-            ).fetchone()
-        return float(result["total"])
+            return _day_total(conn, target_date.isoformat())
 
     def get_spend_by_provider(
         self, provider: str, start: datetime, end: datetime
