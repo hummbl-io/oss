@@ -63,7 +63,7 @@ export const ROOT_CAUSE_ANALYSIS: WorkflowTemplate = {
         "Trace causes, separate contributing factors, and classify the failure to identify its root cause.",
       questions: [
         "Why did the failure occur, and what deeper cause explains each answer? (DE1: Root Cause Analysis (5 Whys))",
-        "Which contributing factors can we separate to assess their relative effects? (DE2: Factorization)",
+        "Which factors multiply together to produce this failure, and how much does each one contribute? (DE2: Factorization)",
         "How can we classify the failure by shared properties to distinguish it from similar incidents? (DE6: Taxonomy/Classification)",
         "If we isolate each component, which one reproduces the failure?",
       ],
