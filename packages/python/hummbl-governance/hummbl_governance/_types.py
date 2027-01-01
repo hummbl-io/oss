@@ -505,6 +505,36 @@ class BudgetStatus:
         }
 
 
+@dataclass(frozen=True)
+class SpendDecision:
+    """Answer to a request to spend, given before the money moves.
+
+    A denied decision is falsy, so ``if gov.try_spend(...)`` is safe to write.
+    """
+
+    allowed: bool
+    amount: float
+    current_spend: float
+    hard_cap: float | None
+    currency: str
+    rationale: str
+    record_id: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.allowed
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "allowed": self.allowed,
+            "amount": self.amount,
+            "current_spend": self.current_spend,
+            "hard_cap": self.hard_cap,
+            "currency": self.currency,
+            "rationale": self.rationale,
+            "record_id": self.record_id,
+        }
+
+
 # ---------------------------------------------------------------------------
 # Contestation Handler (P54)
 # ---------------------------------------------------------------------------

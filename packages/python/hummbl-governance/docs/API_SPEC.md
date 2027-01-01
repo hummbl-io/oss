@@ -158,11 +158,13 @@ CostGovernor(
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `record_usage` | `(provider, model, tokens_in, tokens_out, cost, timestamp?, meta?) -> UsageRecord` | Log API usage |
+| `record_usage` | `(provider, model, tokens_in, tokens_out, cost, timestamp?, meta?) -> UsageRecord` | Log API usage. Counts toward the UTC day of `timestamp`; a timestamp without a timezone is taken to be UTC |
 | `get_daily_spend` | `(target_date?: date) -> float` | Total spend for a day |
 | `get_spend_by_provider` | `(provider, start, end) -> dict` | Spend breakdown by provider |
 | `get_spend_by_model` | `(start, end) -> list[dict]` | Spend breakdown by model |
 | `check_budget_status` | `() -> BudgetStatus` | Returns decision: ALLOW, WARN, or DENY |
+| `try_spend` | `(amount, purpose, meta?) -> SpendDecision` | Ask before spending. Denied (falsy) if the amount would pass today's hard cap; recorded if allowed. A failing `on_budget_alert` is logged and the decision is still returned |
+| `release_spend` | `(record_id) -> bool` | Return an allowed spend to the budget when the payment failed |
 | `cleanup` | `(before?: datetime) -> int` | Purge old records, returns count deleted |
 | `count` | `(start?: datetime, end?: datetime) -> int` | Count records in range |
 
