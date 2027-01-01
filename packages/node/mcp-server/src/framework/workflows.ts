@@ -9,13 +9,13 @@ import type { WorkflowTemplate } from "../types/domain.js";
 /**
  * Root Cause Analysis Workflow
  * Use when: Problem occurred, need to understand why
- * Transformation sequence: P → IN → DE
+ * Transformation sequence: P → IN → DE → SY
  */
 export const ROOT_CAUSE_ANALYSIS: WorkflowTemplate = {
   name: "root_cause_analysis",
   displayName: "Root Cause Analysis",
   description:
-    "Systematically investigate problems to find root causes, not just symptoms. Uses Perspective, Inversion, and Decomposition transformations.",
+    "Systematically investigate problems to find root causes, not just symptoms. Uses Perspective, Inversion, Decomposition, and Systems transformations.",
   problemTypes: [
     "Production failure or incident",
     "Recurring problem without clear cause",
@@ -32,7 +32,7 @@ export const ROOT_CAUSE_ANALYSIS: WorkflowTemplate = {
       guidance:
         "Frame the problem clearly from multiple perspectives. Strip away assumptions and identify all stakeholders affected.",
       questions: [
-        "What are the foundational facts we know for certain? (P1: First Principles)",
+        "What are the foundational facts we know for certain? (P1: First Principles Framing)",
         "Who is affected by this problem and how? (P2: Stakeholder Mapping)",
         "What assumptions are we making about the problem? (P15: Assumption Surfacing)",
         "How would different stakeholders describe this problem?",
@@ -47,9 +47,9 @@ export const ROOT_CAUSE_ANALYSIS: WorkflowTemplate = {
       guidance:
         "Assume the problem already happened and work backward. Test boundaries and examine what's absent.",
       questions: [
-        "If we did a premortem 6 months ago, what would we have predicted would fail? (IN2: Premortem)",
+        "If we did a premortem 6 months ago, what would we have predicted would fail? (IN2: Premortem Analysis)",
         "At what point does the system break? What are the edge cases? (IN7: Boundary Testing)",
-        "What is conspicuously absent that should be present? (IN5: Negative Space)",
+        "What is conspicuously absent that should be present? (IN5: Negative Space Framing)",
         "What didn't happen that we expected to happen?",
       ],
       expectedOutput:
@@ -60,30 +60,30 @@ export const ROOT_CAUSE_ANALYSIS: WorkflowTemplate = {
       transformation: "DE",
       models: ["DE1", "DE2", "DE6"],
       guidance:
-        "Break down the system to isolate the failure point. Trace dependencies and identify the specific component that failed.",
+        "Trace causes, separate contributing factors, and classify the failure to identify its root cause.",
       questions: [
-        "What are the independent modules or components involved? (DE1: Modular Decomposition)",
-        "Which layer of the system failed - infrastructure, service, or interface? (DE2: Layered Architecture)",
-        "What dependencies or cascading effects occurred? (DE6: Dependency Mapping)",
+        "Why did the failure occur, and what deeper cause explains each answer? (DE1: Root Cause Analysis (5 Whys))",
+        "Which contributing factors can we separate to assess their relative effects? (DE2: Factorization)",
+        "How can we classify the failure by shared properties to distinguish it from similar incidents? (DE6: Taxonomy/Classification)",
         "If we isolate each component, which one reproduces the failure?",
       ],
       expectedOutput:
-        "Specific component or interaction that caused the failure, understanding of cascading effects, clear root cause identified.",
+        "A traced root cause, separate contributing factors, and a classification that distinguishes this failure from similar incidents.",
     },
     {
       stepNumber: 4,
       transformation: "SY",
       models: ["SY1", "SY5", "SY10"],
       guidance:
-        "Understand the systemic patterns that allowed this failure. Identify feedback loops and systemic fixes.",
+        "Identify leverage points and recurring system patterns, then map causal loops to design systemic fixes.",
       questions: [
-        "What feedback loops exist that could prevent this in the future? (SY1: Feedback Loops)",
-        "Is this failure a symptom of a larger system issue? (SY5: Emergent Properties)",
-        "What monitoring or early warning system would catch this? (SY10: Observability Patterns)",
+        "Where could a small intervention have a disproportionate effect on preventing this failure? (SY1: Leverage Points)",
+        "Which recurring system pattern helps explain this failure? (SY5: Systems Archetypes)",
+        "Which causal loops reinforce or balance the conditions behind this failure? (SY10: Causal Loop Diagrams)",
         "How do we prevent this class of problems, not just this instance?",
       ],
       expectedOutput:
-        "Systemic improvements identified, prevention mechanisms designed, monitoring enhanced to catch similar issues early.",
+        "Leverage points for prevention, a recurring system pattern, and a causal loop diagram guiding systemic improvements.",
     },
   ],
 };
@@ -91,7 +91,7 @@ export const ROOT_CAUSE_ANALYSIS: WorkflowTemplate = {
 /**
  * Strategy Design Workflow
  * Use when: Creating a strategy, planning a major initiative
- * Transformation sequence: P → CO → SY
+ * Transformation sequence: P → CO → SY → RE
  */
 export const STRATEGY_DESIGN: WorkflowTemplate = {
   name: "strategy_design",
@@ -127,11 +127,11 @@ export const STRATEGY_DESIGN: WorkflowTemplate = {
       transformation: "CO",
       models: ["CO2", "CO4", "CO5"],
       guidance:
-        "Generate strategic options by combining ideas from different domains and synthesizing opposing forces.",
+        "Group related strategic elements, synthesize insights from different disciplines, and examine what emerges from their interactions.",
       questions: [
-        "What ideas from other industries could we borrow? (CO2: Cross-Pollination)",
-        "How can we synthesize opposing forces (e.g., premium + accessible)? (CO4: Synthesis)",
-        "What unusual combinations might create competitive advantage? (CO5: Combinatorial Innovation)",
+        "Which related strategic elements can we group into meaningful options? (CO2: Chunking)",
+        "What insights from different disciplines can we combine into a strategy? (CO4: Interdisciplinary Synthesis)",
+        "What higher-order behavior could emerge when these strategic elements interact? (CO5: Emergence)",
         "What if we combined our strengths in unexpected ways?",
       ],
       expectedOutput:
@@ -142,30 +142,30 @@ export const STRATEGY_DESIGN: WorkflowTemplate = {
       transformation: "SY",
       models: ["SY2", "SY3", "SY19"],
       guidance:
-        "Evaluate strategies through systems thinking. Design incentives, model decisions, and understand ecosystem dynamics.",
+        "Evaluate strategies by defining system boundaries, distinguishing stocks from flows, and choosing a suitable analytical framework.",
       questions: [
-        "How do we align incentives across stakeholders? (SY2: Incentive Design)",
-        "What are the decision points and payoff structures? (SY3: Decision Trees)",
-        "How does this strategy fit in the broader ecosystem? (SY19: Ecosystem Thinking)",
+        "What is inside the strategy's scope, and what remains outside it? (SY2: System Boundaries)",
+        "Which resources accumulate, and which rates increase or deplete them? (SY3: Stocks & Flows)",
+        "Which analytical framework best fits this strategy's characteristics? (SY19: Meta-Model Selection)",
         "What second-order and third-order effects might occur?",
       ],
       expectedOutput:
-        "Selected strategy with aligned incentives, decision framework for execution, ecosystem positioning clear.",
+        "Selected strategy with explicit boundaries, key stocks and flows identified, and a suitable framework for evaluating it.",
     },
     {
       stepNumber: 4,
       transformation: "RE",
       models: ["RE1", "RE4", "RE8"],
       guidance:
-        "Plan iterative execution. Build feedback loops and define how to evolve the strategy over time.",
+        "Plan small iterative improvements, communicate them through nested narratives, and bootstrap execution from available resources.",
       questions: [
-        "What's our MVP and how do we iterate from there? (RE1: Iterative Refinement)",
-        "What metrics and feedback loops will guide our evolution? (RE4: Feedback-Driven Development)",
-        "How do we stage the rollout - pilot, scale, optimize? (RE8: Phased Implementation)",
+        "What small, frequent improvements can we make as we execute? (RE1: Recursive Improvement (Kaizen))",
+        "How can we nest team-level stories within the overall strategy to explain its execution? (RE4: Nested Narratives)",
+        "What can we build with current resources that enables the next capability? (RE8: Bootstrapping)",
         "What learning loops ensure we adapt as we execute?",
       ],
       expectedOutput:
-        "Phased execution plan with clear milestones, feedback mechanisms defined, iteration strategy established.",
+        "An execution plan with small improvements, nested narratives connecting teams to the strategy, and a sequence of bootstrapped capabilities.",
     },
   ],
 };
@@ -173,13 +173,13 @@ export const STRATEGY_DESIGN: WorkflowTemplate = {
 /**
  * Decision Making Workflow
  * Use when: Facing a difficult decision with high stakes
- * Transformation sequence: P → IN → RE
+ * Transformation sequence: P → IN → SY → RE
  */
 export const DECISION_MAKING: WorkflowTemplate = {
   name: "decision_making",
   displayName: "Decision Making",
   description:
-    "Make high-quality decisions by framing clearly, stress-testing with inversion, and planning reversible vs. irreversible choices.",
+    "Frame decisions, stress-test assumptions, map stocks, flows and feedback, define decision rights, and plan execution across scales with self-monitoring and compounding gains.",
   problemTypes: [
     "Critical business decisions",
     "Technology choices (build vs. buy)",
@@ -196,9 +196,9 @@ export const DECISION_MAKING: WorkflowTemplate = {
       guidance:
         "Frame the decision clearly. What are we really deciding? What's the reference frame?",
       questions: [
-        "What is the core decision, stripped of ancillary concerns? (P1: First Principles)",
+        "What is the core decision, stripped of ancillary concerns? (P1: First Principles Framing)",
         "From whose point of view are we making this decision? (P6: Point-of-View Anchoring)",
-        "How does reframing change the decision space? (P17: Frame Control)",
+        "How does reframing change the decision space? (P17: Frame Control & Reframing)",
         "What decision are we NOT making? (Boundary the decision)",
       ],
       expectedOutput:
@@ -211,9 +211,9 @@ export const DECISION_MAKING: WorkflowTemplate = {
       guidance:
         "Stress-test the decision. Assume we're wrong and work backward. Argue the opposite position.",
       questions: [
-        "If this decision fails spectacularly, what went wrong? (IN2: Premortem)",
+        "If this decision fails spectacularly, what went wrong? (IN2: Premortem Analysis)",
         "What's the strongest argument AGAINST our preferred option? (IN4: Contra-Logic)",
-        "Can we prove our reasoning false? Where are the logical gaps? (IN6: Proof by Contradiction)",
+        "If our conclusion were false, would that lead to a logical contradiction? (IN6: Inverse/Proof by Contradiction)",
         "What assumptions, if wrong, invalidate this decision?",
       ],
       expectedOutput:
@@ -224,30 +224,30 @@ export const DECISION_MAKING: WorkflowTemplate = {
       transformation: "SY",
       models: ["SY3", "SY6", "SY11"],
       guidance:
-        "Model the decision systematically. Understand payoffs, constraints, and optionality.",
+        "Model the decision's stocks and flows, map its feedback structure, and define decision rights and accountability.",
       questions: [
-        "What's the decision tree and payoff matrix? (SY3: Decision Trees)",
-        "What constraints must we respect? (SY6: Constraint Satisfaction)",
-        "Is this reversible or one-way? How much optionality do we preserve? (SY11: Option Value)",
+        "Which quantities accumulate, and how will this decision change their inflows and outflows? (SY3: Stocks & Flows)",
+        "Which feedback loops could amplify or counteract this decision's effects? (SY6: Feedback Structure Mapping)",
+        "Who has decision rights, who is accountable, and how will coordination work? (SY11: Governance Patterns)",
         "What information would change our decision?",
       ],
       expectedOutput:
-        "Decision tree with payoffs mapped, constraints explicit, reversibility assessed, option value understood.",
+        "Key stocks and flows identified, feedback loops mapped, and decision rights, accountability, and coordination defined.",
     },
     {
       stepNumber: 4,
       transformation: "RE",
       models: ["RE5", "RE7", "RE10"],
       guidance:
-        "Plan execution with learning loops. Define success criteria and how we'll adapt if needed.",
+        "Plan execution across scales, build mechanisms that monitor and adjust themselves, and identify opportunities for compounding gains.",
       questions: [
-        "What would falsify our decision? What metrics prove us right or wrong? (RE5: Falsification Framework)",
-        "How do we build in checkpoints to reassess? (RE7: Checkpoint-Driven Execution)",
-        "What feedback signals tell us to stay the course or pivot? (RE10: Adaptive Decision Loops)",
+        "Which execution patterns repeat at individual, team, and organizational scales? (RE5: Fractal Reasoning)",
+        "How can the execution process monitor, measure, and modify itself? (RE7: Self-Referential Logic)",
+        "How can gains from each cycle strengthen subsequent cycles? (RE10: Compounding Cycles)",
         "If we could only undo this decision at specific gates, when are they?",
       ],
       expectedOutput:
-        "Decision made with conviction, success criteria defined, checkpoints established, adaptation strategy clear.",
+        "An execution plan with patterns across scales, mechanisms for self-monitoring and adjustment, and cycles that compound useful gains.",
     },
   ],
 };

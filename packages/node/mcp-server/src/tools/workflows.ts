@@ -4,6 +4,7 @@
  * Phase 2 Implementation
  */
 
+import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
@@ -12,7 +13,17 @@ import {
   listWorkflows,
   findWorkflowsByProblem,
 } from "../framework/workflows.js";
-import type { WorkflowState, WorkflowType } from "../types/domain.js";
+import { getModelByCode } from "../framework/base120.js";
+import { isOk, type MentalModel, type WorkflowState, type WorkflowType } from "../types/domain.js";
+
+function hydrateModels(codes: string[]): MentalModel[] {
+  return codes.map((code) => {
+    const res = getModelByCode(code);
+    return isOk(res)
+      ? res.value
+      : { code, name: code, definition: "Unable to verify", priority: 3 };
+  });
+}
 
 /**
  * Register workflow-related tools with the MCP server
@@ -73,6 +84,12 @@ export function registerWorkflowTools(server: McpServer): void {
     "start_workflow",
     {
       title: "Start Guided Workflow",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       description:
         "Begin a guided multi-turn workflow for systematic problem-solving using Base120 mental models.",
       inputSchema: z.object({
@@ -98,8 +115,28 @@ export function registerWorkflowTools(server: McpServer): void {
         transformation: z.string(),
         guidance: z.string(),
         suggestedModels: z.array(z.string()),
+        suggestedModelDetails: z
+          .array(
+            z.object({
+              code: z.string(),
+              name: z.string(),
+              definition: z.string(),
+              priority: z.number(),
+            })
+          )
+          .optional(),
         questions: z.array(z.string()),
         nextAction: z.string(),
+        sessionId: z.string().optional(),
+        workflowState: z.object({
+          workflowName: z.string(),
+          currentStep: z.number(),
+          totalSteps: z.number(),
+          startedAt: z.string(),
+          lastUpdatedAt: z.string(),
+          completed: z.boolean(),
+          stepResults: z.record(z.string(), z.string()),
+        }),
       }),
     },
     async ({ workflow_name, problem_description, session_id }) => {
@@ -130,6 +167,7 @@ export function registerWorkflowTools(server: McpServer): void {
 
       // Get first step
       const firstStep = template.steps[0];
+      const effectiveSessionId = session_id || randomUUID();
 
       const payload = {
         workflow: template.name,
@@ -140,9 +178,10 @@ export function registerWorkflowTools(server: McpServer): void {
         transformation: firstStep.transformation,
         guidance: firstStep.guidance,
         suggestedModels: firstStep.models,
+        suggestedModelDetails: hydrateModels(firstStep.models),
         questions: firstStep.questions,
         nextAction: `Apply these ${firstStep.models.length} models from the ${firstStep.transformation} transformation and share your insights. Use 'continue_workflow' when ready to proceed.`,
-        sessionId: session_id || "stateless",
+        sessionId: effectiveSessionId,
         workflowState,
       };
 
@@ -163,6 +202,12 @@ export function registerWorkflowTools(server: McpServer): void {
     "continue_workflow",
     {
       title: "Continue Workflow",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       description:
         "Proceed to the next step of your guided workflow after completing the current step.",
       inputSchema: z.object({
@@ -179,14 +224,26 @@ export function registerWorkflowTools(server: McpServer): void {
       outputSchema: z.object({
         workflow: z.string(),
         displayName: z.string(),
+        previousStepInsights: z.string().optional(),
         currentStep: z.number(),
         totalSteps: z.number(),
         transformation: z.string(),
         guidance: z.string(),
         suggestedModels: z.array(z.string()),
+        suggestedModelDetails: z
+          .array(
+            z.object({
+              code: z.string(),
+              name: z.string(),
+              definition: z.string(),
+              priority: z.number(),
+            })
+          )
+          .optional(),
         questions: z.array(z.string()),
         nextAction: z.string(),
         completed: z.boolean(),
+        sessionId: z.string().optional(),
       }),
     },
     async ({ workflow_name, current_step, step_insights, session_id }) => {
@@ -219,6 +276,7 @@ export function registerWorkflowTools(server: McpServer): void {
           guidance:
             "Workflow completed! Review your insights from all steps to synthesize your solution.",
           suggestedModels: [],
+          suggestedModelDetails: [],
           questions: [
             "What are the key insights across all steps?",
             "What's your final conclusion or recommendation?",
@@ -252,6 +310,7 @@ export function registerWorkflowTools(server: McpServer): void {
         transformation: nextStep.transformation,
         guidance: nextStep.guidance,
         suggestedModels: nextStep.models,
+        suggestedModelDetails: hydrateModels(nextStep.models),
         questions: nextStep.questions,
         nextAction: `Apply these ${nextStep.models.length} models from the ${nextStep.transformation} transformation. When ready, use 'continue_workflow' to proceed.`,
         completed: false,

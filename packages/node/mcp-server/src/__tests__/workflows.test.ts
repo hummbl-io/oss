@@ -11,6 +11,43 @@ import {
   STRATEGY_DESIGN,
   DECISION_MAKING,
 } from "../framework/workflows.js";
+import { getModelByCode } from "../framework/base120.js";
+import { isOk } from "../types/domain.js";
+
+describe("Workflow model references", () => {
+  const steps = listWorkflows().flatMap((listed) =>
+    (getWorkflowTemplate(listed.name)?.steps ?? []).map((step) => ({
+      workflow: listed.name,
+      step,
+    }))
+  );
+
+  it("names every model exactly as Base120 does", () => {
+    const reference = /\(((?:P|IN|CO|DE|RE|SY)\d+): (.+)\)$/;
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const { workflow, step } of steps) {
+      for (const question of step.questions) {
+        const match = reference.exec(question);
+        if (!match) continue;
+        checked += 1;
+        const [, code, name] = match;
+        const model = getModelByCode(code);
+        const expected = isOk(model) ? model.value.name : "no such model";
+        if (name !== expected) wrong.push(`${workflow}: ${code} "${name}" should be "${expected}"`);
+        if (!step.models.includes(code)) wrong.push(`${workflow}: ${code} is not in the step models`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(checked).toBe(36);
+  });
+
+  it("only suggests models that exist", () => {
+    for (const { step } of steps) {
+      for (const code of step.models) expect(isOk(getModelByCode(code))).toBe(true);
+    }
+  });
+});
 
 describe("Workflow Templates", () => {
   describe("listWorkflows", () => {
