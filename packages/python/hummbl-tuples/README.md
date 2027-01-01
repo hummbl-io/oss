@@ -126,7 +126,7 @@ A deterministic rule-based governance simulator exercises the tuple schemas as a
 ```bash
 make simulate                                          # scalar trace summary
 python3 -m hummbl_tuples.simulation --out /tmp/trace.json  # full JSON trace
-python3 tests/test_simulation.py                       # regression assertions
+python3 -m tests.test_simulation                       # regression assertions
 ```
 
 The simulator is bitwise-deterministic under a fixed seed, enabling reproducible parameter sweeps.
