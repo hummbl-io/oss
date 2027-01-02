@@ -1,6 +1,6 @@
 # HUMMBL Governance Primitives — Complete Reference
 
-**Version:** v2.0.0 (see `CHANGELOG.md`)
+**Version:** v2.0.0 (published to PyPI 2027-01-02; see `docs/operations/RELEASE.md`)
 **Registry expanded:** 2026-12-07 — P59-P129 ratified and registered (71 new primitives, 8 new families)
 **Existing primitives:** 26 (P1-P26)
 **Implemented expansion primitives:** 10 (P27-P31, P34-P35, P36-P38) — schemas, modules, and tests

@@ -37,7 +37,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 `pyproject.toml` on this branch.
 | Package | Tree | PyPI | Status |
 |---------|------|------|--------|
-| `hummbl-governance` | 2.0.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.6.0 — governance primitives for AI agents. 2.0.0 is prepared but not published |
+| `hummbl-governance` | 2.0.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live — governance primitives for AI agents. Upgrading from 1.6.0? Read the [upgrade guide](packages/python/hummbl-governance/docs/UPGRADING.md) |
 | `base120` | 3.1.0 | [PyPI](https://pypi.org/project/base120/) | Live — 120 reasoning operators for structured thinking |
 | `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus |
 | `hummbl-cognition` | 0.2.0 | [PyPI](https://pypi.org/project/hummbl-cognition/) | Live — Cognitive Ledger Protocol and Open Brain server |
@@ -143,7 +143,7 @@ python tools/scripts/pypi_download_tracker.py --report  # print trend table
 python tools/scripts/pypi_download_tracker.py --check   # flag anomalies
 ```
 ## Verify a release
-Every Python package published from this repository is built by
+Python packages published from this repository are normally built by
 [`publish-pypi.yml`](.github/workflows/publish-pypi.yml) from a
 **hash-locked build environment**: the build backend, runtime dependencies,
 test extra, build front-end, and SBOM generator are pinned by SHA-256 in each
@@ -164,6 +164,20 @@ file was produced by the `publish-pypi.yml` workflow in `hummbl-io/oss`. Then
 compare its checksum with `checksums-sha256.txt` on the matching GitHub release
 (tag `python/<package>/v<version>`), and inspect `sbom.json` there for the
 runtime dependency set.
+**Exception: `hummbl-governance` 2.0.0.** The owner uploaded this version from their own computer, so
+`gh attestation verify` fails for it and its [GitHub release](https://github.com/hummbl-io/oss/releases/tag/python/hummbl-governance/v2.0.0)
+has no `sbom.json`. Compare its checksum instead:
+
+```bash
+pip download --no-deps hummbl-governance==2.0.0 -d ./dl
+gh release download python/hummbl-governance/v2.0.0 --repo hummbl-io/oss \
+    --pattern checksums-sha256.txt --dir ./dl
+cd dl && sha256sum --ignore-missing -c checksums-sha256.txt
+```
+
+`OK` means your file is the same as the one in the GitHub release. It does not prove where the file
+was built. See [`RELEASE.md`](docs/operations/RELEASE.md) for why this version was different.
+
 Lock maintenance: `python .github/scripts/lock_build_env.py lock <package>`
 regenerates a lock after a `pyproject.toml` change; CI (`build-lock-check`)
 and the publish workflow both fail closed on a missing or stale lock.
