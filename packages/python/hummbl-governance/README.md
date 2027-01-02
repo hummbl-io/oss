@@ -549,7 +549,7 @@ This package is part of the [HUMMBL](https://hummbl.io) cognitive AI architectur
 - [hummbl.io](https://hummbl.io)
 - [Linktree](https://linktr.ee/hummbl)
 - [HUMMBL Slop Tracker (Substack)](https://hummbl.substack.com)
-- [Bridge Method Diagnostic — paid 1-on-1 advisory, $400](https://hummbl.io/services#bridge-diagnostic)
+- [Decision Diagnostic — 1-on-1 advisory](https://hummbl.io/services#decision-diagnostic)
 
 ## License
 
