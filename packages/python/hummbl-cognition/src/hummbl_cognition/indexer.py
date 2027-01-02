@@ -15,6 +15,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -185,6 +186,7 @@ class BM25Index:
         self.doc_meta: dict[str, dict[str, Any]] = {}
         self.retrieval_counts: dict[str, int] = {}
         self.retrieval_last_at: dict[str, str] = {}
+        self._retrieval_lock = threading.Lock()
         self.total_docs: int = 0
         self.avg_doc_length: float = 0.0
         self.built_at: str = ""
@@ -378,47 +380,53 @@ class BM25Index:
                     scores[doc_id] *= SUPERSESSION_PENALTY
 
         # Apply retrieval frequency boost (stigmergic ranking)
-        if boost_retrievals and self.retrieval_counts:
-            if retrieval_decay and ref_dt is not None:
-                # Decay retrieval counts based on time since last retrieval
-                retr_lambda = 0.693 / RETRIEVAL_DECAY_HALF_LIFE_DAYS
-                decayed_counts: dict[str, float] = {}
-                for doc_id in scores:
-                    raw_count = self.retrieval_counts.get(doc_id, 0)
-                    if raw_count == 0:
-                        continue
-                    last_ts = self.retrieval_last_at.get(doc_id, "")
-                    if not last_ts:
-                        # No timestamp — use raw count (backward compat)
-                        decayed_counts[doc_id] = float(raw_count)
-                        continue
-                    try:
-                        last_dt = datetime.fromisoformat(last_ts.replace("Z", "+00:00"))
-                        age_days = max(
-                            (ref_dt - last_dt).total_seconds() / 86400.0, 0.0
-                        )
-                        decayed_counts[doc_id] = raw_count * math.exp(
-                            -retr_lambda * age_days
-                        )
-                    except (ValueError, TypeError):
-                        decayed_counts[doc_id] = float(raw_count)
-                max_retrievals = max(decayed_counts.values()) if decayed_counts else 1
-                for doc_id in scores:
-                    count = decayed_counts.get(doc_id, 0)
-                    if count > 0:
-                        boost = 1.0 + 0.2 * (count / max(max_retrievals, 1))
-                        scores[doc_id] *= boost
-            else:
-                # Original behavior: no decay on retrieval counts
-                max_retrievals = (
-                    max(self.retrieval_counts.values()) if self.retrieval_counts else 1
-                )
-                for doc_id in scores:
-                    count = self.retrieval_counts.get(doc_id, 0)
-                    if count > 0:
-                        # Small boost: up to 20% for frequently retrieved entries
-                        boost = 1.0 + 0.2 * (count / max(max_retrievals, 1))
-                        scores[doc_id] *= boost
+        if boost_retrievals:
+            retrieval_counts, retrieval_last_at = self.snapshot_retrieval_stats()
+            if retrieval_counts:
+                if retrieval_decay and ref_dt is not None:
+                    # Decay retrieval counts based on time since last retrieval
+                    retr_lambda = 0.693 / RETRIEVAL_DECAY_HALF_LIFE_DAYS
+                    decayed_counts: dict[str, float] = {}
+                    for doc_id in scores:
+                        raw_count = retrieval_counts.get(doc_id, 0)
+                        if raw_count == 0:
+                            continue
+                        last_ts = retrieval_last_at.get(doc_id, "")
+                        if not last_ts:
+                            # No timestamp — use raw count (backward compat)
+                            decayed_counts[doc_id] = float(raw_count)
+                            continue
+                        try:
+                            last_dt = datetime.fromisoformat(
+                                last_ts.replace("Z", "+00:00")
+                            )
+                            age_days = max(
+                                (ref_dt - last_dt).total_seconds() / 86400.0, 0.0
+                            )
+                            decayed_counts[doc_id] = raw_count * math.exp(
+                                -retr_lambda * age_days
+                            )
+                        except (ValueError, TypeError):
+                            decayed_counts[doc_id] = float(raw_count)
+                    max_retrievals = (
+                        max(decayed_counts.values()) if decayed_counts else 1
+                    )
+                    for doc_id in scores:
+                        count = decayed_counts.get(doc_id, 0)
+                        if count > 0:
+                            boost = 1.0 + 0.2 * (count / max(max_retrievals, 1))
+                            scores[doc_id] *= boost
+                else:
+                    # Original behavior: no decay on retrieval counts
+                    max_retrievals = (
+                        max(retrieval_counts.values()) if retrieval_counts else 1
+                    )
+                    for doc_id in scores:
+                        count = retrieval_counts.get(doc_id, 0)
+                        if count > 0:
+                            # Small boost: up to 20% for frequently retrieved entries
+                            boost = 1.0 + 0.2 * (count / max(max_retrievals, 1))
+                            scores[doc_id] *= boost
 
         # Filter by metadata
         filtered = []
@@ -438,6 +446,11 @@ class BM25Index:
         filtered.sort(key=lambda x: x["score"], reverse=True)
         return filtered[:limit]
 
+    def snapshot_retrieval_stats(self) -> tuple[dict[str, int], dict[str, str]]:
+        """Return thread-safe shallow copies of retrieval counts and timestamps."""
+        with self._retrieval_lock:
+            return dict(self.retrieval_counts), dict(self.retrieval_last_at)
+
     def record_retrieval(self, entry_id: str, timestamp: str | None = None) -> None:
         """Record that an entry was retrieved (for stigmergic ranking).
 
@@ -446,10 +459,13 @@ class BM25Index:
             timestamp: Optional UTC timestamp (defaults to now). Stored in
                 retrieval_last_at for retrieval-count decay.
         """
-        self.retrieval_counts[entry_id] = self.retrieval_counts.get(entry_id, 0) + 1
         if timestamp is None:
             timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.retrieval_last_at[entry_id] = timestamp
+        with self._retrieval_lock:
+            self.retrieval_counts[entry_id] = (
+                self.retrieval_counts.get(entry_id, 0) + 1
+            )
+            self.retrieval_last_at[entry_id] = timestamp
 
     def add_document(
         self, doc_id: str, text: str, metadata: dict[str, Any] | None = None
@@ -522,6 +538,7 @@ class BM25Index:
                 )
 
         index_path.parent.mkdir(parents=True, exist_ok=True)
+        retrieval_counts, retrieval_last_at = self.snapshot_retrieval_stats()
 
         data = {
             "stats": {
@@ -534,8 +551,8 @@ class BM25Index:
             "inverted_index": self.inverted_index,
             "doc_lengths": self.doc_lengths,
             "doc_meta": self.doc_meta,
-            "retrieval_counts": self.retrieval_counts,
-            "retrieval_last_at": self.retrieval_last_at,
+            "retrieval_counts": retrieval_counts,
+            "retrieval_last_at": retrieval_last_at,
         }
 
         # Crash-safe write: temp file + fsync + rename
@@ -595,8 +612,9 @@ class BM25Index:
 
         self.doc_lengths = data.get("doc_lengths", {})
         self.doc_meta = data.get("doc_meta", {})
-        self.retrieval_counts = data.get("retrieval_counts", {})
-        self.retrieval_last_at = data.get("retrieval_last_at", {})
+        with self._retrieval_lock:
+            self.retrieval_counts = dict(data.get("retrieval_counts", {}))
+            self.retrieval_last_at = dict(data.get("retrieval_last_at", {}))
 
         logger.info(
             "Loaded index: %d entries, %d terms",

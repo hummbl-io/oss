@@ -170,7 +170,18 @@ def main(argv: list[str] | None = None) -> int:
     p_search.add_argument(
         "--sources",
         nargs="*",
-        choices=["ledger", "bus", "briefings", "findings", "memory_md"],
+        choices=[
+            "ledger",
+            "bus",
+            "briefings",
+            "findings",
+            "session",
+            "memory_md",
+            "bibliography",
+            "closeouts",
+            "handoffs",
+            "aar",
+        ],
         help="Memory pools to search",
     )
     p_search.add_argument("--json", action="store_true", help="JSON output")

@@ -68,6 +68,7 @@ def _write_ledger(path, entries):
 def test_default_state_paths_share_one_package_relative_root(monkeypatch, caplog):
     """Writer, indexer, and MCP must use one default cognition directory."""
     import logging
+
     import hummbl_cognition.indexer as indexer
     import hummbl_cognition.ledger_writer as ledger_writer
     import hummbl_cognition.mcp_server as mcp_server
@@ -1245,40 +1246,80 @@ class TestReindex:
         import hummbl_cognition.mcp_server as mod
 
         entries = [
-            {"title": "T1", "content": "C1", "tags": ["a"]},
-            {"title": "T2", "content": "C2", "tags": []},
+            {
+                "id": "clp-111111111111",
+                "timestamp": "2026-07-13T10:00:00Z",
+                "agent": "devin",
+                "vendor": "anthropic",
+                "model": "test-model",
+                "type": "discovery",
+                "scope": "project",
+                "content": "alpha searchable knowledge",
+                "content_hash": "0",
+                "tags": ["a"],
+            },
+            {
+                "id": "clp-222222222222",
+                "timestamp": "2026-07-13T10:01:00Z",
+                "agent": "devin",
+                "vendor": "anthropic",
+                "model": "test-model",
+                "type": "lesson",
+                "scope": "project",
+                "content": "beta searchable knowledge",
+                "content_hash": "0",
+                "tags": [],
+            },
         ]
         _write_ledger(tmp_state["ledger"], entries)
+        mod._index_dirty = True
 
-        with mock.patch("hummbl_cognition.mcp_server.BM25Index") as mock_cls:
-            mock_idx = mock_cls.return_value
-            result = mod.handle_tool("reindex", {})
+        result = mod.handle_tool("reindex", {})
         assert result["reindexed"] is True
         assert result["entries_indexed"] == 2
-        assert mock_idx.add_document.call_count == 2
-        mock_idx.save.assert_called_once()
-        # Singleton should be updated
-        assert mod._indexer is mock_idx
+        assert result["built_at"]
+        assert mod._index_dirty is False
+        assert mod._indexer is not None
+        assert set(mod._indexer.doc_meta) == {"clp-111111111111", "clp-222222222222"}
+
+        search = mod.handle_tool("ledger_search", {"query": "alpha"})
+        assert search["count"] == 1
+        assert search["results"][0]["doc_id"] == "clp-111111111111"
 
     def test_reindex_no_ledger(self, tmp_state):
         import hummbl_cognition.mcp_server as mod
 
-        with mock.patch("hummbl_cognition.mcp_server.BM25Index"):
-            result = mod.handle_tool("reindex", {})
+        result = mod.handle_tool("reindex", {})
         assert result["reindexed"] is True
         assert result["entries_indexed"] == 0
+        assert result["built_at"]
 
     def test_reindex_skips_bad_json(self, tmp_state):
         import hummbl_cognition.mcp_server as mod
 
         with open(tmp_state["ledger"], "w") as f:
-            f.write('{"title":"T1","content":"C1","tags":[]}\n')
+            f.write(
+                json.dumps(
+                    {
+                        "id": "clp-333333333333",
+                        "timestamp": "2026-07-13T10:00:00Z",
+                        "agent": "devin",
+                        "vendor": "anthropic",
+                        "model": "test-model",
+                        "type": "lesson",
+                        "scope": "project",
+                        "content": "valid entry content",
+                        "content_hash": "0",
+                        "tags": [],
+                    }
+                )
+                + "\n"
+            )
             f.write("BAD LINE\n")
-        with mock.patch("hummbl_cognition.mcp_server.BM25Index") as mock_cls:
-            mock_idx = mock_cls.return_value
-            result = mod.handle_tool("reindex", {})
+        result = mod.handle_tool("reindex", {})
+        assert result["reindexed"] is True
         assert result["entries_indexed"] == 1
-        assert mock_idx.add_document.call_count == 1
+        assert list(mod._indexer.doc_meta) == ["clp-333333333333"]
 
     def test_reindex_exception(self, tmp_state):
         import hummbl_cognition.mcp_server as mod
@@ -1288,7 +1329,7 @@ class TestReindex:
         ):
             result = mod.handle_tool("reindex", {})
         assert "error" in result
-        assert "error" in result  # reindex failure captured
+        assert "boom" in result["error"]
 
 
 # ---------------------------------------------------------------------------
@@ -1406,8 +1447,8 @@ class TestMain:
             mock.patch.object(sys, "stdout", buf),
         ):
             mod.main()
-        lines = [l for l in buf.getvalue().strip().split("\n") if l]
-        return [json.loads(l) for l in lines]
+        lines = [line for line in buf.getvalue().strip().split("\n") if line]
+        return [json.loads(line) for line in lines]
 
     def test_initialize(self):
         responses = self._run_main(
@@ -1499,7 +1540,7 @@ class TestMain:
             mock.patch.object(sys, "stdout", buf),
         ):
             mod.main()
-        lines = [l for l in buf.getvalue().strip().split("\n") if l]
+        lines = [line for line in buf.getvalue().strip().split("\n") if line]
         assert len(lines) == 1
 
     def test_invalid_json_skipped(self):
@@ -1517,7 +1558,7 @@ class TestMain:
             mock.patch.object(sys, "stdout", buf),
         ):
             mod.main()
-        lines = [l for l in buf.getvalue().strip().split("\n") if l]
+        lines = [line for line in buf.getvalue().strip().split("\n") if line]
         assert len(lines) == 1
         assert json.loads(lines[0])["result"] == {}
 
@@ -1547,7 +1588,7 @@ class TestMain:
         ):
             # send_error writes directly to stdout
             mod.main()
-        lines = [l for l in buf.getvalue().strip().split("\n") if l]
+        lines = [line for line in buf.getvalue().strip().split("\n") if line]
         assert len(lines) == 1
         parsed = json.loads(lines[0])
         assert parsed["error"]["code"] == -32603
