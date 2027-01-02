@@ -478,6 +478,7 @@ def verify_tuple(
     contract_ops_allowed: list[str] | None = None,
     secret: bytes | None = None,
     ed25519_public_key: bytes | None = None,
+    require_signature: bool = False,
 ) -> tuple[bool, str | None]:
     """Verify a governance tuple against its defining constraints.
 
@@ -490,27 +491,41 @@ def verify_tuple(
         contract_ops_allowed: The CONTRACT's ops_allowed list. If None,
             the subset check is skipped (returns True for that check).
         secret: Optional HMAC shared secret for HMAC-SHA256 signature
-            verification. If None, HMAC verification is skipped.
+            verification.
         ed25519_public_key: Optional Ed25519 public key for asymmetric
             signature verification. If the tuple's signature_algorithm is
             "ed25519", this key is used instead of the HMAC secret.
+        require_signature: Refuse a tuple that has no signature, or whose
+            signature cannot be checked because no key was given. Set this
+            when tuples come from someone you do not trust: by default an
+            unsigned tuple passes, even when a key is given.
+
+    If you give a key, a signed tuple must pass with a key for its algorithm.
+    A signature that needs the key you did not give is refused. If you give no
+    key at all, signatures are not checked.
 
     Returns:
         Tuple of (is_valid, error_code). On success: (True, None).
         On failure: (False, error_code) where error_code is one of:
-        - "TUPLE_E_SIGNATURE_INVALID": Signature verification failed
+        - "TUPLE_E_SIGNATURE_INVALID": Signature verification failed, or the
+          signature is missing or could not be checked when it had to be
         - "TUPLE_E_OPS_NOT_SUBSET": EVIDENCE ops_executed not subset of
           CONTRACT ops_allowed (Property 3 violation)
     """
     # Signature check
-    if t.signature is not None:
+    # The tuple names its own algorithm, so the label must not be able to turn
+    # the check off: a label that needs a key we were not given is refused.
+    key_given = secret is not None or ed25519_public_key is not None
+    if t.signature is None:
+        if require_signature:
+            return False, "TUPLE_E_SIGNATURE_INVALID"
+    elif key_given or require_signature:
         if t.signature_algorithm == "ed25519":
-            if ed25519_public_key is not None:
-                if not verify_tuple_ed25519(t, ed25519_public_key):
-                    return False, "TUPLE_E_SIGNATURE_INVALID"
-        elif secret is not None:
-            if not verify_tuple_signature(t, secret):
-                return False, "TUPLE_E_SIGNATURE_INVALID"
+            valid = ed25519_public_key is not None and verify_tuple_ed25519(t, ed25519_public_key)
+        else:
+            valid = secret is not None and verify_tuple_signature(t, secret)
+        if not valid:
+            return False, "TUPLE_E_SIGNATURE_INVALID"
 
     # Property 3: Execution-Authorization Consistency
     # EVIDENCE.ops_executed ⊆ CONTRACT.ops_allowed

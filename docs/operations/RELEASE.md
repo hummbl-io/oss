@@ -72,6 +72,23 @@ both releases and the provenance gap before the next bus release.
 
 5. **One tag per release.** Never reuse a tag. Never move a tag. If a release is bad, yank it on PyPI and cut a new version. The workflow does NOT use `skip-existing` — a duplicate upload will fail loudly, signaling a possible tag reuse or manual upload that needs investigation.
 
+### One-time exception: hummbl-governance 2.0.0
+
+On 2027-01-01 the owner approved preparing `hummbl-governance` 2.0.0 for release from the owner's
+computer instead of the publish workflow. This sets aside rule 1 for that version only. Rules 2
+to 5 still apply. Publishing it needs a separate yes from the owner.
+
+- Build the files from the merge commit on `main` with the hash-locked build tools, and run the
+  package tests first.
+- After the upload, compare the SHA-256 of both files on PyPI with the local files. Then tag that
+  commit, and list the commit and both hashes in the GitHub Release. Do this whatever the workflow
+  does.
+- The uploaded files have no PyPI provenance and no GitHub build attestation.
+- Pushing the tag starts the publish workflow, which makes its own build. An attestation from that
+  run covers its own files, not the uploaded ones. Its upload must fail because the files already
+  exist. Look into any earlier failure, and do not re-run it. A failed run does not show that the
+  release was published or that the hashes match.
+
 ## Why
 
 - **Provenance integrity**: consumers and auditors must be able to trace any PyPI artifact back to an exact git commit via the tag. Manual uploads from feature branches break this traceability (see the 2026-08-21 provenance discrepancy where PyPI 1.4.0 was built from an unmerged branch commit, not the v1.4.0 tag).

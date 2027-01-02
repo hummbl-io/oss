@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:d8826df2-e00e-4eb1-91c6-54477c8cba57",
+  "serialNumber": "urn:uuid:1ac5add6-0c8c-4fc4-a366-1a3132bdab79",
   "version": 1,
   "metadata": {
-    "timestamp": "2027-01-01T19:17:44Z",
+    "timestamp": "2027-01-01T23:57:30Z",
     "tools": [
       {
         "vendor": "HUMMBL",
@@ -14,16 +14,16 @@
     ],
     "component": {
       "type": "library",
-      "bom-ref": "pkg:pypi/hummbl-governance@1.6.0",
+      "bom-ref": "pkg:pypi/hummbl-governance@2.0.0",
       "name": "hummbl-governance",
-      "version": "1.6.0",
+      "version": "2.0.0",
       "description": "Governance primitives for AI agent orchestration: kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, schema validation, coordination bus, compliance mapper, health probes, BaseNTuple universal governance tuples, TupleSchemaRegistry, AdversarialTupleGenerator, MerkleAnchor, EnvelopeCryptosystem.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:pypi/hummbl-governance@1.6.0",
+      "purl": "pkg:pypi/hummbl-governance@2.0.0",
       "properties": [
         {
           "name": "hummbl:runtime_deps",
@@ -31,7 +31,7 @@
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "0fa67e9b7709f0e7f4b2478582adbd04863120f856f7e21c74759ae58efc4e91"
+          "value": "998bc502f7f4f06c106c46ebf8b65e00f2766c42cfd485b788c296e609737d4c"
         },
         {
           "name": "hummbl:license_files",
@@ -43,16 +43,16 @@
   "components": [
     {
       "type": "library",
-      "bom-ref": "pkg:pypi/hummbl-governance@1.6.0",
+      "bom-ref": "pkg:pypi/hummbl-governance@2.0.0",
       "name": "hummbl-governance",
-      "version": "1.6.0",
+      "version": "2.0.0",
       "description": "Governance primitives for AI agent orchestration: kill switch, circuit breaker, cost governor, delegation tokens, audit log, identity registry, schema validation, coordination bus, compliance mapper, health probes, BaseNTuple universal governance tuples, TupleSchemaRegistry, AdversarialTupleGenerator, MerkleAnchor, EnvelopeCryptosystem.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:pypi/hummbl-governance@1.6.0",
+      "purl": "pkg:pypi/hummbl-governance@2.0.0",
       "properties": [
         {
           "name": "hummbl:runtime_deps",
@@ -60,7 +60,7 @@
         },
         {
           "name": "hummbl:pkg_sha256",
-          "value": "0fa67e9b7709f0e7f4b2478582adbd04863120f856f7e21c74759ae58efc4e91"
+          "value": "998bc502f7f4f06c106c46ebf8b65e00f2766c42cfd485b788c296e609737d4c"
         },
         {
           "name": "hummbl:license_files",
@@ -173,7 +173,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:pypi/hummbl-governance@1.6.0",
+      "ref": "pkg:pypi/hummbl-governance@2.0.0",
       "dependsOn": [
         "pkg:pypi/hummbl-tuples",
         "pkg:pypi/build",

@@ -3,7 +3,7 @@
   "name": "io.github.hummbl-io/hummbl-governance",
   "title": "HUMMBL Governance",
   "description": "Track AI agent spending against a daily cap, engage a kill switch and query the audit log.",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "websiteUrl": "https://hummbl.io",
   "repository": {
     "url": "https://github.com/hummbl-io/oss",
@@ -15,7 +15,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "hummbl-governance",
-      "version": "1.6.0",
+      "version": "2.0.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

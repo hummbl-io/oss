@@ -50,7 +50,9 @@ To use it for real:
 - **Record the real cost.** You pass in what each call cost. The library does not read your provider's bill.
 - **Check before every call.** The library gives the answer, and your code has to stop. One expensive call can still go over the cap, because its cost is recorded afterwards.
 
-The next release adds `try_spend()`, which refuses a known amount *before* the money is spent. It is on `main` but not in 1.6.0.
+**Know the cost in advance?** `try_spend()` (new in 2.0.0) refuses the amount *before* the money is spent. See the [FAQ](#how-do-i-track-ai-api-costs-and-enforce-budget-limits).
+
+**Upgrading from 1.6.0?** Some changes can stop existing code from working. Read the [upgrade guide](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/UPGRADING.md).
 
 Using CrewAI, LangChain, AutoGen or the OpenAI API? See the [integration examples](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/docs/integrations/README.md). To see the demo above run, follow the [budget-stop guide](https://github.com/hummbl-io/oss/blob/main/packages/python/hummbl-governance/examples/BUDGET_STOP_DEMO.md).
 
@@ -140,7 +142,7 @@ Every HUMMBL package ships a `governance.yml` file declaring its governance post
 # hummbl_governance/governance.yml (shipped in the wheel)
 package:
   name: hummbl-governance
-  version: 1.6.0
+  version: 2.0.0
   license: MIT OR Apache-2.0
 
 safety:
@@ -355,7 +357,7 @@ gov.record_usage(provider="openai", model="gpt-4", tokens_in=500, tokens_out=200
 print(gov.check_budget_status().decision)  # ALLOW, WARN or DENY
 ```
 
-From the next release (not in 1.6.0), ask first when you know the cost in advance. `try_spend()` refuses an amount that would take the day over the hard cap:
+From 2.0.0, ask first when you know the cost in advance. `try_spend()` refuses an amount that would take the day over the hard cap:
 
 ```py
 decision = gov.try_spend(12.00, "lunch order")
@@ -449,7 +451,7 @@ hummbl-governance ships three [Model Context Protocol](https://modelcontextproto
 }
 ```
 
-**Set your own limit** (from the next release, not in 1.6.0). Both amounts are US dollars per day:
+**Set your own limit** (from 2.0.0). Both amounts are US dollars per day:
 
 - `GOVERNANCE_HARD_CAP` returns `DENY` once spending reaches it. The default is 100.
 - `GOVERNANCE_SOFT_CAP` returns `WARN` from 80% of this amount. The default is 50, or the hard

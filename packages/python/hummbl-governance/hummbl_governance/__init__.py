@@ -31,7 +31,7 @@ Copyright 2026 Reuben Bowlby. License: MIT OR Apache-2.0.
 
 import threading
 
-__version__ = "1.6.0"
+__version__ = "2.0.0"
 
 # Kernel — Governance operating system (v1.2.2)
 from hummbl_governance.kernel import (
