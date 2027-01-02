@@ -69,8 +69,9 @@ cd dl && sha256sum --ignore-missing -c checksums-sha256.txt
 `OK` means your file is the same as the one in the GitHub release. It does not prove where the file
 was built.
 
-Other release tags (`python/hummbl-governance/v*`) produce signed provenance
-via `publish-pypi.yml`:
+The standard `publish-pypi.yml` workflow produces signed provenance for release tags
+(`python/hummbl-governance/v*`). Older releases vary: 1.6.0 has both kinds below, and 1.5.1 has the
+GitHub attestation but no Sigstore bundles attached.
 
 - **Sigstore signature** — `sigstore/gh-action-sigstore-python` signs
   `dist/*.whl` and `dist/*.tar.gz` keyless (GitHub OIDC → Fulcio →
@@ -84,7 +85,7 @@ Verify a downloaded release wheel:
 
 ```bash
 # Sigstore bundle (needs: pip install sigstore)
-sigstore verify identity --bundle hummbl_governance-<ver>-py3-none-any.whl.sigstore \
+sigstore verify identity --bundle hummbl_governance-<ver>-py3-none-any.whl.sigstore.json \
     --cert-identity https://github.com/hummbl-io/oss/.github/workflows/publish-pypi.yml@refs/tags/python/hummbl-governance/v<ver> \
     --cert-oidc-issuer https://token.actions.githubusercontent.com \
     hummbl_governance-<ver>-py3-none-any.whl
