@@ -8,12 +8,13 @@ The example keeps the policy boundary the same regardless of whether
 - circuit breaker wraps the model/agent invoke
 - governor records token costs
 
-Run with LangChain installed when available, otherwise the built-in mock path
-exercises the same governance checks.
+It uses a local mock unless you pass ``--live``. A live run needs
+``langchain-openai`` and ``OPENAI_API_KEY``, and OpenAI charges your account for it.
 """
 
 from __future__ import annotations
 
+import sys
 from typing import Any, Dict
 
 from hummbl_governance import CircuitBreaker, CostGovernor, KillSwitch
@@ -28,10 +29,12 @@ except ImportError:  # pragma: no cover
     _HAS_LANGCHAIN = False
 
 
-def _make_langchain_runnable(prompt: str):
+def _make_langchain_runnable(live: bool):
     """Build either a real or mocked LangChain runnable."""
 
-    if _HAS_LANGCHAIN:
+    if live:
+        if not _HAS_LANGCHAIN:
+            raise RuntimeError("--live needs the langchain-openai package")
         # Minimal chain: fixed-model invocation style.
         model = ChatOpenAI(model="gpt-4o-mini")
 
@@ -48,7 +51,7 @@ def _make_langchain_runnable(prompt: str):
     return _MockLangChain()
 
 
-def governed_langchain_invoke(input_text: str) -> Dict[str, Any]:
+def governed_langchain_invoke(input_text: str, live: bool = False) -> Dict[str, Any]:
     kill_switch = KillSwitch()
     breaker = CircuitBreaker(failure_threshold=2, recovery_timeout=20.0)
     governor = CostGovernor(":memory:", soft_cap=2.0, hard_cap=5.0)
@@ -57,7 +60,7 @@ def governed_langchain_invoke(input_text: str) -> Dict[str, Any]:
     if not allowed["allowed"]:
         return {"status": "blocked", "reason": allowed["reason"]}
 
-    runnable = _make_langchain_runnable(input_text)
+    runnable = _make_langchain_runnable(live)
 
     try:
         # In a real chain this would be model/agent invocation.
@@ -84,7 +87,9 @@ def governed_langchain_invoke(input_text: str) -> Dict[str, Any]:
 
 
 def main() -> None:
-    result = governed_langchain_invoke("Summarize the HUMMBL governance runtime boundary in one line.")
+    result = governed_langchain_invoke(
+        "Summarize the HUMMBL governance runtime boundary in one line.", live="--live" in sys.argv[1:]
+    )
     print(f"Status: {result['status']}")
     print(f"Result: {result.get('output', result.get('reason'))}")
     if result.get("cost") is not None:

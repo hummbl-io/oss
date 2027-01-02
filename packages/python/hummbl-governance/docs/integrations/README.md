@@ -31,8 +31,9 @@ Use these files for public, runnable patterns that mirror the snippets below:
 - `python examples/autogen_integration.py`
 - `python examples/mcp_integration.py`
 
-All examples include local fallback modes when the optional framework package
-is not installed.
+These use local mocks, so they make no model calls and cost nothing. To call the
+real framework, add `--live`. That needs the framework installed and your own
+API key, and your provider charges for it. `mcp_integration.py` has no live mode.
 
 ## CrewAI
 

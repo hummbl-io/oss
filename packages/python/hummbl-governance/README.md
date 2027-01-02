@@ -264,41 +264,37 @@ Start with the [budget-stop demo and captioned video](https://github.com/hummbl-
 four synthetic tasks run, then the cooperative runner obeys `DENY` before task
 five. No API keys or real charges; the guide explains the accounting limits.
 
-Every primitive has a standalone example in `examples/`. Each runs with just `python examples/<name>.py` -- no setup, no config.
-
-| Example | Primitive | What it shows |
-|---------|-----------|---------------|
-| `kill_switch_modes.py` | KillSwitch | 4 graduated halt modes |
-| `circuit_breaker_wrap.py` | CircuitBreaker | 3-state failure recovery |
-| `cost_governor.py` | CostGovernor | Soft/hard budget caps |
-| `delegate_task.py` | DelegationToken | HMAC-signed agent delegation |
-| `audit_log.py` | AuditLog | Append-only governance log |
-| `agent_registry.py` | AgentRegistry | Identity + trust tiers |
-| `schema_validator.py` | SchemaValidator | Stdlib JSON Schema validation |
-| `compliance_mapper.py` | ComplianceMapper | SOC2/GDPR evidence mapping |
-| `health_probe.py` | HealthProbe | Composable health checks |
-| `output_validator.py` | OutputValidator | Content safety filtering |
-| `capability_fence.py` | CapabilityFence | Role-based capability boundaries |
-| `stride_mapper.py` | StrideMapper | STRIDE threat analysis |
-| `lifecycle.py` | GovernanceLifecycle | NIST AI RMF orchestration |
-| `contract_net.py` | ContractNetManager | Multi-agent task allocation |
-| `convergence_guard.py` | ConvergenceGuard | Instrumental convergence detection |
-| `behavior_monitor.py` | BehaviorMonitor | Behavioral drift detection |
-| `lamport_clock.py` | LamportClock | Distributed causal ordering |
-| `reasoning.py` | ReasoningEngine | Structured governance reasoning |
-| `eal.py` | EAL | Execution assurance |
-| `physical_governor.py` | KinematicGovernor | Physical-AI safety limits |
-| `errors.py` | HummblError | Typed error taxonomy |
-| `failure_modes.py` | FailureMode | Failure classification |
-| `evolution_lineage.py` | EvolutionLineage | eAI variant lineage tracking |
-| `agent_runner.py` | -- | End-to-end agent with governance stack |
-| `failure_injection.py` | -- | Chaos testing with kill switch + circuit breaker |
-
-Run them all:
+The examples are in the source repository, not in the PyPI package. Get them and install that copy:
 
 ```bash
-for f in examples/*.py; do echo "=== $f ==="; python "$f"; done
+git clone https://github.com/hummbl-io/oss.git
+cd oss/packages/python/hummbl-governance
+python -m pip install -e .
+python examples/budget_stop_demo.py
 ```
+
+The others run the same way. They need no API key and make no paid calls.
+
+| Example | What it shows |
+|---------|---------------|
+| `budget_stop_demo.py` | A runner that stops when its budget is used up |
+| `kill_switch_modes.py` | The 4 kill switch modes |
+| `circuit_breaker_wrap.py` | Stop calling a service that keeps failing |
+| `failure_injection.py` | A circuit breaker failing and recovering |
+| `delegate_task.py` | A signed token that limits what another agent may do |
+| `agent_runner.py` | An agent with several controls working together |
+| `scientific_verification_harness.py` | Halts and receipts for a research pipeline |
+| `enterprise_agent_governance_demo.py` | A 5-minute tour of the main controls |
+| `enterprise_proof_pack.py` | Evidence from one governed run |
+| `all_green_tarpit_eval.py` | Tests against an agent trapped by endless fake successes |
+| `crewai_integration.py` | CrewAI, using a mock |
+| `langchain_integration.py` | LangChain, using a mock |
+| `autogen_integration.py` | AutoGen, using a mock |
+| `openai_api_integration.py` | The OpenAI API, using a mock |
+| `mcp_integration.py` | Tool calls in the style of MCP, using a mock |
+
+CrewAI, LangChain, AutoGen and OpenAI also have a `--live` option. It calls the real service with your
+API key, and your provider charges for it.
 
 ## OWASP Top 10 for Agentic Applications (2026) Engineering Mapping
 
@@ -332,7 +328,7 @@ The evidence base behind hummbl-governance is documented in the AI Slop Crisis r
 
 Subscribe to the **HUMMBL Slop Tracker** for monthly AI governance intelligence: [hummbl.substack.com](https://hummbl.substack.com)
 
-Read [Issue #1](https://hummbl.substack.com/p/issue-1) for the inaugural edition.
+Start with [Policy Isn't Control](https://hummbl.substack.com/p/policy-isnt-control).
 
 ## FAQ
 

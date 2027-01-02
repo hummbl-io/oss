@@ -7,13 +7,14 @@ The script demonstrates how to run an LLM completion request through:
 - Circuit breaker (degrade on repeated upstream failures)
 - Cost governor (spend tracking)
 
-If the OpenAI SDK is not installed or no API key is present,
-this example falls back to a local mock call so it remains runnable.
+It uses a local mock unless you pass ``--live``. A live run needs the OpenAI SDK
+and ``OPENAI_API_KEY``, and OpenAI charges your account for it.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 from typing import Any, Dict, Mapping
 
 from hummbl_governance import CircuitBreaker, CostGovernor, KillSwitch
@@ -66,7 +67,7 @@ def _estimate_cost(prompt_tokens: int, completion_tokens: int, model: str) -> fl
     return 0.000003 * (prompt_tokens + completion_tokens)
 
 
-def governed_completion(prompt: str, model: str = "gpt-4o-mini") -> Dict[str, Any]:
+def governed_completion(prompt: str, model: str = "gpt-4o-mini", live: bool = False) -> Dict[str, Any]:
     """Run one governed completion.
 
     Returns a dict with either:
@@ -88,12 +89,12 @@ def governed_completion(prompt: str, model: str = "gpt-4o-mini") -> Dict[str, An
         }
 
     def _call_openai() -> Dict[str, Any]:
-        if not _HAS_OPENAI:
+        if not live:
             return _mock_completion(prompt)
 
         api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            return _mock_completion(prompt)
+        if not _HAS_OPENAI or not api_key:
+            raise RuntimeError("--live needs the openai package and OPENAI_API_KEY")
 
         client = OpenAI(api_key=api_key)
         response = client.chat.completions.create(
@@ -131,7 +132,7 @@ def governed_completion(prompt: str, model: str = "gpt-4o-mini") -> Dict[str, An
 
 
 def main() -> None:
-    result = governed_completion("What is governed autonomy in AI agents?")
+    result = governed_completion("What is governed autonomy in AI agents?", live="--live" in sys.argv[1:])
     print(f"Status: {result['status']}")
     if result["status"] != "ok":
         print(result)

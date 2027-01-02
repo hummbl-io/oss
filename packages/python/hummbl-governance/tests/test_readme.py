@@ -62,3 +62,42 @@ def test_links_into_this_package_exist() -> None:
     targets = REPO.findall(README)
     assert targets
     assert [t for t in targets if not (ROOT / t).exists()] == []
+
+
+LISTED = re.findall(r"^\| `(\w+\.py)` \|", README, re.M)
+
+
+def test_listed_example_files_exist() -> None:
+    assert LISTED
+    assert [name for name in LISTED if not (ROOT / "examples" / name).is_file()] == []
+
+
+@pytest.mark.parametrize("name", LISTED)
+def test_listed_example_file_runs_without_keys(name: str, tmp_path: Path) -> None:
+    """A key that is present must not be used, so a stub SDK fails if it is called."""
+    stub = (
+        "def __getattr__(name):\n"
+        "    def call(*a, **k):\n"
+        "        raise SystemExit('made a live call')\n"
+        "    return call\n"
+    )
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for module in ("openai", "langchain_openai", "autogen", "crewai"):
+        (stubs / f"{module}.py").write_text(stub, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "examples" / name)],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join([str(stubs), str(ROOT), os.environ.get("PYTHONPATH", "")]),
+            "OPENAI_API_KEY": "not-a-real-key",
+            "PYTHONIOENCODING": "utf-8",
+        },
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

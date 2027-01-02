@@ -10,14 +10,15 @@ Related CrewAI issues this solves:
 - https://github.com/crewAIInc/crewAI/issues/5888 (governance middleware)
 
 Usage:
-    # With CrewAI installed:
-    pip install crewai hummbl-governance
+    # Demo mode uses a mock and makes no model calls:
     python examples/crewai_integration.py
 
-    # Without CrewAI (demo mode uses a mock):
-    python examples/crewai_integration.py
+    # Real CrewAI. Your model provider charges your account for it:
+    pip install crewai hummbl-governance
+    python examples/crewai_integration.py --live
 """
 
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -132,8 +133,7 @@ def _budget_denied(budget_status: Any) -> bool:
 
 def run_demo_mode():
     """Demo without CrewAI — shows the same pattern with a mock."""
-    print("Running in demo mode (CrewAI not installed)")
-    print("Install with: pip install crewai\n")
+    print("Running in demo mode with a mock crew. Add --live to use real CrewAI.\n")
 
     # Mock crew.kickoff()
     def mock_kickoff():
@@ -239,9 +239,7 @@ def run_demo_mode():
 
 
 if __name__ == "__main__":
-    try:
-        import crewai  # noqa: F401
-
+    if "--live" in sys.argv[1:]:
         run_with_crewai()
-    except ImportError:
+    else:
         run_demo_mode()
