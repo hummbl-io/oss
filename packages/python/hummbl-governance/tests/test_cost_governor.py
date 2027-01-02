@@ -197,16 +197,14 @@ class TestCostGovernorCleanup:
     """Test cleanup and count with date-range filtering."""
 
     def test_cleanup_removes_old_records(self):
-        gov = CostGovernor(":memory:", soft_cap=100.0, hard_cap=200.0)
-        gov.record_usage("anthropic", "claude-4", 100, 50, 1.0)
-        gov.record_usage("anthropic", "claude-4", 100, 50, 2.0)
-        assert gov.count() == 2
-        # Cleanup with 'before' set to far future removes everything
         from datetime import timedelta
 
-        future = datetime.now(timezone.utc) + timedelta(days=365)
-        deleted = gov.cleanup(before=future)
-        assert deleted == 2
+        gov = CostGovernor(":memory:", soft_cap=100.0, hard_cap=200.0)
+        old = datetime.now(timezone.utc) - timedelta(days=3)
+        gov.record_usage("anthropic", "claude-4", 100, 50, 1.0, timestamp=old)
+        gov.record_usage("anthropic", "claude-4", 100, 50, 2.0, timestamp=old)
+        assert gov.count() == 2
+        assert gov.cleanup(before=old + timedelta(hours=1)) == 2
         assert gov.count() == 0
 
     def test_cleanup_default_retention(self):

@@ -165,7 +165,7 @@ CostGovernor(
 | `check_budget_status` | `() -> BudgetStatus` | Returns decision: ALLOW, WARN, or DENY |
 | `try_spend` | `(amount, purpose, meta?) -> SpendDecision` | Ask before spending. Denied (falsy) if the amount would pass today's hard cap; recorded if allowed. A failing `on_budget_alert` is logged and the decision is still returned |
 | `release_spend` | `(record_id) -> bool` | Return an allowed spend to the budget when the payment failed |
-| `cleanup` | `(before?: datetime) -> int` | Purge old records, returns count deleted |
+| `cleanup` | `(before?: datetime) -> int` | Delete old records, returns count deleted. Today's and yesterday's (UTC) always stay |
 | `count` | `(start?: datetime, end?: datetime) -> int` | Count records in range |
 
 ### BudgetStatus
