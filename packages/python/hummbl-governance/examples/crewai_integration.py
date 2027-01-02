@@ -133,8 +133,7 @@ def _budget_denied(budget_status: Any) -> bool:
 
 def run_demo_mode():
     """Demo without CrewAI — shows the same pattern with a mock."""
-    print("Running in demo mode (CrewAI not installed)")
-    print("Install with: pip install crewai\n")
+    print("Running in demo mode with a mock crew. Add --live to use real CrewAI.\n")
 
     # Mock crew.kickoff()
     def mock_kickoff():

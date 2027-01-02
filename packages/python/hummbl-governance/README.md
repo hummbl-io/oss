@@ -264,8 +264,16 @@ Start with the [budget-stop demo and captioned video](https://github.com/hummbl-
 four synthetic tasks run, then the cooperative runner obeys `DENY` before task
 five. No API keys or real charges; the guide explains the accounting limits.
 
-The examples are in the source repository, not in the PyPI package. From a clone, run any of
-these with `python examples/<name>.py`. They need no setup or API key and make no paid calls.
+The examples are in the source repository, not in the PyPI package. Get them and install that copy:
+
+```bash
+git clone https://github.com/hummbl-io/oss.git
+cd oss/packages/python/hummbl-governance
+python -m pip install -e .
+python examples/budget_stop_demo.py
+```
+
+The others run the same way. They need no API key and make no paid calls.
 
 | Example | What it shows |
 |---------|---------------|
