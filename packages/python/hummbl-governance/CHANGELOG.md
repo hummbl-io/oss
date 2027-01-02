@@ -18,11 +18,16 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   check and then lowered the day's total. Caps, token counts and `retention_days` had the same gap.
 - **The cap works on 9999-12-31.** SQLite has no next day there, so nothing counted as spent.
 - **A budget file that is briefly read-only is tried again for 5 seconds.** On Windows, a backup
-  or virus scan could make `try_spend`, `release_spend` and `record_usage` fail at once.
+  or virus scan could make `try_spend`, `release_spend`, `record_usage` and opening a new file fail at once.
 - **A failing `on_budget_alert` no longer breaks `record_usage`.** The cost was already saved, so
   a retry counted it twice. The failure is now logged, as in `try_spend`.
 - **An interrupted alert gives the money back.** Ctrl+C during the alert left the amount reserved
-  with no `record_id` to return it.
+  with no `record_id` to return it. If the file cannot be written at that moment, the
+  `record_id` is logged.
+- **A custom `datetime` cannot file a cost under the wrong day.** A subclass could give one day and
+  print another, so the cost did not count against the cap.
+- **`cleanup()` accepts a very large `retention_days`.** It raised `OverflowError`. It now deletes
+  nothing.
 - **Provider and model reports survive very large token counts.** Totals above 9 quadrillion
   tokens are now approximate.
 

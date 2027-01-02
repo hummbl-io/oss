@@ -71,8 +71,13 @@ def _validate_nonneg_int(name: str, value: Any) -> int:
 def _to_utc(ts: datetime) -> datetime:
     """Return ts in UTC. A timestamp without a timezone is taken to be UTC."""
     if ts.tzinfo is None or ts.utcoffset() is None:
-        return ts.replace(tzinfo=timezone.utc)
-    return ts.astimezone(timezone.utc)
+        ts = ts.replace(tzinfo=timezone.utc)
+    ts = ts.astimezone(timezone.utc)
+    # A plain datetime, because a subclass can give one day and print another.
+    return datetime(
+        ts.year, ts.month, ts.day, ts.hour, ts.minute, ts.second, ts.microsecond,
+        tzinfo=timezone.utc,
+    )
 
 
 def _utc_iso(ts: datetime) -> str:
@@ -184,6 +189,18 @@ class CostGovernor:
         if isinstance(self.db_path, Path):
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
+        deadline = time.monotonic() + _READ_ONLY_RETRY_SECONDS
+        while True:
+            try:
+                self._create_schema()
+                return
+            except sqlite3.OperationalError as exc:
+                # Every step is "IF NOT EXISTS", so starting over is safe.
+                if not _is_read_only(exc) or time.monotonic() >= deadline:
+                    raise
+            time.sleep(0.05)
+
+    def _create_schema(self) -> None:
         with self._conn() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS usage (
@@ -342,6 +359,7 @@ class CostGovernor:
         still returned, so the caller never loses the ``record_id`` of money
         that is already reserved. If the alert is interrupted, for example with
         Ctrl+C, the amount goes back to the budget and the interrupt continues.
+        If it cannot go back, the ``record_id`` is logged.
 
         This does not move money, and it cannot stop code that pays without
         asking. With ``hard_cap=None`` there is no limit to enforce.
@@ -409,8 +427,12 @@ class CostGovernor:
             except BaseException:
                 # Interrupted, for example with Ctrl+C. The caller never gets the
                 # approval or its record_id, so give the money back.
-                if record_id is not None:
+                try:
                     self.release_spend(record_id)
+                except Exception:
+                    logger.exception(
+                        "Could not give back spend %s; it stays reserved", record_id
+                    )
                 raise
         return SpendDecision(
             allowed=allowed,
@@ -548,9 +570,14 @@ class CostGovernor:
         today = datetime.now(timezone.utc).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
-        if before is None:
-            before = today - timedelta(days=self.retention_days)
-        before_iso = _utc_iso(min(_to_utc(before), today - timedelta(days=1)))
+        try:
+            yesterday = today - timedelta(days=1)
+            if before is None:
+                before = today - timedelta(days=self.retention_days)
+        except OverflowError:
+            # The limit is before the first date there is, so nothing is older.
+            return 0
+        before_iso = _utc_iso(min(_to_utc(before), yesterday))
         with self._write() as conn:
             cursor = conn.execute(
                 "DELETE FROM usage WHERE instant(timestamp) < instant(?)", (before_iso,)

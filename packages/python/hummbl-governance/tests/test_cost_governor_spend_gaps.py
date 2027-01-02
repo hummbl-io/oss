@@ -103,6 +103,57 @@ def test_interrupted_alert_gives_the_money_back():
     assert gov.get_daily_spend() == 0
 
 
+def test_interrupt_survives_when_the_money_cannot_go_back(monkeypatch, caplog):
+    def interrupted(status):
+        raise KeyboardInterrupt
+
+    def locked(record_id):
+        raise sqlite3.OperationalError("database is locked")
+
+    gov = _gov(on_budget_alert=interrupted)
+    monkeypatch.setattr(gov, "release_spend", locked)
+    with pytest.raises(KeyboardInterrupt):
+        gov.try_spend(9.0, "room")
+    with gov._conn() as conn:
+        record_id = conn.execute("SELECT record_id FROM usage").fetchone()[0]
+    assert record_id in caplog.text and "database is locked" in caplog.text
+
+
+class _TwoDays(datetime):
+    """Says one day and prints another."""
+
+    def astimezone(self, tz=None):
+        return self
+
+    def date(self):
+        return date(2000, 1, 1)
+
+
+def test_a_custom_datetime_cannot_hide_a_cost_from_today():
+    now = datetime.now(timezone.utc)
+    fake = _TwoDays.fromisoformat(now.isoformat())
+    gov = _gov()
+    gov.record_usage("p", "m", 1, 1, 10.0, timestamp=fake)
+    assert gov.get_daily_spend(now.date()) == 10.0
+    assert not gov.try_spend(0.01, "more")
+
+
+@pytest.mark.parametrize("days", [10**8, 10**12])
+def test_cleanup_with_a_very_long_retention_deletes_nothing(days):
+    gov = _gov(retention_days=days)
+    gov.record_usage("p", "m", 1, 1, 1.0, timestamp=datetime(1999, 1, 1))
+    assert gov.cleanup() == 0
+    assert gov.count() == 1
+
+
+def test_cleanup_on_the_first_day_there_is(monkeypatch):
+    _set_clock(monkeypatch, datetime(1, 1, 1, 12, tzinfo=timezone.utc))
+    gov = _gov()
+    assert gov.try_spend(10.0, "all of it")
+    assert gov.cleanup() == 0
+    assert gov.cleanup(before=datetime(2027, 1, 1)) == 0
+
+
 def test_reports_survive_very_large_token_counts():
     gov = _gov()
     now = datetime.now(timezone.utc)
@@ -133,6 +184,15 @@ def test_a_briefly_read_only_file_is_tried_again(monkeypatch, tmp_path):
     assert gov.try_spend(10.0, "room")
     assert len(opened) == 4
     assert not gov.try_spend(0.01, "more")
+
+
+def test_a_new_file_that_is_briefly_read_only_is_tried_again(monkeypatch, tmp_path):
+    path = tmp_path / "new.db"
+    path.touch()
+    opened = _only_readable_at_first(monkeypatch, path, 3)
+    gov = _gov(path)
+    assert len(opened) == 4
+    assert gov.try_spend(10.0, "room")
 
 
 def test_a_read_only_file_fails_in_the_end_and_approves_nothing(monkeypatch, tmp_path):
