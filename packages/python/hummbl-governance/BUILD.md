@@ -54,7 +54,22 @@ tree differs — both are meaningful signals, neither is silent.
 
 ## Release attestation verification (GAP-8)
 
-Release tags (`python/hummbl-governance/v*`) produce signed provenance
+**2.0.0 is an exception.** The owner uploaded it from their own computer, so it has no Sigstore
+bundle, no GitHub attestation and no SBOM attached to its release. The attestation commands below
+fail for it. Compare the file with `checksums-sha256.txt` on the
+[2.0.0 release](https://github.com/hummbl-io/oss/releases/tag/python/hummbl-governance/v2.0.0) instead:
+
+```bash
+pip download --no-deps hummbl-governance==2.0.0 -d ./dl
+gh release download python/hummbl-governance/v2.0.0 --repo hummbl-io/oss \
+    --pattern checksums-sha256.txt --dir ./dl
+cd dl && sha256sum --ignore-missing -c checksums-sha256.txt
+```
+
+`OK` means your file is the same as the one in the GitHub release. It does not prove where the file
+was built.
+
+Other release tags (`python/hummbl-governance/v*`) produce signed provenance
 via `publish-pypi.yml`:
 
 - **Sigstore signature** — `sigstore/gh-action-sigstore-python` signs

@@ -113,9 +113,9 @@ tag's workflow run stopped before its first step, so it built and uploaded nothi
 
 ### MCP Registry listing for hummbl-governance
 
-`packages/python/hummbl-governance/server.json` is prepared for the MCP Registry and has
-not been submitted. Do not submit it for 1.6.0: that release lacks the `hummbl-governance`
-command and the README `mcp-name` line, so the listing would be rejected or would not start.
+`hummbl-governance` 2.0.0 has been listed in the MCP Registry as
+`io.github.hummbl-io/hummbl-governance` since 2027-01-02 (UTC). The owner approved and submitted it
+from `packages/python/hummbl-governance/server.json`. For each later version:
 
 1. Bump both versions in `server.json` with `pyproject.toml`. A test checks that they match.
 2. Publish the release to PyPI and confirm `uvx hummbl-governance@<version>` starts.
@@ -167,6 +167,10 @@ attestation step failed on a multi-glob `subject-path`; PEP 740 is present) and
 versions are exempt until superseded by a patch release published through this
 workflow; PyPI forbids re-uploading an existing version.
 
+`hummbl-governance 2.0.0` is the one later exception. It has a GitHub Release with the wheel, sdist
+and `checksums-sha256.txt`, but no PyPI provenance, GitHub attestation or `sbom.json`. See
+"One-time exception: hummbl-governance 2.0.0" above.
+
 ### Verify the files a consumer receives
 
 For a stable release, run this from the repository root with Python 3.11+
@@ -194,6 +198,7 @@ This check expects one non-yanked `py3-none-any` wheel and one non-yanked
 `.tar.gz` source archive, each at most 64 MiB, with an X.Y.Z version. A
 nonzero exit means verification is incomplete. Check the reported error
 before using either file, including for historical releases without attestations.
+It fails for `hummbl-governance 2.0.0`, which has no attestation.
 To exercise the verifier offline, run `python3 tools/test_verify_pypi_release.py`.
 
 ### TestPyPI rehearsal

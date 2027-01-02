@@ -143,7 +143,7 @@ python tools/scripts/pypi_download_tracker.py --report  # print trend table
 python tools/scripts/pypi_download_tracker.py --check   # flag anomalies
 ```
 ## Verify a release
-Every Python package published from this repository is built by
+Python packages published from this repository are normally built by
 [`publish-pypi.yml`](.github/workflows/publish-pypi.yml) from a
 **hash-locked build environment**: the build backend, runtime dependencies,
 test extra, build front-end, and SBOM generator are pinned by SHA-256 in each
@@ -164,6 +164,20 @@ file was produced by the `publish-pypi.yml` workflow in `hummbl-io/oss`. Then
 compare its checksum with `checksums-sha256.txt` on the matching GitHub release
 (tag `python/<package>/v<version>`), and inspect `sbom.json` there for the
 runtime dependency set.
+**Exception: `hummbl-governance` 2.0.0.** The owner uploaded this version from their own computer, so
+`gh attestation verify` fails for it and its [GitHub release](https://github.com/hummbl-io/oss/releases/tag/python/hummbl-governance/v2.0.0)
+has no `sbom.json`. Compare its checksum instead:
+
+```bash
+pip download --no-deps hummbl-governance==2.0.0 -d ./dl
+gh release download python/hummbl-governance/v2.0.0 --repo hummbl-io/oss \
+    --pattern checksums-sha256.txt --dir ./dl
+cd dl && sha256sum --ignore-missing -c checksums-sha256.txt
+```
+
+`OK` means your file is the same as the one in the GitHub release. It does not prove where the file
+was built. See [`RELEASE.md`](docs/operations/RELEASE.md) for why this version was different.
+
 Lock maintenance: `python .github/scripts/lock_build_env.py lock <package>`
 regenerates a lock after a `pyproject.toml` change; CI (`build-lock-check`)
 and the publish workflow both fail closed on a missing or stale lock.
