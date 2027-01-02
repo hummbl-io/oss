@@ -9,6 +9,23 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **`cleanup()` can no longer hand out the daily budget twice.** It always keeps today's and
+  yesterday's records (UTC). A `before` date in the future used to delete today's spending.
+  With `retention_days=0`, so did a cleanup just after midnight followed by the clock being set
+  back. If you used `cleanup()` to empty the whole file, delete the file instead.
+- **A cost cannot convert to a negative number.** A custom `int` or `float` subclass passed the
+  check and then lowered the day's total. Caps, token counts and `retention_days` had the same gap.
+- **The cap works on 9999-12-31.** SQLite has no next day there, so nothing counted as spent.
+- **A budget file that is briefly read-only is tried again for 5 seconds.** On Windows, a backup
+  or virus scan could make `try_spend`, `release_spend` and `record_usage` fail at once.
+- **A failing `on_budget_alert` no longer breaks `record_usage`.** The cost was already saved, so
+  a retry counted it twice. The failure is now logged, as in `try_spend`.
+- **An interrupted alert gives the money back.** Ctrl+C during the alert left the amount reserved
+  with no `record_id` to return it.
+- **Provider and model reports survive very large token counts.** Totals above 9 quadrillion
+  tokens are now approximate.
+
 ## [2.0.0] — 2027-01-01
 
 Some changes can stop existing code from working. Each is marked **Breaking** or has a row in

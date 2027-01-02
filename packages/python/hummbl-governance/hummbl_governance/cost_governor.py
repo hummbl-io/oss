@@ -31,6 +31,7 @@ import logging
 import math
 import sqlite3
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -45,25 +46,26 @@ logger = logging.getLogger(__name__)
 def _validate_nonneg_finite(name: str, value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
-    if isinstance(value, float) and not math.isfinite(value):
-        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
-    if value < 0:
-        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+    # Convert first, then check what was converted. A subclass of int or float can
+    # compare as positive and still convert to a negative number.
     try:
         result = float(value)
     except OverflowError as exc:
         raise ValueError(
             f"{name} must be a finite non-negative number, got {value!r}"
         ) from exc
-    if not math.isfinite(result):
+    if not math.isfinite(result) or result < 0:
         raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
     return result
 
 
 def _validate_nonneg_int(name: str, value: Any) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+    if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be a finite non-negative integer, got {value!r}")
-    return value
+    result = int(value)
+    if result < 0:
+        raise ValueError(f"{name} must be a finite non-negative integer, got {value!r}")
+    return result
 
 
 def _to_utc(ts: datetime) -> datetime:
@@ -107,16 +109,30 @@ def _day_total(conn: sqlite3.Connection, day: str) -> float:
     narrows the search and the timestamp decides. A row whose timestamp cannot
     be read stays on its filed date, so it still counts against the cap.
     """
+    # Worked out here because SQLite gives NULL for the day after 9999-12-31,
+    # and a NULL limit matches no rows, which would read as nothing spent.
+    target = date.fromisoformat(day)
+    first = target - timedelta(days=1) if target > date.min else target
+    last = target + timedelta(days=1) if target < date.max else target
     row = conn.execute(
         """SELECT COALESCE(SUM(cost), 0) as total FROM usage
-        WHERE date BETWEEN date(:day, '-1 day') AND date(:day, '+1 day')
+        WHERE date BETWEEN :first AND :last
             AND COALESCE(substr(instant(timestamp), 1, 10), date) = :day""",
-        {"day": day},
+        {"day": day, "first": first.isoformat(), "last": last.isoformat()},
     ).fetchone()
     return float(row["total"])
 
 
 _SPEND_PREFIX = "spend-"
+
+# On Windows a backup or virus scan can hold the file so that SQLite can only
+# open it for reading. That usually passes, so a write tries again for this long.
+_READ_ONLY_RETRY_SECONDS = 5.0
+
+
+def _is_read_only(exc: sqlite3.OperationalError) -> bool:
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code is not None and code & 0xFF == sqlite3.SQLITE_READONLY
 
 
 class CostGovernor:
@@ -154,14 +170,7 @@ class CostGovernor:
             if hard_cap is not None
             else None
         )
-        if (
-            isinstance(retention_days, bool)
-            or not isinstance(retention_days, int)
-            or retention_days < 0
-        ):
-            raise ValueError(
-                f"retention_days must be a non-negative integer, got {retention_days!r}"
-            )
+        retention_days = _validate_nonneg_int("retention_days", retention_days)
         self.currency = currency
         self.retention_days = retention_days
         self._on_budget_alert = on_budget_alert
@@ -224,6 +233,36 @@ class CostGovernor:
             finally:
                 conn.close()
 
+    @contextmanager
+    def _write(self) -> Iterator[sqlite3.Connection]:
+        """Run one write transaction: all of it is saved, or none of it.
+
+        Takes the write lock before the caller reads, or two processes could
+        both see room for the same money.
+        """
+        deadline = time.monotonic() + _READ_ONLY_RETRY_SECONDS
+        while True:
+            with self._conn() as conn:
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    # BEGIN succeeds on a read-only file. This deletes nothing,
+                    # but it needs write access, so it fails here if that is missing.
+                    conn.execute("DELETE FROM usage WHERE 0")
+                except sqlite3.OperationalError as exc:
+                    # Nothing has been written yet, so trying again is safe.
+                    conn.rollback()
+                    if not _is_read_only(exc) or time.monotonic() >= deadline:
+                        raise
+                else:
+                    try:
+                        yield conn
+                        conn.commit()
+                    except BaseException:
+                        conn.rollback()
+                        raise
+                    return
+            time.sleep(0.05)
+
     def record_usage(
         self,
         provider: str,
@@ -239,9 +278,14 @@ class CostGovernor:
         The budget day is the UTC day. A timestamp with a timezone is converted
         to UTC; a timestamp without one is taken to be UTC.
 
+        If ``on_budget_alert`` fails, the failure is logged and the record is
+        still returned, so a retry does not count the same cost twice.
+
         Raises:
             ValueError: If cost is negative, NaN, or infinite, or if tokens
                 are negative, NaN, or infinite.
+            sqlite3.OperationalError: If the file could not be written. Nothing
+                was recorded.
         """
         cost = _validate_nonneg_finite("cost", cost)
         tokens_in = _validate_nonneg_int("tokens_in", tokens_in)
@@ -258,7 +302,9 @@ class CostGovernor:
         )
         date_str = ts.date().isoformat()
 
-        with self._conn() as conn:
+        meta_json = json.dumps(record.meta)
+
+        with self._write() as conn:
             conn.execute(
                 """INSERT INTO usage
                 (record_id, timestamp, date, provider, model, tokens_in, tokens_out, cost, meta)
@@ -267,12 +313,14 @@ class CostGovernor:
                     record.record_id, record.timestamp, date_str,
                     record.provider, record.model,
                     record.tokens_in, record.tokens_out, record.cost,
-                    json.dumps(record.meta),
+                    meta_json,
                 ),
             )
-            conn.commit()
 
-        self._check_and_alert()
+        try:
+            self._check_and_alert()
+        except Exception:
+            logger.exception("Budget alert failed; usage %s is recorded", record.record_id)
         return record
 
     def try_spend(
@@ -292,7 +340,8 @@ class CostGovernor:
 
         If ``on_budget_alert`` fails, the failure is logged and the decision is
         still returned, so the caller never loses the ``record_id`` of money
-        that is already reserved.
+        that is already reserved. If the alert is interrupted, for example with
+        Ctrl+C, the amount goes back to the budget and the interrupt continues.
 
         This does not move money, and it cannot stop code that pays without
         asking. With ``hard_cap=None`` there is no limit to enforce.
@@ -305,6 +354,8 @@ class CostGovernor:
         Raises:
             ValueError: If amount is not a finite number above zero, or purpose
                 is empty.
+            sqlite3.OperationalError: If the file stayed locked for 30 seconds
+                or could not be written. Nothing was approved, so do not pay.
         """
         amount = _validate_nonneg_finite("amount", amount)
         if amount == 0:
@@ -314,39 +365,31 @@ class CostGovernor:
         meta_json = json.dumps(meta or {})
         record_id: str | None = None
 
-        with self._conn() as conn:
-            # Take the write lock before reading, or two processes could both
-            # see room for the same money.
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                now = datetime.now(timezone.utc)
-                date_str = now.date().isoformat()
-                current_spend = _day_total(conn, date_str)
-                total = current_spend + amount
-                # Rounding keeps float noise from refusing an exact fit, such
-                # as three spends of 0.10 under a 0.30 cap.
-                allowed = self.hard_cap is None or round(total, 9) <= round(
-                    self.hard_cap, 9
+        with self._write() as conn:
+            now = datetime.now(timezone.utc)
+            date_str = now.date().isoformat()
+            current_spend = _day_total(conn, date_str)
+            total = current_spend + amount
+            # Rounding keeps float noise from refusing an exact fit, such
+            # as three spends of 0.10 under a 0.30 cap.
+            allowed = self.hard_cap is None or round(total, 9) <= round(
+                self.hard_cap, 9
+            )
+            if allowed:
+                record_id = f"{_SPEND_PREFIX}{uuid.uuid4().hex}"
+                conn.execute(
+                    """INSERT INTO usage
+                    (record_id, timestamp, date, provider, model, tokens_in, tokens_out, cost, meta)
+                    VALUES (?, ?, ?, 'spend', ?, 0, 0, ?, ?)""",
+                    (
+                        record_id,
+                        now.isoformat().replace("+00:00", "Z"),
+                        date_str,
+                        purpose,
+                        amount,
+                        meta_json,
+                    ),
                 )
-                if allowed:
-                    record_id = f"{_SPEND_PREFIX}{uuid.uuid4().hex}"
-                    conn.execute(
-                        """INSERT INTO usage
-                        (record_id, timestamp, date, provider, model, tokens_in, tokens_out, cost, meta)
-                        VALUES (?, ?, ?, 'spend', ?, 0, 0, ?, ?)""",
-                        (
-                            record_id,
-                            now.isoformat().replace("+00:00", "Z"),
-                            date_str,
-                            purpose,
-                            amount,
-                            meta_json,
-                        ),
-                    )
-                conn.commit()
-            except BaseException:
-                conn.rollback()
-                raise
 
         if self.hard_cap is None:
             rationale = "No hard cap is set"
@@ -363,6 +406,12 @@ class CostGovernor:
                 logger.exception(
                     "Budget alert failed; spend %s stays reserved", record_id
                 )
+            except BaseException:
+                # Interrupted, for example with Ctrl+C. The caller never gets the
+                # approval or its record_id, so give the money back.
+                if record_id is not None:
+                    self.release_spend(record_id)
+                raise
         return SpendDecision(
             allowed=allowed,
             amount=amount,
@@ -382,15 +431,16 @@ class CostGovernor:
         """
         if not isinstance(record_id, str) or not record_id.startswith(_SPEND_PREFIX):
             return False
-        with self._conn() as conn:
+        with self._write() as conn:
             cursor = conn.execute("DELETE FROM usage WHERE record_id = ?", (record_id,))
-            conn.commit()
             return cursor.rowcount > 0
 
     def get_daily_spend(self, target_date: date | None = None) -> float:
         """Get total spend for a specific UTC day."""
         if target_date is None:
             target_date = datetime.now(timezone.utc).date()
+        elif isinstance(target_date, datetime):
+            target_date = _to_utc(target_date).date()
         with self._conn() as conn:
             return _day_total(conn, target_date.isoformat())
 
@@ -403,8 +453,8 @@ class CostGovernor:
         with self._conn() as conn:
             result = conn.execute(
                 """SELECT COALESCE(SUM(cost), 0) as total_cost,
-                    COALESCE(SUM(tokens_in), 0) as total_tokens_in,
-                    COALESCE(SUM(tokens_out), 0) as total_tokens_out,
+                    TOTAL(tokens_in) as total_tokens_in,
+                    TOTAL(tokens_out) as total_tokens_out,
                     COUNT(*) as request_count
                 FROM usage WHERE provider = ? AND instant(timestamp) >= instant(?)
                     AND instant(timestamp) <= instant(?)""",
@@ -428,8 +478,8 @@ class CostGovernor:
             rows = conn.execute(
                 """SELECT provider, model,
                     COALESCE(SUM(cost), 0) as total_cost,
-                    COALESCE(SUM(tokens_in), 0) as total_tokens_in,
-                    COALESCE(SUM(tokens_out), 0) as total_tokens_out,
+                    TOTAL(tokens_in) as total_tokens_in,
+                    TOTAL(tokens_out) as total_tokens_out,
                     COUNT(*) as request_count
                 FROM usage WHERE instant(timestamp) >= instant(?)
                     AND instant(timestamp) <= instant(?)
@@ -488,17 +538,23 @@ class CostGovernor:
             self._on_budget_alert(status)
 
     def cleanup(self, before: datetime | None = None) -> int:
-        """Remove old usage records. Returns count deleted."""
+        """Remove old usage records. Returns count deleted.
+
+        Today's and yesterday's records (UTC) always stay, whatever ``before``
+        or ``retention_days`` say. Deleting today's would hand out the daily
+        budget again, and so would deleting yesterday's if the clock is then
+        set back across midnight.
+        """
+        today = datetime.now(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
         if before is None:
-            before = datetime.now(timezone.utc).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            ) - timedelta(days=self.retention_days)
-        before_iso = _utc_iso(before)
-        with self._conn() as conn:
+            before = today - timedelta(days=self.retention_days)
+        before_iso = _utc_iso(min(_to_utc(before), today - timedelta(days=1)))
+        with self._write() as conn:
             cursor = conn.execute(
                 "DELETE FROM usage WHERE instant(timestamp) < instant(?)", (before_iso,)
             )
-            conn.commit()
             return cursor.rowcount
 
     def count(self, start: datetime | None = None, end: datetime | None = None) -> int:
