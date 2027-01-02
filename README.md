@@ -37,7 +37,7 @@ proposal. Company adoption and deployed public copy remain separate review steps
 `pyproject.toml` on this branch.
 | Package | Tree | PyPI | Status |
 |---------|------|------|--------|
-| `hummbl-governance` | 1.6.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.6.0 — governance primitives for AI agents. This branch also has unreleased changes, listed in the package changelog |
+| `hummbl-governance` | 2.0.0 | [PyPI](https://pypi.org/project/hummbl-governance/) | Live 1.6.0 — governance primitives for AI agents. 2.0.0 is prepared but not published |
 | `base120` | 3.1.0 | [PyPI](https://pypi.org/project/base120/) | Live — 120 reasoning operators for structured thinking |
 | `hummbl-bus` | 0.2.1 | [PyPI](https://pypi.org/project/hummbl-bus/) | Live — secure append-only TSV coordination bus |
 | `hummbl-cognition` | 0.2.0 | [PyPI](https://pypi.org/project/hummbl-cognition/) | Live — Cognitive Ledger Protocol and Open Brain server |

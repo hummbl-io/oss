@@ -1,4 +1,4 @@
-# Upgrading from 1.6.0
+# Upgrading from 1.6.0 to 2.0.0
 
 Some changes can stop existing code from working. Most users do not need to do
 anything.
@@ -6,7 +6,7 @@ anything.
 ## Who is affected
 
 Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutation`,
-`check_mutation`, `MutationGate`, `enforce_k9`, `evidence_grade`, `ApprovalManager`, `HumanReviewGate` and `approval_approve`.
+`check_mutation`, `MutationGate`, `enforce_k9`, `evidence_grade`, `ApprovalManager`, `HumanReviewGate`, `verify_tuple` and `approval_approve`.
 
 | Your code | What to do |
 |---|---|
@@ -19,6 +19,7 @@ Search your code for `DoctrineEngine`, `.promote(`, `strict_law`, `guard_mutatio
 | Catches `KernelPanic` when `guard_mutation` refuses a rollback declaration | Catch `PermissionError` |
 | Passes `evidence_grade` | Put the evidence in `payload["claims"]`. The Kernel grades it |
 | Approves HIGH or CRITICAL requests, including through `HumanReviewGate` | Set up a reviewer. See step 3 |
+| Calls `verify_tuple` with a key | Pass the key that matches each signature type you accept. A signature it cannot check is now refused. For tuples from someone you do not trust, also pass `require_signature=True` |
 | Calls the `approval_approve` MCP tool | A person runs `python3 mcp_approval.py approve REQUEST_ID` instead |
 
 ## Why it changed

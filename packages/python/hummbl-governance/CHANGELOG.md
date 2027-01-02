@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] — 2027-01-01
+
+Some changes can stop existing code from working. Each is marked **Breaking** or has a row in
+`docs/UPGRADING.md`.
+
 ### Security
 - **Doctrine promotion verifies the operator receipt (D5).** `DoctrineEngine.promote()` and
   `validate_promotion()` accepted any receipt dict with `action_type` `PROMOTE` and a
@@ -17,6 +22,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   **Breaking:** a `DoctrineEngine` created without the new `receipt_verifier` argument
   refuses every promotion. Use `Kernel.doctrine`, or pass a verifier. All releases up to
   1.6.0 are affected. Upgrade steps are in `docs/UPGRADING.md`.
+- **`verify_tuple` checks a signature whatever its label says.** The tuple names its own
+  algorithm. If that label needed a key you had not given, the signature was not checked and
+  the tuple passed. It is now refused. Releases up to 1.6.0 are affected. New `require_signature=True` also
+  refuses unsigned tuples. Use it for tuples from someone you do not trust.
 
 - **Risky changes need a way back (K9).** `guard_mutation` and `check_mutation` refuse a HIGH or
   CRITICAL change without a valid `rollback_declaration`. At any risk level, if a declaration says

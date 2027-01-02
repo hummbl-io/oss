@@ -1,7 +1,7 @@
 # Operator-controlled kill-switch release
 
-Current source denies release by default. This is a breaking change planned for
-the next release; installing the published 1.5.1 wheel does not apply this fix.
+Release is denied by default from version 1.6.0. Earlier versions, including
+1.5.1, do not have this protection.
 
 The general governance MCP servers expose status and engagement, but no release
 tool. Calling the former `kill_switch_disengage` name or its old handler returns
