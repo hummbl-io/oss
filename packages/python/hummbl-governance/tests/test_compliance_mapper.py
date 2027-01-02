@@ -682,7 +682,11 @@ class TestComplianceMapperEUAIAct:
         mapper = ComplianceMapper(governance_dir=tmp_path)
         report = mapper.generate_eu_ai_act_report(days=30)
         assert report.framework == "EU_AI_ACT"
-        expected = {"Art.9", "Art.10", "Art.11", "Art.12", "Art.13", "Art.14", "Art.15", "Art.16", "Art.17", "Art.19"}
+        expected = {
+            "Art.9", "Art.10", "Art.11", "Art.12", "Art.13", "Art.14",
+            "Art.15", "Art.16", "Art.17", "Art.19",
+            "Art.50(1)", "Art.50(2)", "Art.50(3)", "Art.50(4)",
+        }
         assert set(report.controls.keys()) == expected
 
     def test_circuit_breaker_maps_to_art9(self, tmp_path):
