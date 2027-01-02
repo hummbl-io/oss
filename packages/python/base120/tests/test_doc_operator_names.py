@@ -3,135 +3,125 @@
 # See LICENSE-MIT and LICENSE-APACHE.
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Verify that README.md and llms.txt operator names match the canonical registry.
-
-This test prevents documentation drift from ``operators.json`` — the canonical
-source the SDK loads at runtime.  It checks:
-
-1. Every operator code+name pair in the registry appears in both files.
-2. No phantom operator codes (codes that exist in docs but not the registry).
-3. The total operator count is exactly 120.
-"""
+"""Check the published operator lists and exercise the CLI with controlled edits."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
+import pytest
+
+from base120 import cli
+from base120._doc_checks import check_operator_names
 from base120.engine import Engine
 
 ROOT = Path(__file__).resolve().parents[1]
+NAMES = {op.code: op.name for op in Engine().list()}
 
 
-def _load_canonical() -> dict[str, str]:
-    """Return ``{code: name}`` for all 120 operators from the live Engine."""
-    engine = Engine()
-    return {op.code: op.name for op in engine.list()}
+@pytest.mark.parametrize("filename", ["README.md", "llms.txt"])
+def test_documented_operators(filename: str) -> None:
+    text = (ROOT / filename).read_text(encoding="utf-8")
+    assert len(NAMES) == 120
+    assert not check_operator_names(filename, text, NAMES)
+    # Check ranges independently of the individual labels.
+    for family in Engine().families():
+        last = Engine().family_codes(family)[-1]
+        ranges = re.findall(rf"\b{family}1[–-]({family}\d+)\b", text)
+        assert ranges and all(end == last for end in ranges), (family, ranges)
 
 
-def _read(relative: str) -> str:
-    return (ROOT / relative).read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    "example",
+    [
+        "| **Decomposition** | DE | Tasks | DE5 Dimensional Reduction, DE8 Wrong |",
+        "| **Decomposition** | DE | Tasks | What parts? | DE8 Wrong |",
+        "DE5 Dimensional Reduction | DE8 Wrong",
+        "Step 3 — DE8 (Wrong):",
+        "Step 3 — DE8 (Wrong) :",
+        '# Step 3 — DE8 (Wrong):\nprint(engine.prompt("DE8", "Plan"))',
+    ],
+)
+def test_correct_list_does_not_mask_mislabeled_example(example: str) -> None:
+    names = {"DE5": "Dimensional Reduction", "DE8": "Work Breakdown Structure"}
+    doc = "- DE5 Dimensional Reduction\n- DE8 Work Breakdown Structure\n" + example
+    assert not check_operator_names(
+        "README.md", doc.replace("Wrong", names["DE8"]), names
+    )
+    errors = check_operator_names("README.md", doc, names)
+    assert len(errors) == 1
+    assert errors[0].startswith("README.md:3: DE8")
+    assert "Wrong" in errors[0] and names["DE8"] in errors[0]
 
 
-# ---------------------------------------------------------------------------
-# README.md
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "call",
+    [
+        'print(engine.prompt("P9", "Question"))',
+        '# print(engine.prompt("P4", "Question"))',
+        'print(other_engine.prompt("P4", "Question"))',
+    ],
+)
+def test_same_code_must_be_used_in_prompt(call: str) -> None:
+    text = (
+        "- P4 Lens Shifting\n- P9 Cultural Lens Shifting\n"
+        f"# Step 1 — P4 (Lens Shifting):\n{call}"
+    )
+    errors = check_operator_names(
+        "README.md", text, {k: NAMES[k] for k in ("P4", "P9")}
+    )
+    assert len(errors) == 1 and "prompt for P4" in errors[0]
 
 
-class TestReadmeOperatorNames:
-    """Every operator in the registry must appear in README.md with its canonical name."""
-
-    def test_all_operators_present_with_correct_names(self) -> None:
-        canonical = _load_canonical()
-        readme = _read("README.md")
-        missing: list[str] = []
-        wrong: list[tuple[str, str, str]] = []
-        for code, name in sorted(canonical.items()):
-            expected = f"{code} {name}"
-            if expected not in readme:
-                # Check whether the code appears with a different name
-                m = re.search(
-                    rf"\b{re.escape(code)}\s+(\S+(?:\s+\S+)*?)(?:\s*[|\n]|$)",
-                    readme,
-                )
-                if m:
-                    found = m.group(1).strip().rstrip(".")
-                    if found.lower() != name.lower():
-                        wrong.append((code, found, name))
-                missing.append(code)
-        assert not missing, f"README.md is missing {len(missing)} operators: {missing[:10]}..."
-        assert not wrong, f"README.md has {len(wrong)} misnamed operators: {wrong[:5]}..."
-
-    def test_no_phantom_operators(self) -> None:
-        canonical = _load_canonical()
-        readme = _read("README.md")
-        # Find all operator-code-like tokens in the README
-        found_codes = set(re.findall(r"\b([PICDRS][A-Z]\d{1,2})\b", readme))
-        # Filter to codes that look like real operator codes (not just any letter+digit)
-        phantom = {c for c in found_codes if c not in canonical and c[0] in "PICDRS"}
-        # Exclude false positives like "RE18" in "RE18" references that are actually
-        # part of other text — only flag codes with family prefix patterns
-        phantom = {c for c in phantom if re.match(r"^(P|IN|CO|DE|RE|SY)\d+$", c)}
-        assert not phantom, (
-            f"README.md references {len(phantom)} operator codes not in registry: {sorted(phantom)}"
-        )
-
-    def test_operator_count_is_120(self) -> None:
-        canonical = _load_canonical()
-        assert len(canonical) == 120, f"Expected 120 operators, got {len(canonical)}"
+@pytest.mark.parametrize(
+    "text",
+    [
+        "### Domain DE - Decomposition (DE1-DE20)\n- P4 Lens Shifting",
+        "### Decomposition (DE) — DE1–DE20\n- P4 Lens Shifting",
+        "- P4 Lens Shifting\n| **Decomposition** | DE | Tasks | P4 Lens Shifting |",
+    ],
+)
+def test_valid_pair_in_wrong_family(text: str) -> None:
+    errors = check_operator_names("README.md", text, NAMES)
+    assert any("P4 does not belong to family DE" in error for error in errors)
 
 
-# ---------------------------------------------------------------------------
-# llms.txt
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("code", ["P99", "IN999"])
+def test_unknown_codes_in_prose(code: str) -> None:
+    text = f"- P1 First Principles Framing\nUse {code} next."
+    errors = check_operator_names("llms.txt", text, {"P1": NAMES["P1"]})
+    assert len(errors) == 1 and code in errors[0]
 
 
-class TestLlmsTxtOperatorNames:
-    """Every operator in the registry must appear in llms.txt with its canonical name."""
+def test_missing_and_duplicate_entries_are_local_to_each_listing() -> None:
+    names = {"DE5": NAMES["DE5"], "DE8": NAMES["DE8"]}
+    text = (
+        "- DE5 Dimensional Reduction\n- DE5 Dimensional Reduction\n"
+        "DE8 Work Breakdown Structure | DE5 Dimensional Reduction"
+    )
+    errors = check_operator_names("README.md", text, names)
+    assert any("duplicate DE5" in error for error in errors)
+    assert any("list missing DE8" in error for error in errors)
 
-    def test_all_operators_present_with_correct_names(self) -> None:
-        canonical = _load_canonical()
-        llms = _read("llms.txt")
-        missing: list[str] = []
-        wrong: list[tuple[str, str, str]] = []
-        for code, name in sorted(canonical.items()):
-            expected = f"- {code} {name}"
-            if expected not in llms:
-                # Check whether the code appears with a different name
-                m = re.search(rf"^- {re.escape(code)}\s+(.+)$", llms, re.MULTILINE)
-                if m:
-                    found = m.group(1).strip()
-                    if found.lower() != name.lower():
-                        wrong.append((code, found, name))
-                missing.append(code)
-        assert not missing, f"llms.txt is missing {len(missing)} operators: {missing[:10]}..."
-        assert not wrong, f"llms.txt has {len(wrong)} misnamed operators: {wrong[:5]}..."
 
-    def test_no_phantom_operators(self) -> None:
-        canonical = _load_canonical()
-        llms = _read("llms.txt")
-        found_codes = set(re.findall(r"\b([PICDRS][A-Z]\d{1,2})\b", llms))
-        phantom = {c for c in found_codes if c not in canonical}
-        phantom = {c for c in phantom if re.match(r"^(P|IN|CO|DE|RE|SY)\d+$", c)}
-        assert not phantom, (
-            f"llms.txt references {len(phantom)} operator codes not in registry: {sorted(phantom)}"
-        )
+def test_arrow_and_whitespace_variants() -> None:
+    text = "- RE16 Retrospective  →  Prospective Loop"
+    assert not check_operator_names("llms.txt", text, {"RE16": NAMES["RE16"]})
 
-    def test_family_ranges_match_registry(self) -> None:
-        """The header ranges (e.g. P1–P20) must match the actual registry range."""
-        engine = Engine()
-        {op.code: op.name for op in engine.list()}
-        llms = _read("llms.txt")
-        family_order = ["P", "IN", "CO", "DE", "RE", "SY"]
-        for fam in family_order:
-            fam_codes = engine.family_codes(fam)
-            actual_max = fam_codes[-1].replace(fam, "")
-            # Look for range patterns like "P1–P20" or "P1-P20" (en dash or hyphen)
-            pattern = rf"{fam}1[\u2013\-]{fam}(\d{{1,2}})"
-            m = re.search(pattern, llms)
-            if m:
-                found_max = m.group(1)
-                assert found_max == actual_max, (
-                    f"llms.txt header says {fam}1\u2013{fam}{found_max} "
-                    f"but registry has {fam}1\u2013{fam}{actual_max}"
-                )
+
+def test_verify_docs_rejects_one_bad_copy(tmp_path, monkeypatch, capsys) -> None:
+    # Simulate a source tree with the complete registry still present elsewhere.
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "base120" / "cli.py"))
+    for filename in ("README.md", "llms.txt"):
+        text = (ROOT / filename).read_text(encoding="utf-8")
+        (tmp_path / filename).write_text(text, encoding="utf-8")
+    readme = tmp_path / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    readme.write_text(
+        text.replace("DE8 Work Breakdown Structure", "DE8 Dimensional Reduction", 1),
+        encoding="utf-8",
+    )
+    assert cli.main(["verify-docs"]) == 1
+    out = capsys.readouterr().out
+    assert "README.md:" in out and "DE8" in out and "Work Breakdown Structure" in out

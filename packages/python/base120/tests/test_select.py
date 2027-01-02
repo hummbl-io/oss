@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import pytest
+
 from base120.engine import Engine, _tokenize
 from base120.models import Operator
 
@@ -67,6 +68,25 @@ class TestReturnShape:
 
 
 class TestScores:
+    def test_matches_only_filters_without_rescaling_or_reordering(self):
+        ranked = _engine.select("root cause why", n=5)
+        positive = [(op, score) for op, score in ranked if score > 0]
+        assert 0 < len(positive) < 5
+        assert _engine.select("root cause why", matches_only=True) == positive
+        assert _engine.select("root cause why", 1, matches_only=True) == positive[:1]
+        assert _engine.select("root cause why", 0, matches_only=True) == []
+
+    @pytest.mark.parametrize("query", ["", " \t", "how to", "zxcvbnm qwerty", "供給不足"])
+    def test_no_matching_tokens(self, query):
+        rows = _engine.select(query)
+        assert len(rows) == 5 and all(score == 0 for _, score in rows)
+        assert _engine.select(query, matches_only=True) == []
+
+    @pytest.mark.parametrize("value", [0, 1, "false", None])
+    def test_matches_only_requires_bool(self, value):
+        with pytest.raises(TypeError, match="matches_only must be a boolean"):
+            _engine.select("decompose", matches_only=value)
+
     def test_scores_in_unit_interval(self):
         for _, score in _engine.select("governance risk analysis", n=20):
             assert 0.0 <= score <= 1.0, f"Score out of range: {score}"
@@ -117,34 +137,33 @@ class TestRelevance:
 
 
 # ---------------------------------------------------------------------------
-# Tie-breaking — equal primary scores order by operator specificity
+# Tie-breaking — exact name first, then operator specificity
 # ---------------------------------------------------------------------------
 
 
 class TestTieBreaking:
-    def test_score_ties_broken_by_specificity(self):
-        # A single-token problem gives every containing operator the same
-        # primary score (overlap / 1). Order among them must follow
-        # specificity: shorter operator text ranks first.
-        token_ops: dict[str, list[int]] = {}
+    def test_every_canonical_name_selects_its_own_operator(self):
         for op in _engine.list():
-            toks = _tokenize(op.name + " " + op.definition)
-            for tok in toks:
-                token_ops.setdefault(tok, []).append(len(toks))
-        shared = [
-            tok
-            for tok, sizes in token_ops.items()
-            if len(sizes) >= 2 and len(set(sizes)) >= 2
-        ]
-        if not shared:
-            pytest.skip("no token shared by operators of differing sizes")
-        token = shared[0]
-        k = len(token_ops[token])
-        result = _engine.select(token, n=k)
-        assert len({s for _, s in result}) == 1
+            assert _engine.select(op.name, n=1) == [(op, 1.0)]
+
+    def test_exact_name_precedes_specificity_without_inflating_scores(self):
+        rows = _engine.select("  LENS   shifting ", matches_only=True)
+        assert [(op.code, score) for op, score in rows] == [("P4", 1.0), ("P9", 1.0)]
+        assert _engine.select("cultural lens shifting", 1)[0][0].code == "P9"
+
+    def test_equal_keyword_scores_survive_without_an_exact_name(self):
+        rows = _engine.select("failure analysis", n=2, matches_only=True)
+        assert {op.code for op, _ in rows} == {"IN2", "DE13"}
+        assert [score for _, score in rows] == [1.0, 1.0]
+
+    def test_score_ties_broken_by_specificity(self):
+        # "analysis" matches several operators but isn't an exact name.
+        result = _engine.select("analysis", n=120, matches_only=True)
+        assert {s for _, s in result} == {1.0}
         sizes = [
             len(_tokenize(op.name + " " + op.definition)) for op, _ in result
         ]
+        assert len(set(sizes)) > 1
         assert sizes == sorted(sizes), (
             f"equal scores not ordered by ascending operator size: {sizes}"
         )

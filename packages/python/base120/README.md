@@ -71,9 +71,9 @@ Each model is a **named, versioned reasoning primitive** — not a vague platitu
 ### Design Principles
 
 - **Stdlib-only**: Zero third-party runtime dependencies. The entire library runs on Python 3.11+ with no installs beyond `pip install base120`.
-- **Deterministic**: Same input, same output. No LLM calls, no network, no randomness. Every operator lookup is reproducible.
-- **Tuple-native**: Every operator application produces a JSONL tuple you can persist to an append-only ledger.
-- **Agent-friendly**: Works with Claude Code, Codex, Cursor, Copilot, and any MCP-compatible agent via the `base120-mcp` entry point.
+- **Reproducible lookup** — The same registry and operator code produce the same operator. The SDK builds prompts locally.
+- **Tuple-native** — Save a four-field summary with `ledger.append(result.to_tuple())`.
+- **Agent access** — A [separate MCP server](#mcp-server) exposes the registry and prompt tools.
 - **Human-friendly**: The CLI and Python API are equally usable by a human in a terminal and an AI agent in a pipeline.
 - **Frozen canon**: The 120-model registry is versioned and frozen. Implementations in other languages conform to this registry.
 
@@ -92,12 +92,12 @@ Base120 organizes mental models into 6 families based on the type of cognitive t
 
 | Family | Code | Focus | Question it answers | Example Models |
 |--------|------|-------|---------------------|----------------|
-| **Perspective** | P | Viewpoints, framing, empathy | "How else can I see this?" | P1 First Principles, P5 Empathy Mapping, P10 Context Windowing |
+| **Perspective** | P | Viewpoints, framing, empathy | "How else can I see this?" | P1 First Principles Framing, P5 Empathy Mapping, P10 Context Windowing |
 | **Inversion** | IN | Counterfactuals, negation, contradiction | "What if the opposite is true?" | IN1 Subtractive Thinking, IN2 Premortem Analysis, IN6 Inverse/Proof by Contradiction |
-| **Composition** | CO | Building, combining, layering | "How do I assemble this from parts?" | CO1 Modularity, CO5 Interface Design, CO10 Protocol Layering |
-| **Decomposition** | DE | Breaking down, isolating, factoring | "What are the pieces?" | DE1 Root Cause Analysis, DE5 Separation of Concerns, DE8 Dimensional Reduction |
-| **Recursion** | RE | Self-reference, iteration, meta-reasoning | "How does this feed back on itself?" | RE1 Feedback Loop, RE5 Recursion, RE8 Self-Reference |
-| **Systems** | SY | Dynamics, emergence, control | "How does the whole behave?" | SY1 Causal Loop Diagrams, SY13 Reinforcing Feedback, SY18 Resilience Engineering |
+| **Composition** | CO | Building, combining, layering | "How do I assemble this from parts?" | CO1 Synergy Principle, CO5 Emergence, CO10 Pipeline Orchestration |
+| **Decomposition** | DE | Breaking down, isolating, factoring | "What are the pieces?" | DE1 Root Cause Analysis (5 Whys), DE5 Dimensional Reduction, DE8 Work Breakdown Structure |
+| **Recursion** | RE | Self-reference, iteration, meta-reasoning | "How does this feed back on itself?" | RE1 Recursive Improvement (Kaizen), RE5 Fractal Reasoning, RE8 Bootstrapping |
+| **Systems** | SY | Dynamics, emergence, control | "How does the whole behave?" | SY1 Leverage Points, SY13 Incentive Architecture, SY18 Measurement & Telemetry |
 
 ### Why 6 families?
 
@@ -263,6 +263,8 @@ Most mental-models resources present a flat list of 50-100 models with no struct
 
 **Total: 120 models.** Full registry in [`Base120_Canonical_Model_Registry.yaml`](Base120_Canonical_Model_Registry.yaml).
 
+</details>
+
 ---
 
 ## Installation
@@ -302,32 +304,67 @@ print(operator.name)  # → Point-of-View Anchoring
 print(operator.family)  # → P
 print(operator.definition)  # → Establish and maintain a consistent reference frame before analysis begins
 
-# Generate an operator-specific prompt for a problem
-prompt = engine.prompt("P6", "How should we price the certification tier?")
-print(prompt)
+# Generate a prompt for a person or model to answer
+problem = "How should we price the certification tier?"
+print(engine.prompt("P6", problem))
 
-# Apply an operator and persist a governance-readable record
+# Supply the recommendation and confidence after reviewing the problem
 result = engine.record(
     "P6",
-    "How should we price the certification tier?",
+    problem,
     "Anchor the offer to the compliance officer's risk budget.",
-    0.85,  # confidence score
+    0.85,
 )
 
-# Persist to an append-only ledger
+# Append a summary of the application
 ledger = Ledger("base120-ledger.jsonl")
 ledger.append(result.to_tuple())
 ```
 
 ### Engine methods
 
+The selection example below uses the [source checkout](#from-source).
+The published 3.1.0 SDK accepts `select(problem, n)` and does not yet
+support `matches_only` or prefer exact names in ties.
+
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `engine.get(operator_id)` | `Operator` | Look up a single operator by ID (e.g., `"P6"`) |
-| `engine.list()` | `list[Operator]` | List all 120 operators |
-| `engine.families()` | `dict` | List the 6 transformation families |
-| `engine.prompt(operator_id, problem)` | `str` | Generate an operator-specific prompt for a problem |
-| `engine.record(operator_id, problem, response, confidence)` | `ApplyResult` | Record a result. Call `to_tuple()` on it to add it to a ledger |
+| `engine.get(code)` | `Operator` or `None` | Look up an exact, case-sensitive code such as `"DE5"` |
+| `engine.list(family=None)` | `list[Operator]` | List all operators or filter by family |
+| `engine.families()` | `list[str]` | List the six family codes |
+| `engine.family_codes(family)` | `list[str]` | List the operator codes in a family |
+| `engine.select(problem, n=5, *, matches_only=False)` | `list[tuple[Operator, float]]` | Rank operators by keyword overlap with a name or problem description |
+| `engine.prompt(code, problem)` | `str` | Build a prompt asking for a recommendation, confidence and reasoning |
+| `engine.record(code, problem, recommendation, confidence, **metadata)` | `ApplyResult` | Create an in-memory record with an application UUID (`evidence_id`) |
+
+Use `engine.get("DE5")` when you know the code. For a name or a problem
+description, `select` scores the fraction of distinct query keywords found
+in each operator's name and definition. A score measures word overlap.
+Supply your confidence in a recommendation separately.
+
+By default, `select` returns five rows even when every score is zero. Use
+`matches_only=True` to omit zero scores and get `[]` when nothing matches.
+Ask for at least two results to check for a tie. An exact name wins a tie
+regardless of case or extra whitespace. Otherwise, the operator with fewer
+distinct keywords ranks first for equal positive scores.
+
+```python
+from base120.engine import Engine
+
+engine = Engine()
+rows = engine.select("Lens Shifting", n=2, matches_only=True)
+assert [(op.code, score) for op, score in rows] == [("P4", 1.0), ("P9", 1.0)]
+
+assert engine.select("Should our team push or retreat?", matches_only=True) == []
+rows = engine.select("What stop rules should trigger retreat?", matches_only=True)
+assert rows[0][0].code == "IN18"
+```
+
+IN18 (Kill-Criteria & Stop Rules) suggests agreeing on a condition for
+retreat before committing to a push. A team might decide to fall back
+if it loses sight of both flanks. Check the definition before using a
+suggestion. The selector treats “match” in “lose the match” and “match
+the complexity” as the same keyword.
 
 ### Operator attributes
 
@@ -364,29 +401,35 @@ base120 glyph decode ledger.png
 
 ```bash
 $ base120 get IN2
-ID:          IN2
-Name:        Premortem Analysis
-Family:      IN (Inversion)
-Description: Assume failure has occurred and work backward to identify causes
+IN2: Premortem Analysis
+  Family:     IN — Inversion
+  Definition: Assume failure has occurred and work backward to identify causes
 
 $ base120 prompt IN2 "Should we migrate from REST to GraphQL?"
-# Generates a pre-mortem prompt: "Assume the migration has shipped and
-# failed catastrophically. What went wrong? List the top 5 failure modes
-# and their early-warning signals."
+You are applying the Base120 reasoning operator IN2: Premortem Analysis (IN family).
+
+Operator definition: Assume failure has occurred and work backward to identify causes
+
+Problem: Should we migrate from REST to GraphQL?
+
+Apply this operator rigorously to the problem. Return a JSON object with exactly these keys:
+  "recommendation": string — your primary output
+  "confidence": float 0.0–1.0 — your certainty
+  "reasoning": string — key steps that led to the recommendation
 ```
 
 ---
 
 ## MCP Server
 
-Base120 ships with an MCP (Model Context Protocol) server entry point, so any MCP-compatible agent can use the 120 operators directly:
+The [Python MCP server](../hummbl-mcp-base120/README.md) is a separate
+package. To install it from an OSS checkout, run this from the repository root.
 
 ```bash
-# Run the MCP server
-base120-mcp
+python -m pip install ./packages/python/hummbl-mcp-base120
 ```
 
-Learn more about MCP at the [Model Context Protocol specification](https://modelcontextprotocol.io/).
+Use `hummbl-mcp-base120` as the command for a local stdio connection.
 
 ### Configuration for Claude Code
 
@@ -396,7 +439,7 @@ Add to your [Claude Code](https://docs.anthropic.com/en/docs/claude-code) MCP co
 {
   "mcpServers": {
     "base120": {
-      "command": "base120-mcp"
+      "command": "hummbl-mcp-base120"
     }
   }
 }
@@ -410,53 +453,69 @@ Add to your [Cursor](https://docs.cursor.com/context/model-context-protocol) MCP
 {
   "mcpServers": {
     "base120": {
-      "command": "base120-mcp"
+      "command": "hummbl-mcp-base120"
     }
   }
 }
 ```
 
-Once configured, your agent can call `base120.get`, `base120.list`, `base120.prompt`, and `base120.families` as MCP tools.
+Use `base120_get` for exact codes and `base120_select` for keyword suggestions.
+The server also exposes `base120_list`, `base120_families`, `base120_prompt`
+and `base120_record`.
 
 ---
 
 ## Ledger
 
-Every operator application can be persisted as a JSONL tuple to an append-only ledger:
+Use `Ledger` for a compact summary. To compare a recommendation with what
+happened later, also save the full `ApplyResult` in your application.
 
 ```python
+from dataclasses import asdict
 from base120 import Engine, Ledger
 
 engine = Engine()
 ledger = Ledger("decisions.jsonl")
-
-# Apply an operator and record the result
 result = engine.record(
-    "DE1",  # operator ID
-    "Reduce release risk.",  # problem
-    "Split blockers by owner.",  # response
-    0.9,  # confidence
+    "DE1",
+    "Why did checkout break after the last release?",
+    "Check the payment schema before deployment.",
+    0.9,
+    evidence="incident-42",
+    reasoning="A renamed field passed tests that used an outdated fixture.",
 )
-
+application = asdict(result)
 ledger.append(result.to_tuple())
 
-# Query high-drift records (confidence < threshold)
-high_drift = ledger.cut(0.5)
-for record in high_drift:
-    print(record)
+# Example observation from the next release, linked in your application
+observation = {
+    "evidence_id": application["evidence_id"],
+    "release": "v2.4",
+    "outcome": "The schema check caught a missing field before deployment.",
+}
 ```
+
+Save `application` and `observation` separately from the ledger. Each call to
+`record()` assigns a new `evidence_id`, even for repeated uses of the same
+operator. The full record keeps the problem, operator code and name,
+recommendation and confidence. Extra keywords such as `evidence` and
+`reasoning` go into `metadata`.
 
 ### Ledger tuple format
 
-Each ledger entry is a JSONL tuple with:
+`ledger.append(result.to_tuple())` writes one JSON object per line.
 
-- `operator_id`: The operator code (e.g., `"DE1"`)
-- `problem`: The problem statement
-- `response`: The applied response
-- `confidence`: Float 0.0–1.0
-- `timestamp`: ISO 8601 timestamp
+| Field | Value |
+|-------|-------|
+| `id` | Operator code, such as `DE1` |
+| `time` | UTC timestamp when `to_tuple()` ran |
+| `state` | Recommendation text |
+| `drift` | `1.0 - confidence`, rounded to six decimal places |
 
-The ledger is append-only — records are never modified or deleted, making it suitable for audit trails and governance review.
+`ledger.project()` returns these four fields in insertion order. The tuple
+omits the application UUID, problem and metadata. `ledger.cut(0.5)` returns
+entries whose drift strictly exceeds 0.5. Drift reflects the confidence you
+supplied. A later success or failure leaves it unchanged.
 
 ---
 
@@ -506,28 +565,25 @@ from base120 import Engine
 
 engine = Engine()
 
-# Step 1 — P1 (First Principles): What are the irreducible requirements?
+# Step 1 — P1 (First Principles Framing): What must every API client be able to do?
 print(engine.prompt("P1", "Should we migrate from REST to GraphQL?"))
-# → "What are the irreducible requirements? Latency, cacheability, client flexibility."
 
-# Step 2 — IN5 (Negative Space Framing): What has the migration plan not examined?
+# Step 2 — IN5 (Negative Space Framing): Which clients are missing from our migration plan?
 print(engine.prompt("IN5", "Should we migrate from REST to GraphQL?"))
-# → "Which consumers, query patterns, and failure modes are absent from the analysis?"
 
-# Step 3 — DE5 (Separation of Concerns): Which parts need flexibility?
+# Step 3 — DE5 (Dimensional Reduction): Which two metrics best distinguish the options?
 print(engine.prompt("DE5", "Should we migrate from REST to GraphQL?"))
-# → "Which parts of the API actually need flexibility? Read paths vs write paths."
 
-# Step 4 — CO1 (Modularity): Can we support both during transition?
+# Step 4 — CO1 (Synergy Principle): What could REST and GraphQL do better together than either could alone?
 print(engine.prompt("CO1", "Should we migrate from REST to GraphQL?"))
-# → "Can we support both during transition? BFF pattern, not big-bang."
 
-# Step 5 — SY13 (Feedback Loops): How do we know it's working?
+# Step 5 — SY13 (Incentive Architecture): What would reward teams for retiring unused endpoints?
 print(engine.prompt("SY13", "Should we migrate from REST to GraphQL?"))
-# → "How do we know it's working? Metrics: latency p99, error rate, client adoption."
 ```
 
-Each step names the model, applies it, and passes output to the next. No vague advice — explicit reasoning with receipts.
+Each call prints a separate prompt for the same problem. The comments suggest
+questions for your team to discuss. To build on an earlier answer, include it
+in the next problem statement.
 
 ### Example 2: Pre-Mortem for a Launch
 
@@ -537,7 +593,7 @@ from base120 import Engine, Ledger
 engine = Engine()
 ledger = Ledger("launch-premortem.jsonl")
 
-# Run a pre-mortem on the launch plan
+# Record a failure mode identified during a pre-mortem
 result = engine.record(
     "IN2",  # Premortem Analysis
     "Launch the new pricing tier next Monday.",  # problem
@@ -556,14 +612,11 @@ from base120 import Engine
 
 engine = Engine()
 
-# An AI agent applies Perspective operators to gather viewpoints
-viewpoints = [engine.prompt(f"P{i}", "Design a rate limiter") for i in [1, 5, 6, 10]]
-
-# Then applies Inversion to stress-test
-failure_modes = [engine.prompt(f"IN{i}", "Design a rate limiter") for i in [5, 6, 15]]
-
-# Then applies Systems to understand dynamics
-dynamics = [engine.prompt(f"SY{i}", "Design a rate limiter") for i in [1, 12, 13]]
+# Prepare three sets of prompts for reviewers to answer independently
+problem = "Design a rate limiter"
+viewpoint_prompts = [engine.prompt(f"P{i}", problem) for i in [1, 5, 6, 10]]
+inversion_prompts = [engine.prompt(f"IN{i}", problem) for i in [5, 6, 15]]
+systems_prompts = [engine.prompt(f"SY{i}", problem) for i in [1, 12, 13]]
 ```
 
 ### Example 4: Reading the Registry Directly (Any Language)
@@ -602,9 +655,9 @@ let models = registry["models"].as_sequence().unwrap();
 
 ## Why Base120?
 
-### The problem with existing mental-models resources
+### How the six families guide a decision
 
-Most mental-models resources fall into one of three categories:
+Each family suggests a different question to ask about the same problem.
 
 | Domain | Code | Focus | Example Models |
 |--------|------|-------|----------------|
@@ -615,34 +668,34 @@ Most mental-models resources fall into one of three categories:
 | **Recursion** | RE | Self-reference, iteration, meta-reasoning | RE1 Recursive Improvement (Kaizen), RE11 Calibration Loops, RE20 Recursive Governance (Guardrails that Learn) |
 | **Systems** | SY | Dynamics, emergence, control | SY1 Leverage Points, SY11 Governance Patterns, SY20 Systems-of-Systems Coordination |
 
-Base120 fills the structural hole: **a general-purpose Python library** with a structured taxonomy, stdlib-only design, and multi-surface delivery (Python SDK + CLI + MCP + REST).
+Base120 provides a Python library and CLI for the same operator registry.
 
 ### What you get
 
-- **120 operators** — the largest catalog among general-purpose mental-models libraries
+- **120 operators** — 20 per family
 - **6-family taxonomy** — structured navigation, not a flat list
 - **Zero dependencies** — installs in seconds, runs anywhere Python 3.11+ runs
-- **Deterministic** — same input, same output, every time
-- **Agent-native** — MCP server built in, works with Claude Code, Cursor, Codex, Copilot
+- **Reproducible lookup** — the same registry and code yield the same operator
+- **Agent access** — use the [separate MCP server](#mcp-server)
 - **Human-native** — CLI and Python API equally usable
-- **Ledger-native** — every application persists a governance-readable record
-- **Frozen canon** — the registry is versioned and frozen; other-language implementations conform to it
+- **Ledger** — append a summary of each application you choose to record
+- **Versioned registry** — other implementations can use the same codes and definitions
 
 ```
 Step 1 — P1 (First Principles Framing):
-  What are the irreducible requirements? Latency, cacheability, client flexibility.
+  What must every API client be able to do?
 
 Step 2 — IN5 (Negative Space Framing):
-  What is absent from the current architecture? What gaps does REST leave unaddressed?
+  Which clients are missing from our migration plan?
 
 Step 3 — DE5 (Dimensional Reduction):
-  Which dimensions actually matter? Read paths vs write paths, client types, payload size.
+  Which two metrics best distinguish the options?
 
 Step 4 — CO1 (Synergy Principle):
-  Can we support both during transition? BFF pattern, not big-bang.
+  What could REST and GraphQL do better together than either could alone?
 
 Step 5 — SY13 (Incentive Architecture):
-  How do we know it's working? Metrics: latency p99, error rate, client adoption.
+  What would reward teams for retiring unused endpoints?
 ```
 
 ### Implementing in another language
@@ -653,6 +706,9 @@ The registry is language-agnostic. To implement Base120 in Rust, Go, TypeScript,
 2. Implement the 4 `Engine` methods: `get`, `list`, `families`, `prompt`
 3. Implement the `Ledger` for append-only JSONL persistence
 4. Validate against the test corpus in `tests/`
+
+<details>
+<summary>Compact operator index by family</summary>
 
 ### Domain P — Perspective (P1–P20)
 
@@ -677,8 +733,8 @@ RE1 Recursive Improvement (Kaizen) | RE2 Feedback Loops | RE3 Meta-Learning (Lea
 ### Domain SY — Systems (SY1–SY20)
 
 SY1 Leverage Points | SY2 System Boundaries | SY3 Stocks & Flows | SY4 Requisite Variety | SY5 Systems Archetypes | SY6 Feedback Structure Mapping | SY7 Path Dependence | SY8 Homeostasis/Dynamic Equilibrium | SY9 Phase Transitions & Tipping Points | SY10 Causal Loop Diagrams | SY11 Governance Patterns | SY12 Protocol/Interface Standards | SY13 Incentive Architecture | SY14 Risk & Resilience Engineering | SY15 Multi-Scale Alignment | SY16 Ecosystem Strategy | SY17 Policy Feedbacks | SY18 Measurement & Telemetry | SY19 Meta-Model Selection | SY20 Systems-of-Systems Coordination
-</details>
 
+</details>
 
 ```bash
 git clone https://github.com/hummbl-io/oss.git && cd oss/packages/python/base120
@@ -715,13 +771,13 @@ base120 glyph decode ledger.png --verify
 
 ## Ledger
 
-Persist operator applications as JSONL tuples:
+Append a [four-field summary](#ledger-tuple-format) to the default ledger.
 
 ```python
 from base120 import Engine, Ledger
 
 engine = Engine()
-result = engine.record("DE1", "Reduce release risk.", "Split blockers by owner.", 0.9)
+result = engine.record("DE1", "Why did checkout fail?", "Check the payment schema.", 0.9)
 
 ledger = Ledger()
 ledger.append(result.to_tuple())
@@ -731,7 +787,7 @@ high_drift = ledger.cut(0.5)
 ## Authority Statement
 
 This repository is the **authoritative source** for the Base120 v1 registry,
-reference artifacts, and current Python v2 SDK. Other language
+reference artifacts, and Python SDK. Other language
 implementations should conform to the frozen registry and corpus artifacts
 defined here. The `3.1.0` Python SDK is published directly on PyPI (`pip install base120`).
 

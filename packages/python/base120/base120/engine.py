@@ -8,6 +8,7 @@
 Loads all 120 operators from the canonical registry and provides:
   - get(code)             → Operator | None
   - list(family)          → list[Operator]  (ordered, filterable by family)
+  - select(problem)       → list[tuple[Operator, float]]  (keyword matches)
   - families()            → list[str]       (P, IN, CO, DE, RE, SY)
   - prompt(code, problem) → str             (system prompt for this operator+problem)
   - record(...)           → ApplyResult     (governance-loggable application record)
@@ -199,7 +200,9 @@ class Engine:
             f'  "reasoning": string — key steps that led to the recommendation\n'
         )
 
-    def select(self, problem: str, n: int = 5) -> list[tuple[Operator, float]]:
+    def select(
+        self, problem: str, n: int = 5, *, matches_only: bool = False
+    ) -> list[tuple[Operator, float]]:
         """Recommend operators for a given problem description.
 
         Uses keyword overlap between the problem text and each operator's
@@ -210,20 +213,27 @@ class Engine:
             problem: Natural-language problem description.
             n:       Number of recommendations to return (default 5).
                      Capped at 120. n=0 returns an empty list.
+            matches_only: Omit zero scores. If nothing overlaps, return [].
+                Default False keeps the requested number of rows.
 
         Returns:
             List of (Operator, score) tuples, sorted by score descending.
             Score is in [0.0, 1.0] — fraction of problem tokens found in
-            the operator's name+definition. Ties on score are broken by
-            operator specificity (overlap as a fraction of the operator's
-            own tokens), so more distinctive operators rank first.
+            the operator's name and definition. For equal scores, an exact
+            name (ignoring case and whitespace differences) comes first,
+            followed by specificity (overlap / operator tokens). A zero
+            score means there is no keyword evidence for that operator.
+            Use get() for an operator code.
         """
         if isinstance(n, bool) or not isinstance(n, int) or n < 0:
             raise ValueError(f"n must be a non-negative integer, got {n!r}")
+        if not isinstance(matches_only, bool):
+            raise TypeError("matches_only must be a boolean")
         if n == 0:
             return []
         ops = self.list()
         problem_tokens = _tokenize(problem)
+        query_name = " ".join(problem.casefold().split())
         scored: list[tuple[Operator, float, float]] = []
         for op in ops:
             op_text = op.name + " " + op.definition
@@ -232,7 +242,14 @@ class Engine:
             score = overlap / len(problem_tokens) if problem_tokens else 0.0
             specificity = overlap / len(op_tokens) if op_tokens else 0.0
             scored.append((op, round(min(score, 1.0), 6), specificity))
-        scored.sort(key=lambda x: (x[1], x[2]), reverse=True)
+        if matches_only:
+            scored = [item for item in scored if item[1] > 0]
+
+        def rank(item: tuple[Operator, float, float]) -> tuple[float, bool, float]:
+            op, score, specificity = item
+            return score, op.name.casefold() == query_name, specificity
+
+        scored.sort(key=rank, reverse=True)
         return [(op, score) for op, score, _ in scored[:n]]
 
     def record(
