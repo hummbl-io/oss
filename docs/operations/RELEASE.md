@@ -89,6 +89,10 @@ to 5 still apply. Publishing it needs a separate yes from the owner.
   exist. Look into any earlier failure, and do not re-run it. A failed run does not show that the
   release was published or that the hashes match.
 
+**Result:** the owner approved publishing and uploaded both files on 2027-01-02 (UTC). Their
+SHA-256 values on PyPI match the local build of `19f93ad4` and are in the GitHub Release. The
+tag's workflow run stopped before its first step, so it built and uploaded nothing.
+
 ## Why
 
 - **Provenance integrity**: consumers and auditors must be able to trace any PyPI artifact back to an exact git commit via the tag. Manual uploads from feature branches break this traceability (see the 2026-08-21 provenance discrepancy where PyPI 1.4.0 was built from an unmerged branch commit, not the v1.4.0 tag).

@@ -2,7 +2,7 @@
 
 Status: public claim ledger
 Last updated: 2027-01-01
-Current package metadata: `pyproject.toml` version `2.0.0` (tree, Alpha). PyPI metadata read 2027-01-01 reports `info.version` `1.6.0`, uploaded 2026-12-21. 2.0.0 is not published yet. See the one-time exception in `docs/operations/RELEASE.md`.
+Current package metadata: `pyproject.toml` version `2.0.0` (tree, Alpha). PyPI metadata read 2027-01-02 reports `info.version` `2.0.0`, uploaded 2027-01-02 (UTC) under the one-time exception in `docs/operations/RELEASE.md`.
 
 Canonical public promotion source: the [landing claims ledger](https://hummbl.io/manifest/landing-claims.json)
 (`as_of` 2026-11-05T22:05:00Z, fetched 2026-11-21). GAP-001 closed earlier, on
@@ -114,7 +114,7 @@ eligible for current promotion.
 
 | Surface | Version | Tests | Primitives | Scope |
 | ------- | ------- | ----- | ---------- | ----- |
-| `pyproject.toml` / tree (source) | 2.0.0 (tree); 1.6.0 (PyPI live, Alpha, Python 3.11–3.13) | 3,495 collected locally (2026-09-11, not a public CI receipt) | 61 | Package metadata and `PrimitiveRegistry` — source of truth for primitive count. |
+| `pyproject.toml` / tree (source) | 2.0.0 (tree and PyPI live, Alpha, Python 3.11–3.13) | 3,495 collected locally (2026-09-11, not a public CI receipt) | 61 | Package metadata and `PrimitiveRegistry` — source of truth for primitive count. |
 | README.md (repo) | 1.5.1 sample | 3,479 passed / 16 skipped on run 34610754121 (2026-09-11); 3,497 passed / 16 skipped on the v1.5.1 Python 3.11 job (run 36335061489, 2026-09-27) | 51 | Public docs. Neither test figure is the current main count. |
 | Public oss CI | — | 3,479 on run 34610754121; 3,497 on the v1.5.1 Python 3.11 job | — | [Run 34610754121](https://github.com/hummbl-io/oss/actions/runs/34610754121) at commit `77854dd` (11 Sep 2026). [Run 36335061489](https://github.com/hummbl-io/oss/actions/runs/36335061489) at the v1.5.1 tag (27 Sep 2026), Python 3.11 job. Repository CI evidence, not a production-use receipt, and not a current-main count. |
 | Landing claims ledger | 1.5.1 | 3,497 passed / 16 skipped on the Python 3.11 job, run 36335061489, 27 Sep 2026 | 51 | Live ledger `as_of` 2026-11-05T22:05:00Z, fetched 2026-11-21, source tag `python/hummbl-governance/v1.5.1`. LANDING-018 on that live file still cites oss #404 as an open issue; GitHub shows #404 is a merged pull request about the ollama router, merged 2026-11-05T14:11:51Z. Its own summary still says `CONTRADICTED` 0; that summary is not adopted here. |

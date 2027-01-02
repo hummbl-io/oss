@@ -10,7 +10,7 @@ Published packages (wheel on PyPI + matching tree version):
 
 | Package | Version line | Supported |
 |---------|--------------|-----------|
-| hummbl-governance | 1.4.x | Yes (current) |
+| hummbl-governance | 2.0.x | Yes (current) |
 | hummbl-governance | 1.0.x | Security fixes only |
 | base120 | 3.0.x | Yes (current) |
 | hummbl-bif | 1.0.x | Yes (current) |

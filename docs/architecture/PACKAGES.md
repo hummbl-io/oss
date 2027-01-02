@@ -34,7 +34,7 @@ Ownership last verified in fleet audits 2026-08-30 / 2026-08-31.
 Tree versions and the nine listed live PyPI versions checked 2026-10-02 UTC. Matching version strings do not certify identical source bytes.
 | Package | Tree | PyPI | Notes |
 |---------|------|------|-------|
-| `hummbl-governance` | 2.0.0 | 1.6.0 | 1.6.0 was published on 2026-12-21 from tag `python/hummbl-governance/v1.6.0`. 2.0.0 has breaking changes, listed in the package `docs/UPGRADING.md`, and is not published yet. See the one-time exception in `docs/operations/RELEASE.md`. |
+| `hummbl-governance` | 2.0.0 | 2.0.0 | Published on 2027-01-02 (UTC) from commit `19f93ad4`, tag `python/hummbl-governance/v2.0.0`, under the one-time exception in `docs/operations/RELEASE.md`. It has breaking changes, listed in the package `docs/UPGRADING.md`. |
 | `base120` | 3.1.0 | 3.1.0 | 120 reasoning operators. `3.1.0` adds the glyph image codec (`base120.glyph`, `base120 glyph`). NOTICE-aligned wheel (issue #141). `3.0.0` is not yanked. `3.0.1` was tagged but not published. `3.0.3` renames VERUM→Krineia in docstrings/docs; no behavior change. |
 | `hummbl-bif` | 1.0.1 | 1.0.1 | Batch Ingestion Framework. |
 | `hummbl-tuples` | 0.2.2 | 0.2.2 | Typed tuples. Empty `project_urls` on live metadata as of 2026-08-31. `0.2.2` renames VERUM→Krineia in README/spec; includes the 0.2.1 wheel-contents fix. |
