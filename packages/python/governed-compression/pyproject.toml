@@ -28,7 +28,7 @@ classifiers = [
 # The package performs array operations that fundamentally require numpy.
 dependencies = [
   "numpy>=2.4.6",
-  "hummbl-governance>=1.5.1",
+  "hummbl-governance>=1.6.0",
 ]
 
 [project.urls]
